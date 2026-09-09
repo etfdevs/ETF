@@ -1,0 +1,30 @@
+# EditorConfig for ETF
+# Matches the id Tech 3 / Quake 3 C coding style
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{c,cpp,h,hpp,lua,cmake}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
+[{CMakeLists.txt}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
+[*.{json,yaml,yml,sh}]
+max_line_length = 80
+
+[*.md]
+trim_trailing_whitespace = false
+
+# ET assets, these are commonly indented with tabs
+[*.{shader,script,arena,menu,mapinfo,weap}]
+indent_style = tab
