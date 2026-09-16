@@ -23,50 +23,48 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
+#include "../ui_new/ui_shared.h"
 #include "cg_local.h"
 #include "cg_q3f_scriptlib.h"
-#include "../ui_new/ui_shared.h"
 
 // Defines
 
 typedef struct cg_q3f_sscr_speaker_s {
-	char		noise[256];
-	int			wait;
-	int			random;
-	vec3_t		origin;
-	int			gameindex;
+	char   noise[256];
+	int	   wait;
+	int	   random;
+	vec3_t origin;
+	int	   gameindex;
 } cg_q3f_speaker_t;
 
 #define MAX_SCRIPTSPEAKERS 256
 
 static cg_q3f_speaker_t scriptSpeakers[MAX_SCRIPTSPEAKERS];
-static int numScriptSpeakers;
+static int				numScriptSpeakers;
 
-void CG_ClearScriptSpeakerPool( void ) {
-	numScriptSpeakers = 0;
-}
+void CG_ClearScriptSpeakerPool( void ) { numScriptSpeakers = 0; }
 
-int CG_NumScriptSpeakers( void ) {
-	return numScriptSpeakers;
-}
+int CG_NumScriptSpeakers( void ) { return numScriptSpeakers; }
 
-int CG_GetIndexForSpeaker( cg_q3f_speaker_t *speaker ) {
-	return speaker - scriptSpeakers;
-}
+int CG_GetIndexForSpeaker( cg_q3f_speaker_t *speaker ) { return speaker - scriptSpeakers; }
 
 cg_q3f_speaker_t *CG_GetScriptSpeaker( int index ) {
 	if ( index < 0 || index >= numScriptSpeakers ) {
 		return NULL;
 	}
 
-	return &scriptSpeakers[ index ];
+	return &scriptSpeakers[index];
 }
 
 qboolean CG_SS_DeleteSpeaker( int index ) {
@@ -74,7 +72,8 @@ qboolean CG_SS_DeleteSpeaker( int index ) {
 		return qfalse;
 	}
 
-	memcpy( &scriptSpeakers[ index ], &scriptSpeakers[ index + 1 ], sizeof( cg_q3f_speaker_t ) * ( numScriptSpeakers - index - 1 ) );
+	memcpy( &scriptSpeakers[index], &scriptSpeakers[index + 1],
+			sizeof( cg_q3f_speaker_t ) * ( numScriptSpeakers - index - 1 ) );
 
 	numScriptSpeakers--;
 
@@ -86,7 +85,7 @@ qboolean CG_SS_StoreSpeaker( cg_q3f_speaker_t *speaker ) {
 		return qfalse;
 	}
 
-	memcpy( &scriptSpeakers[ numScriptSpeakers++ ], speaker, sizeof( cg_q3f_speaker_t ) );
+	memcpy( &scriptSpeakers[numScriptSpeakers++], speaker, sizeof( cg_q3f_speaker_t ) );
 
 	return qtrue;
 }
@@ -94,28 +93,28 @@ qboolean CG_SS_StoreSpeaker( cg_q3f_speaker_t *speaker ) {
 // Support functions
 
 static void CG_SS_ParseError( int handle, char *format, ... ) {
-    // Stop with an error, showing file and line
-    
-    va_list     argptr;
-    char	    filename[128];
-    int		    line;
+	// Stop with an error, showing file and line
+
+	va_list		argptr;
+	char		filename[128];
+	int			line;
 	static char string[4096];
-    
+
 	va_start( argptr, format );
 	Q_vsnprintf( string, sizeof( string ), format, argptr );
 	va_end( argptr );
 
 	filename[0] = '\0';
-	line = 0;
+	line		= 0;
 	trap_PC_SourceFileAndLine( handle, filename, &line );
-    
-    Com_Printf( S_COLOR_RED "ERROR: %s, line %d: %s\n", filename, line, string );
+
+	Com_Printf( S_COLOR_RED "ERROR: %s, line %d: %s\n", filename, line, string );
 
 	trap_PC_FreeSource( handle );
 }
 
 static qboolean CG_SS_ParseSpeaker( int handle ) {
-	pc_token_t token;
+	pc_token_t		 token;
 	cg_q3f_speaker_t speaker;
 
 	memset( &speaker, 0, sizeof( speaker ) );
@@ -153,7 +152,7 @@ static qboolean CG_SS_ParseSpeaker( int handle ) {
 			} else if ( speaker.random < 0 ) {
 				return CG_SS_ParseError( handle, "random value %i is invalid", speaker.random );
 			}
-		} else if( !Q_stricmp( token.string, "gameindex" ) ) {
+		} else if ( !Q_stricmp( token.string, "gameindex" ) ) {
 			if ( !PC_Int_Parse( handle, &speaker.gameindex ) ) {
 				return CG_SS_ParseError( handle, "expected gameindex value" );
 			} else if ( speaker.gameindex < 0 ) {
@@ -172,7 +171,7 @@ static qboolean CG_SS_ParseSpeaker( int handle ) {
 }
 
 static qboolean CG_SS_ParseOldSpeaker( int handle ) {
-	pc_token_t token;
+	pc_token_t		 token;
 	cg_q3f_speaker_t speaker;
 
 	memset( &speaker, 0, sizeof( speaker ) );
@@ -214,7 +213,7 @@ static qboolean CG_SS_ParseOldSpeaker( int handle ) {
 			} else if ( speaker.random < 0 ) {
 				return CG_SS_ParseError( handle, "random value %i is invalid", speaker.random );
 			}
-		} else if( !Q_stricmp( token.string, "gameindex" ) ) {
+		} else if ( !Q_stricmp( token.string, "gameindex" ) ) {
 			if ( !PC_Int_Parse( handle, &speaker.gameindex ) ) {
 				return CG_SS_ParseError( handle, "expected gameindex value" );
 			} else if ( speaker.gameindex < 0 ) {
@@ -234,7 +233,7 @@ static qboolean CG_SS_ParseOldSpeaker( int handle ) {
 
 qboolean CG_LoadSpeakerScript( const char *filename ) {
 	pc_token_t token;
-	int handle;
+	int		   handle;
 
 	handle = trap_PC_LoadSource( filename );
 
@@ -242,7 +241,7 @@ qboolean CG_LoadSpeakerScript( const char *filename ) {
 		return qfalse;
 	}
 
-	if ( !trap_PC_ReadToken( handle, &token ) /*|| Q_stricmp( token.string, "speakerScript" )*/) {
+	if ( !trap_PC_ReadToken( handle, &token ) /*|| Q_stricmp( token.string, "speakerScript" )*/ ) {
 		if ( !Q_stricmp( token.string, "speaker" ) ) {
 			trap_PC_UnReadToken( handle );
 			return

@@ -23,24 +23,28 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
-#include "g_local.h"
 #include "bg_q3f_playerclass.h"
-#include "g_q3f_mapents.h"
+#include "bg_q3f_util.h"
+#include "g_local.h"
+#include "g_q3f_admin.h"
+#include "g_q3f_charge.h"
 #include "g_q3f_flag.h"
-#include "g_q3f_weapon.h"
+#include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_scanner.h"
-#include "g_q3f_charge.h"
 #include "g_q3f_team.h"
-#include "bg_q3f_util.h"
-#include "g_q3f_admin.h"
+#include "g_q3f_weapon.h"
 
 #include "g_bot_interface.h"
 /*
@@ -54,9 +58,9 @@ global pain sound events for all clients.
 ===============
 */
 void P_DamageFeedback( gentity_t *player ) {
-	gclient_t	*client;
-	float	count;
-	vec3_t	angles;
+	gclient_t *client;
+	float	   count;
+	vec3_t	   angles;
 
 	client = player->client;
 	if ( client->ps.pm_type == PM_DEAD ) {
@@ -66,7 +70,7 @@ void P_DamageFeedback( gentity_t *player ) {
 	// total points of damage shot at the player this frame
 	count = client->damage_blood + client->damage_armor;
 	if ( count == 0 ) {
-		return;		// didn't take any damage
+		return; // didn't take any damage
 	}
 
 	if ( count > 255 ) {
@@ -79,23 +83,24 @@ void P_DamageFeedback( gentity_t *player ) {
 	// to make the blend blob centered instead of positional
 	if ( client->damage_fromWorld ) {
 		client->ps.damagePitch = 255;
-		client->ps.damageYaw = 255;
+		client->ps.damageYaw   = 255;
 
 		client->damage_fromWorld = qfalse;
 	} else {
 		vectoangles( client->damage_from, angles );
-		client->ps.damagePitch = angles[PITCH]/360.0 * 256;
-		client->ps.damageYaw = angles[YAW]/360.0 * 256;
+		client->ps.damagePitch = angles[PITCH] / 360.0 * 256;
+		client->ps.damageYaw   = angles[YAW] / 360.0 * 256;
 	}
 
 	// play an apropriate pain sound
-	if ( (level.time > player->pain_debounce_time) && !(player->flags & FL_GODMODE) ) {
+	if ( ( level.time > player->pain_debounce_time ) && !( player->flags & FL_GODMODE ) ) {
 		player->pain_debounce_time = level.time + 700;
 		// RR2DO2 - players found this too irritating, limit it quite a lot - to low health
-		if( client->damage_fromFire && player->health <= 25 )
+		if ( client->damage_fromFire && player->health <= 25 ) {
 			G_AddEvent( player, EV_BURN, player->health );
-		else
+		} else {
 			G_AddEvent( player, EV_PAIN, player->health );
+		}
 		client->ps.damageEvent++;
 	}
 
@@ -103,24 +108,22 @@ void P_DamageFeedback( gentity_t *player ) {
 
 #ifdef DREVIL_BOT_SUPPORT
 	{
-		int iAttacker = client->ps.persistant[PERS_ATTACKER];
+		int			iAttacker = client->ps.persistant[PERS_ATTACKER];
 		BotUserData bud;
-		bud.m_DataType = dtEntity;
-		bud.udata.m_Entity = (iAttacker != ENTITYNUM_WORLD) ? &g_entities[iAttacker] : 0;
-		Bot_Interface_SendEvent(PERCEPT_FEEL_PAIN, player->s.clientNum, 0, 0.0f, &bud);
-	}	
+		bud.m_DataType	   = dtEntity;
+		bud.udata.m_Entity = ( iAttacker != ENTITYNUM_WORLD ) ? &g_entities[iAttacker] : 0;
+		Bot_Interface_SendEvent( PERCEPT_FEEL_PAIN, player->s.clientNum, 0, 0.0f, &bud );
+	}
 #endif
 
 	//
 	// clear totals
 	//
-	client->damage_blood = 0;
-	client->damage_armor = 0;
+	client->damage_blood	 = 0;
+	client->damage_armor	 = 0;
 	client->damage_knockback = 0;
-	client->damage_fromFire = qfalse;
+	client->damage_fromFire	 = qfalse;
 }
-
-
 
 /*
 =============
@@ -130,18 +133,18 @@ Check for lava / slime contents and drowning
 =============
 */
 void P_WorldEffects( gentity_t *ent ) {
-	qboolean	envirosuit, aqualung;
-	int			waterlevel;
+	qboolean envirosuit, aqualung;
+	int		 waterlevel;
 
 	if ( ent->client->noclip ) {
-		ent->client->airOutTime = level.time + HOLDBREATHTIME;	// don't need air
+		ent->client->airOutTime = level.time + HOLDBREATHTIME; // don't need air
 		return;
 	}
 
 	waterlevel = ent->waterlevel;
 
-	envirosuit	= ent->client->ps.powerups[PW_BATTLESUIT] > level.time;
-	aqualung	= ent->client->ps.powerups[PW_Q3F_AQUALUNG] > level.time;
+	envirosuit = ent->client->ps.powerups[PW_BATTLESUIT] > level.time;
+	aqualung   = ent->client->ps.powerups[PW_Q3F_AQUALUNG] > level.time;
 
 	//
 	// check for drowning
@@ -153,61 +156,55 @@ void P_WorldEffects( gentity_t *ent ) {
 		}
 
 		// if out of air, start drowning
-		if ( ent->client->airOutTime < level.time) {
+		if ( ent->client->airOutTime < level.time ) {
 			// drown!
 			ent->client->airOutTime += 1000;
 			if ( ent->health > 0 ) {
 				// take more damage the longer underwater
 				ent->damage += 2;
-				if (ent->damage > 15)
+				if ( ent->damage > 15 ) {
 					ent->damage = 15;
+				}
 
 				// play a gurp sound instead of a normal pain sound
-				//if (ent->health <= ent->damage) {
+				// if (ent->health <= ent->damage) {
 				//	G_Sound(ent, CHAN_VOICE, G_SoundIndex("*drown.wav"));
 				//} else {
-				if (ent->health > ent->damage) {
+				if ( ent->health > ent->damage ) {
 					G_AddEvent( ent, EV_GURP, ent->health );
 				}
 
 				// don't play a normal pain sound
 				ent->pain_debounce_time = level.time + 200;
 
-				G_Damage (ent, NULL, NULL, NULL, NULL, 
-					ent->damage, DAMAGE_NO_ARMOR, MOD_WATER);
+				G_Damage( ent, NULL, NULL, NULL, NULL, ent->damage, DAMAGE_NO_ARMOR, MOD_WATER );
 			}
 		}
 	} else {
 		ent->client->airOutTime = level.time + HOLDBREATHTIME;
-		ent->damage = 2;
+		ent->damage				= 2;
 	}
 
 	//
 	// check for sizzle damage (move to pmove?)
 	//
-	if (waterlevel && 
-		(ent->watertype&(CONTENTS_LAVA|CONTENTS_SLIME)) ) {
-		if (ent->health > 0
-			&& ent->pain_debounce_time <= level.time	) {
+	if ( waterlevel && ( ent->watertype & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) ) {
+		if ( ent->health > 0 && ent->pain_debounce_time <= level.time ) {
 
 			if ( envirosuit ) {
 				G_AddEvent( ent, EV_POWERUP_BATTLESUIT, 0 );
 			} else {
-				if (ent->watertype & CONTENTS_LAVA) {
-					G_Damage (ent, NULL, NULL, NULL, NULL, 
-						30*waterlevel, 0, MOD_LAVA);
+				if ( ent->watertype & CONTENTS_LAVA ) {
+					G_Damage( ent, NULL, NULL, NULL, NULL, 30 * waterlevel, 0, MOD_LAVA );
 				}
 
-				if (ent->watertype & CONTENTS_SLIME) {
-					G_Damage (ent, NULL, NULL, NULL, NULL, 
-						10*waterlevel, 0, MOD_SLIME);
+				if ( ent->watertype & CONTENTS_SLIME ) {
+					G_Damage( ent, NULL, NULL, NULL, NULL, 10 * waterlevel, 0, MOD_SLIME );
 				}
 			}
 		}
 	}
 }
-
-
 
 /*
 ===============
@@ -215,14 +212,12 @@ G_SetClientSound
 ===============
 */
 void G_SetClientSound( gentity_t *ent ) {
-	if (ent->waterlevel && (ent->watertype&(CONTENTS_LAVA|CONTENTS_SLIME)) ) {
+	if ( ent->waterlevel && ( ent->watertype & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) ) {
 		ent->client->ps.loopSound = level.snd_fry;
 	} else {
 		ent->client->ps.loopSound = 0;
 	}
 }
-
-
 
 //==============================================================
 
@@ -232,33 +227,32 @@ ClientImpacts
 ==============
 */
 void ClientImpacts( gentity_t *ent, pmove_t *pm ) {
-	int		i, j;
-	trace_t	trace;
-	gentity_t	*other;
+	int		   i, j;
+	trace_t	   trace;
+	gentity_t *other;
 
 	memset( &trace, 0, sizeof( trace ) );
-	for (i=0 ; i<pm->numtouch ; i++) {
-		for (j=0 ; j<i ; j++) {
-			if (pm->touchents[j] == pm->touchents[i] ) {
+	for ( i = 0; i < pm->numtouch; i++ ) {
+		for ( j = 0; j < i; j++ ) {
+			if ( pm->touchents[j] == pm->touchents[i] ) {
 				break;
 			}
 		}
-		if (j != i) {
-			continue;	// duplicated
+		if ( j != i ) {
+			continue; // duplicated
 		}
-		other = &g_entities[ pm->touchents[i] ];
+		other = &g_entities[pm->touchents[i]];
 
-/*		if ( ( ent->r.svFlags & SVF_BOT ) && ( ent->touch ) ) {
-			ent->touch( ent, other, &trace );
-		}*/
+		/*		if ( ( ent->r.svFlags & SVF_BOT ) && ( ent->touch ) ) {
+					ent->touch( ent, other, &trace );
+				}*/
 
 		if ( !other->touch ) {
 			continue;
 		}
 
-		G_Q3F_TouchEntity( ent, other, &trace );	// Golliwog: more sophisticated checks.
+		G_Q3F_TouchEntity( ent, other, &trace ); // Golliwog: more sophisticated checks.
 	}
-
 }
 
 /*
@@ -269,13 +263,13 @@ Find all trigger entities that ent's current position touches.
 Spectators will only interact with teleporters.
 ============
 */
-void	G_TouchTriggers( gentity_t *ent ) {
-	int			i, num;
-	int			touch[MAX_GENTITIES];
-	gentity_t	*hit;
-	trace_t		trace;
-	vec3_t		mins, maxs;
-	static vec3_t	range = { 40, 40, 52 };
+void G_TouchTriggers( gentity_t *ent ) {
+	int			  i, num;
+	int			  touch[MAX_GENTITIES];
+	gentity_t	 *hit;
+	trace_t		  trace;
+	vec3_t		  mins, maxs;
+	static vec3_t range = { 40, 40, 52 };
 
 	if ( !ent->client ) {
 		return;
@@ -295,7 +289,7 @@ void	G_TouchTriggers( gentity_t *ent ) {
 	VectorAdd( ent->client->ps.origin, ent->r.mins, mins );
 	VectorAdd( ent->client->ps.origin, ent->r.maxs, maxs );
 
-	for ( i=0 ; i<num ; i++ ) {
+	for ( i = 0; i < num; i++ ) {
 		hit = &g_entities[touch[i]];
 
 		if ( !hit->touch && !ent->touch ) {
@@ -305,8 +299,8 @@ void	G_TouchTriggers( gentity_t *ent ) {
 			continue;
 		}
 		// ignore most entities if a spectator
-		//if ( ent->client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
-		if (Q3F_IsSpectator(ent->client)) {	// RR2DO2
+		// if ( ent->client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
+		if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 			if ( hit->s.eType != ET_TELEPORT_TRIGGER  /* &&  keeg
 				// this is ugly but adding a new ET_? type will
 				// most likely cause network incompatibilities
@@ -323,26 +317,27 @@ void	G_TouchTriggers( gentity_t *ent ) {
 				continue;
 			}
 		} else {
-			if (	!trap_EntityContact( mins, maxs, hit ) &&
-					Q_stricmp( hit->classname, "func_goalinfo" ) )	// Golliwog: Hack - what does trap_EntityContact DO?
+			if ( !trap_EntityContact( mins, maxs, hit ) &&
+				 Q_stricmp( hit->classname, "func_goalinfo" ) ) { // Golliwog: Hack - what does trap_EntityContact DO?
 				continue;
+			}
 		}
 
-		memset( &trace, 0, sizeof(trace) );
+		memset( &trace, 0, sizeof( trace ) );
 
 		if ( hit->touch ) {
-			G_Q3F_TouchEntity( ent, hit, &trace );	// Golliwog: more sophisticated checks.
+			G_Q3F_TouchEntity( ent, hit, &trace ); // Golliwog: more sophisticated checks.
 		}
 
-/*		if ( ( ent->r.svFlags & SVF_BOT ) && ( ent->touch ) ) {
-			ent->touch( ent, hit, &trace );
-		}*/
+		/*		if ( ( ent->r.svFlags & SVF_BOT ) && ( ent->touch ) ) {
+					ent->touch( ent, hit, &trace );
+				}*/
 	}
 
 	// if we didn't touch a jump pad this pmove frame
 	if ( ent->client->ps.jumppad_frame != ent->client->ps.pmove_framecount ) {
 		ent->client->ps.jumppad_frame = 0;
-		ent->client->ps.jumppad_ent = 0;
+		ent->client->ps.jumppad_ent	  = 0;
 	}
 }
 
@@ -353,15 +348,13 @@ G_Q3F_InterpolateAngles
 Takes two angles, a duration, starttime and time and returns current angle
 ===============
 */
-/*static void G_Q3F_InterpolateAngles( vec3_t src_angle, vec3_t dst_angle, int startTime, int Duration, int atTime, vec3_t result ) {
-	float	deltaTime;
-	vec3_t	delta;
-	float	f;
+/*static void G_Q3F_InterpolateAngles( vec3_t src_angle, vec3_t dst_angle, int startTime, int Duration, int atTime,
+vec3_t result ) { float	deltaTime; vec3_t	delta; float	f;
 
 	if ( atTime > startTime + Duration ) {
 		atTime = startTime + Duration;
 	}
-	
+
 	deltaTime = ( atTime - startTime ) * 0.001;	// milliseconds to seconds
 	if ( deltaTime < 0 ) {
 		deltaTime = 0;
@@ -380,89 +373,95 @@ SpectatorThink
 =================
 */
 void SpectatorThink( gentity_t *ent, usercmd_t *ucmd ) {
-	pmove_t	pm;
-	gclient_t	*client;
+	pmove_t	   pm;
+	gclient_t *client;
 
 	client = ent->client;
 
-	if(	client->sess.spectatorState == SPECTATOR_NOT && (client->ps.eFlags & EF_Q3F_NOSPAWN) &&
-		client->respawnTime <= level.time )
-	{
+	if ( client->sess.spectatorState == SPECTATOR_NOT && ( client->ps.eFlags & EF_Q3F_NOSPAWN ) &&
+		 client->respawnTime <= level.time ) {
 		respawn( ent );
 		return;
 	}
 
-	if ( client->sess.spectatorState != SPECTATOR_FOLLOW &&
-		 client->sess.spectatorState != SPECTATOR_CHASE &&
+	if ( client->sess.spectatorState != SPECTATOR_FOLLOW && client->sess.spectatorState != SPECTATOR_CHASE &&
 		 client->sess.spectatorState != SPECTATOR_FLYBY ) {
 		// RR2DO2
-		if (client->sess.adminLevel >= ADMIN_MATCH || client->sess.adminLevel >= ADMIN_FULL)
+		if ( client->sess.adminLevel >= ADMIN_MATCH || client->sess.adminLevel >= ADMIN_FULL ) {
 			client->ps.pm_type = PM_ADMINSPECTATOR;
-		else if (g_spectatorMode.integer == 0 && client->sess.sessionTeam == Q3F_TEAM_SPECTATOR)
+		} else if ( g_spectatorMode.integer == 0 && client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
 			client->ps.pm_type = PM_SPECTATOR;
-		else
+		} else {
 			client->ps.pm_type = PM_LIMITEDSPECTATOR;
+		}
 		// RR2DO2
-		client->ps.speed = 800;  //keeg recon speed -- ensi: faster yet
+		client->ps.speed = 800; // keeg recon speed -- ensi: faster yet
 
-		if (client->noclip && client->ps.pm_type != PM_LIMITEDSPECTATOR)
+		if ( client->noclip && client->ps.pm_type != PM_LIMITEDSPECTATOR ) {
 			client->ps.pm_type = PM_NOCLIP;
+		}
 
 		// set up for pmove
-		memset (&pm, 0, sizeof(pm));
-		pm.ps = &client->ps;
-		pm.cmd = *ucmd;
-		pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;	// spectators can fly through bodies
-		pm.trace = trap_TraceNoEnts;
+		memset( &pm, 0, sizeof( pm ) );
+		pm.ps			 = &client->ps;
+		pm.cmd			 = *ucmd;
+		pm.tracemask	 = MASK_PLAYERSOLID & ~CONTENTS_BODY; // spectators can fly through bodies
+		pm.trace		 = trap_TraceNoEnts;
 		pm.pointcontents = trap_PointContents;
 
 		// Golliwog: Prevent firing during ceasefire
-		if( level.ceaseFire || client->ps.powerups[PW_Q3F_CEASEFIRE] ) /* Ensiform was PW_NUM_POWERUPS should be PW_Q3F_CEASEFIRE */
+		if ( level.ceaseFire ||
+			 client->ps.powerups[PW_Q3F_CEASEFIRE] ) { /* Ensiform was PW_NUM_POWERUPS should be PW_Q3F_CEASEFIRE */
 			pm.ps->pm_flags |= PMF_CEASEFIRE;
-		else
+		} else {
 			pm.ps->pm_flags &= ~PMF_CEASEFIRE;
+		}
 		// Golliwog.
 
 		pm.agentclass = client->agentclass;
 
 		// perform a pmove
-		Pmove (&pm);
+		Pmove( &pm );
 
 		// save results of pmove
 		VectorCopy( client->ps.origin, ent->s.origin );
 
-		G_TouchTriggers( ent ); 
+		G_TouchTriggers( ent );
 		trap_UnlinkEntity( ent );
 	} else if ( client->sess.spectatorState == SPECTATOR_FLYBY ) {
 
 		client->ps.pm_type = PM_SPECTATOR;
-		client->ps.speed = 0;
+		client->ps.speed   = 0;
 
 		// set up for pmove
-		memset (&pm, 0, sizeof(pm));
-		pm.ps = &client->ps;
-		pm.cmd = *ucmd;
-		pm.tracemask = 0; // flyby cam can fly through anything
-//		pm.trace = trap_Trace;
-		pm.trace = trap_TraceNoEnts;  //keeg don't use forcefield trace 
+		memset( &pm, 0, sizeof( pm ) );
+		pm.ps		 = &client->ps;
+		pm.cmd		 = *ucmd;
+		pm.tracemask = 0;					 // flyby cam can fly through anything
+											 //		pm.trace = trap_Trace;
+		pm.trace		 = trap_TraceNoEnts; // keeg don't use forcefield trace
 		pm.pointcontents = trap_PointContents;
 
-		if( level.ceaseFire || client->ps.powerups[PW_Q3F_CEASEFIRE] ) /* Ensiform was PW_NUM_POWERUPS should be PW_Q3F_CEASEFIRE */
+		if ( level.ceaseFire ||
+			 client->ps.powerups[PW_Q3F_CEASEFIRE] ) { /* Ensiform was PW_NUM_POWERUPS should be PW_Q3F_CEASEFIRE */
 			pm.ps->pm_flags |= PMF_CEASEFIRE;
-		else
+		} else {
 			pm.ps->pm_flags &= ~PMF_CEASEFIRE;
+		}
 
 		pm.agentclass = client->agentclass;
 
 		// perform a pmove
-		Pmove (&pm);
+		Pmove( &pm );
 
-		if (level.flybyPathIndex >= 0 ) {
-			if (client->camtraj.trTime + client->camtraj.trDuration - FRAMETIME > level.time) {
+		if ( level.flybyPathIndex >= 0 ) {
+			if ( client->camtraj.trTime + client->camtraj.trDuration - FRAMETIME > level.time ) {
 				vec3_t pos;
 
 				// Origin
-				BG_Q3F_EvaluateSplineTrajectory( &client->camtraj, NULL, &level.campaths[level.flybyPathIndex].splines[client->currtrajindex], level.time, pos );
+				BG_Q3F_EvaluateSplineTrajectory( &client->camtraj, NULL,
+												 &level.campaths[level.flybyPathIndex].splines[client->currtrajindex],
+												 level.time, pos );
 				VectorCopy( pos, client->ps.origin );
 				BG_PlayerStateToEntityState( &client->ps, &ent->s, qtrue );
 				VectorCopy( client->ps.origin, ent->r.currentOrigin );
@@ -471,31 +470,33 @@ void SpectatorThink( gentity_t *ent, usercmd_t *ucmd ) {
 		trap_UnlinkEntity( ent );
 	}
 	// RR2DO2: a player with a team but without class can't move either
-	else if (client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL) {
-		client->ps.speed = 0;	// do not move
+	else if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		client->ps.speed = 0; // do not move
 	}
 	// RR2DO2
 
-	client->oldbuttons = client->buttons;
+	client->oldbuttons	= client->buttons;
 	client->oldwbuttons = client->wbuttons;
 	client->oldcmdflags = client->cmdflags;
 
-	client->buttons = ucmd->buttons;
+	client->buttons	 = ucmd->buttons;
 	client->wbuttons = ucmd->wbuttons;
 	client->cmdflags = ucmd->flags;
 
 	// attack button cycles through spectators
 	// RR2DO2
-	if ( ( client->buttons & BUTTON_ATTACK ) && ! ( client->oldbuttons & BUTTON_ATTACK ) ) {
-		if ( client->sess.spectatorState == SPECTATOR_FOLLOW  ) {
+	if ( ( client->buttons & BUTTON_ATTACK ) && !( client->oldbuttons & BUTTON_ATTACK ) ) {
+		if ( client->sess.spectatorState == SPECTATOR_FOLLOW ) {
 			Cmd_FollowCycle_f( ent, 1, SPECTATOR_FOLLOW );
-		} else if ( client->sess.spectatorState == SPECTATOR_CHASE  ) {
+		} else if ( client->sess.spectatorState == SPECTATOR_CHASE ) {
 			Cmd_FollowCycle_f( ent, 1, SPECTATOR_CHASE );
 		}
 	}
 	// use or jump goes to free flight
-	else if ( (ent->client->sess.spectatorState == SPECTATOR_FOLLOW || ent->client->sess.spectatorState == SPECTATOR_CHASE) &&
-		(((client->buttons & BUTTON_USE_HOLDABLE) && !(client->oldbuttons & BUTTON_USE_HOLDABLE)) || ucmd->upmove > 0)) {
+	else if ( ( ent->client->sess.spectatorState == SPECTATOR_FOLLOW ||
+				ent->client->sess.spectatorState == SPECTATOR_CHASE ) &&
+			  ( ( ( client->buttons & BUTTON_USE_HOLDABLE ) && !( client->oldbuttons & BUTTON_USE_HOLDABLE ) ) ||
+				ucmd->upmove > 0 ) ) {
 		StopFollowing( ent, qfalse );
 	}
 }
@@ -511,22 +512,20 @@ qboolean ClientInactivityTimer( gentity_t *ent ) {
 	gclient_t *client;
 
 	client = ent->client;
-	if ( ! g_inactivity.integer ) {
+	if ( !g_inactivity.integer ) {
 		// give everyone some time, so if the operator sets g_inactivity during
 		// gameplay, everyone isn't kicked
-		client->inactivityTime = level.time + 60 * 1000;
+		client->inactivityTime	  = level.time + 60 * 1000;
 		client->inactivityWarning = qfalse;
-	} else if ( client->pers.cmd.forwardmove || 
-		client->pers.cmd.rightmove || 
-		client->pers.cmd.upmove ||
-		(client->pers.cmd.buttons & BUTTON_ATTACK) ) {
-		client->activityTime = level.time;
-		client->inactivityTime = level.time + g_inactivity.integer * 1000;
+	} else if ( client->pers.cmd.forwardmove || client->pers.cmd.rightmove || client->pers.cmd.upmove ||
+				( client->pers.cmd.buttons & BUTTON_ATTACK ) ) {
+		client->activityTime	  = level.time;
+		client->inactivityTime	  = level.time + g_inactivity.integer * 1000;
 		client->inactivityWarning = qfalse;
 	} else if ( !client->pers.localClient ) {
 		if ( level.time > client->inactivityTime ) {
 			G_Q3F_DropClient( ent, "Dropped due to inactivity" );
-//			trap_DropClient( , "Dropped due to inactivity" );
+			//			trap_DropClient( , "Dropped due to inactivity" );
 			return qfalse;
 		}
 		if ( level.time > client->inactivityTime - 10000 && !client->inactivityWarning ) {
@@ -545,42 +544,41 @@ Actions that happen once a second
 ==================
 */
 void ClientTimerActions( gentity_t *ent ) {
-	gclient_t *client;
+	gclient_t			 *client;
 	bg_q3f_playerclass_t *cls, *agentcls;
-	char userinfo[MAX_INFO_STRING];
-	const char *dataptr;
-	gentity_t *other;
-	int data;
-	int i;
+	char				  userinfo[MAX_INFO_STRING];
+	const char			 *dataptr;
+	gentity_t			 *other;
+	int					  data;
+	int					  i;
 
 	client = ent->client;
 
 	if ( client->wantsscore ) {
-		G_SendScore(ent);
+		G_SendScore( ent );
 		client->wantsscore = qfalse;
 	}
 
 	// clear the rewards if time
 	if ( level.time > client->rewardTime ) {
-		client->ps.eFlags &= ~(EF_AWARD_IMPRESSIVE | EF_AWARD_EXCELLENT );
+		client->ps.eFlags &= ~( EF_AWARD_IMPRESSIVE | EF_AWARD_EXCELLENT );
 	}
 
 	// clear drop anim if time
-	if( !(client->ps.extFlags & EXTF_ANI_THROWING) &&
-		!(client->ps.extFlags & EXTF_ANI_OPERATING)) {
+	if ( !( client->ps.extFlags & EXTF_ANI_THROWING ) && !( client->ps.extFlags & EXTF_ANI_OPERATING ) ) {
 		client->torsoanimEndTime = 0;
-	} else if( client->torsoanimEndTime < level.time ) {
+	} else if ( client->torsoanimEndTime < level.time ) {
 		client->ps.extFlags &= ~EXTF_ANI_THROWING;
 		client->ps.extFlags &= ~EXTF_ANI_OPERATING;
 	}
 
-	if (level.intermissiontime) {
+	if ( level.intermissiontime ) {
 		client->ps.pm_type = PM_INTERMISSION;
-	} else if (client->noclip) {
+	} else if ( client->noclip ) {
 		client->ps.pm_type = PM_NOCLIP;
 	} else if ( client->ps.stats[STAT_HEALTH] <= 0 ) {
 		client->ps.pm_type = PM_DEAD;
-	} else if( client->ps.eFlags & EF_Q3F_INVISIBLE ) {
+	} else if ( client->ps.eFlags & EF_Q3F_INVISIBLE ) {
 		client->ps.pm_type = PM_INVISIBLE;
 	} else {
 		client->ps.pm_type = PM_NORMAL;
@@ -592,193 +590,200 @@ void ClientTimerActions( gentity_t *ent ) {
 
 	// set speed
 	// Golliwog: Altered for class speeds, and max health
-	if( (cls = BG_Q3F_GetClass( &client->ps )) != NULL )
+	if ( ( cls = BG_Q3F_GetClass( &client->ps ) ) != NULL ) {
 		client->ps.speed = cls->maxspeed;
-	else
+	} else {
 		client->ps.speed = g_speed.value;
+	}
 	// Golliwog.
 
 	// Golliwog: Have agents slow down to apparent class speed
-	if( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT && client->agentclass  && client->sess.adjustAgentSpeed )
-	{
+	if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT && client->agentclass &&
+		 client->sess.adjustAgentSpeed ) {
 		agentcls = bg_q3f_classlist[client->agentclass];
-		if( client->ps.speed > agentcls->maxspeed )
+		if ( client->ps.speed > agentcls->maxspeed ) {
 			client->ps.speed = agentcls->maxspeed;
+		}
 	}
 	// Golliwog.
 
 	// Tranquilised
-	if( client->tranqTime ) {
-		if( level.time >= client->tranqTime ) {
+	if ( client->tranqTime ) {
+		if ( level.time >= client->tranqTime ) {
 			trap_SendServerCommand( ent->s.number, "print \"You feel better now.\n\"" );
 			client->tranqTime = 0;
-			client->tranqEnt = NULL;
-			client->ps.stats[STAT_Q3F_FLAGS] &= ~(1<<FL_Q3F_TRANQ);
-		 } else {
+			client->tranqEnt  = NULL;
+			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_TRANQ );
+		} else {
 			client->ps.speed /= 2;
-			client->ps.stats[STAT_Q3F_FLAGS] |= (1<<FL_Q3F_TRANQ);
+			client->ps.stats[STAT_Q3F_FLAGS] |= ( 1 << FL_Q3F_TRANQ );
 		}
 	} else {
-		client->ps.stats[STAT_Q3F_FLAGS] &= ~(1<<FL_Q3F_TRANQ);
+		client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_TRANQ );
 	}
-	//Canabis, am i burning?
-	if (client->flames > 0 && ent->health > 0) {
+	// Canabis, am i burning?
+	if ( client->flames > 0 && ent->health > 0 ) {
 		client->ps.extFlags |= EXTF_BURNING;
 	} else {
 		client->ps.extFlags &= ~EXTF_BURNING;
 	}
-	//Canabis, am i tranqed?
-	if (client->tranqTime >= level.time && ent->health > 0) {
+	// Canabis, am i tranqed?
+	if ( client->tranqTime >= level.time && ent->health > 0 ) {
 		client->ps.extFlags |= EXTF_TRANQED;
 	} else {
 		client->ps.extFlags &= ~EXTF_TRANQED;
 	}
-	//Ensiform, am i legshot?
-	if (client->legwounds && ent->health > 0) {
-		if( client->legwounds > 6 )
-			client->legwounds = 6;			// Cap the wounds to something sensible.
+	// Ensiform, am i legshot?
+	if ( client->legwounds && ent->health > 0 ) {
+		if ( client->legwounds > 6 ) {
+			client->legwounds = 6; // Cap the wounds to something sensible.
+		}
 		client->ps.extFlags |= EXTF_LEGWOUNDS;
 	} else {
 		client->ps.extFlags &= ~EXTF_LEGWOUNDS;
 	}
 	// Agent invisible
-	if( client->ps.eFlags & EF_Q3F_INVISIBLE )
-		client->ps.speed = 0;		// Can't move if invisible.
+	if ( client->ps.eFlags & EF_Q3F_INVISIBLE ) {
+		client->ps.speed = 0; // Can't move if invisible.
+	}
 
 	// Laying a charge.
-	if( client->chargeTime ) {
-		if( client->chargeTime <= level.time ) {
+	if ( client->chargeTime ) {
+		if ( client->chargeTime <= level.time ) {
 			client->ps.ammoclip[3] = client->chargeEntity->soundPos1;
 			trap_SendServerCommand( ent->s.number, "print \"Charge set.\n\"" );
-			if( client->ps.ammo[AMMO_CHARGE] > 0 )
+			if ( client->ps.ammo[AMMO_CHARGE] > 0 ) {
 				client->ps.ammo[AMMO_CHARGE]--;
-			client->chargeTime = 0;		// Allow movement again
-			client->ps.stats[STAT_Q3F_FLAGS] &= ~(1 << FL_Q3F_LAYCHARGE);
+			}
+			client->chargeTime = 0; // Allow movement again
+			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
 			client->chargeEntity->s.legsAnim = 1;
-			#ifdef BUILD_BOTS
-			Bot_Event_DetpackBuilt(ent, client->chargeEntity);
-			#endif
+#ifdef BUILD_BOTS
+			Bot_Event_DetpackBuilt( ent, client->chargeEntity );
+#endif
 			ent->client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].shots++;
 		} else {
 			other = client->chargeEntity;
-			if( Distance( other->r.currentOrigin, ent->r.currentOrigin ) > 100 ) {
+			if ( Distance( other->r.currentOrigin, ent->r.currentOrigin ) > 100 ) {
 				// They've moved too far, cancel the lay.
-				if( other->inuse &&	(other->s.eType == ET_Q3F_GRENADE && other->s.weapon == Q3F_GREN_CHARGE))
+				if ( other->inuse && ( other->s.eType == ET_Q3F_GRENADE && other->s.weapon == Q3F_GREN_CHARGE ) ) {
 					G_FreeEntity( other );
-				else G_Printf( "Attempted to free '%s' as charge.\n", other->classname );
+				} else {
+					G_Printf( "Attempted to free '%s' as charge.\n", other->classname );
+				}
 				client->chargeEntity = NULL;
-				client->chargeTime = 0;
-				client->ps.stats[STAT_Q3F_FLAGS] &= ~(1 << FL_Q3F_LAYCHARGE);
+				client->chargeTime	 = 0;
+				client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+			} else {
+				client->ps.speed = 0; // Stop all movement.
 			}
-			else client->ps.speed = 0;		// Stop all movement.
 		}
 	}
 	// Disarming a charge
-	if( client->chargeDisarmTime )
-	{
-		if( !client->chargeDisarmEnt || !client->chargeDisarmEnt->inuse )
-		{
+	if ( client->chargeDisarmTime ) {
+		if ( !client->chargeDisarmEnt || !client->chargeDisarmEnt->inuse ) {
 			// Lost our disarm ent?
 
-			client->chargeDisarmEnt = NULL;
+			client->chargeDisarmEnt	 = NULL;
 			client->chargeDisarmTime = 0;
-		}
-		else if(	!(client->ps.pm_flags & PMF_DUCKED) ||
-					!trap_EntityContact( ent->r.absmin, ent->r.absmax, client->chargeDisarmEnt ) )
-		{
+		} else if ( !( client->ps.pm_flags & PMF_DUCKED ) ||
+					!trap_EntityContact( ent->r.absmin, ent->r.absmax, client->chargeDisarmEnt ) ) {
 			// We've lost contact.
 
-			if( client->chargeDisarmEnt->count >= 5 && !(rand() % 10) )
-			{
+			if ( client->chargeDisarmEnt->count >= 5 && !( rand() % 10 ) ) {
 				// They've flumped the disarming process :)
 
 				trap_SendServerCommand( ent->s.number, "print \"HE Charge Triggered! RUN!\n\"" );
-				client->chargeDisarmEnt->count = 5;
+				client->chargeDisarmEnt->count	   = 5;
 				client->chargeDisarmEnt->nextthink = level.time;
 			}
-			client->chargeDisarmEnt = NULL;
+			client->chargeDisarmEnt	 = NULL;
 			client->chargeDisarmTime = 0;
-		}
-		else if( client->chargeDisarmTime <= level.time )
-		{
+		} else if ( client->chargeDisarmTime <= level.time ) {
 			// We've finished, clean this ent up.
 
 			trap_SendServerCommand( ent->s.number, "print \"HE Charge Disarmed.\n\"" );
-			if( client->chargeDisarmEnt->activator && client->chargeDisarmEnt->activator->inuse )
-			{
+			if ( client->chargeDisarmEnt->activator && client->chargeDisarmEnt->activator->inuse ) {
 				client->chargeDisarmEnt->activator->client->chargeEntity = NULL;
-				client->chargeDisarmEnt->activator->client->chargeTime = 0;
-				client->chargeDisarmEnt->activator->client->ps.stats[STAT_Q3F_FLAGS] &= ~(1 << FL_Q3F_LAYCHARGE);
+				client->chargeDisarmEnt->activator->client->chargeTime	 = 0;
+				client->chargeDisarmEnt->activator->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
 			}
 			G_FreeEntity( client->chargeDisarmEnt );
-			client->chargeDisarmEnt = NULL;
+			client->chargeDisarmEnt	 = NULL;
 			client->chargeDisarmTime = 0;
-		} else client->ps.speed = 0;		// Stop all movement.
-	}
-
-	if( client->buildTime ) {
-		if( client->buildTime <= level.time ) {
-			client->buildTime = 0;		// Allow movement again
-			client->ps.stats[STAT_Q3F_FLAGS] &= ~(1 << FL_Q3F_BUILDING);
 		} else {
-			if(	(client->sentry && !client->sentry->s.legsAnim &&
-				Distance( client->sentry->r.currentOrigin, ent->r.currentOrigin ) > 100) ||
-				(client->supplystation && !client->supplystation->s.legsAnim &&
-				Distance( client->supplystation->r.currentOrigin, ent->r.currentOrigin ) > 100) )
-				{
-				// They've moved too far, cancel the build.
-				if( client->sentry )
-					G_Q3F_SentryCancel( client->sentry );
-				if( client->supplystation )
-					G_Q3F_SupplyStationCancel( client->supplystation );
-				client->buildTime = 0;
-				client->ps.stats[STAT_Q3F_FLAGS] &= ~(1 << FL_Q3F_BUILDING);
-			} else
-				client->ps.speed = 0;		// Stop all movement.
+			client->ps.speed = 0; // Stop all movement.
 		}
 	}
-	if( client->repairEnt && client->repairEnt->inuse ) {
-		if( client->repairEnt->s.eType == ET_Q3F_SENTRY && !G_Q3F_CheckSentryUpgradeable( ent, client->repairEnt->s.number, qtrue, qtrue ) ) {
+
+	if ( client->buildTime ) {
+		if ( client->buildTime <= level.time ) {
+			client->buildTime = 0; // Allow movement again
+			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_BUILDING );
+		} else {
+			if ( ( client->sentry && !client->sentry->s.legsAnim &&
+				   Distance( client->sentry->r.currentOrigin, ent->r.currentOrigin ) > 100 ) ||
+				 ( client->supplystation && !client->supplystation->s.legsAnim &&
+				   Distance( client->supplystation->r.currentOrigin, ent->r.currentOrigin ) > 100 ) ) {
+				// They've moved too far, cancel the build.
+				if ( client->sentry ) {
+					G_Q3F_SentryCancel( client->sentry );
+				}
+				if ( client->supplystation ) {
+					G_Q3F_SupplyStationCancel( client->supplystation );
+				}
+				client->buildTime = 0;
+				client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_BUILDING );
+			} else {
+				client->ps.speed = 0; // Stop all movement.
+			}
+		}
+	}
+	if ( client->repairEnt && client->repairEnt->inuse ) {
+		if ( client->repairEnt->s.eType == ET_Q3F_SENTRY &&
+			 !G_Q3F_CheckSentryUpgradeable( ent, client->repairEnt->s.number, qtrue, qtrue ) ) {
 			trap_SendServerCommand( ent->s.number, "menu cancel upgradeautosentry" );
 			client->repairEnt = NULL;
-		} else if ( client->repairEnt->s.eType == ET_Q3F_SUPPLYSTATION && !G_Q3F_CheckSupplyStation( ent, client->repairEnt->s.number, qtrue ) ) {
+		} else if ( client->repairEnt->s.eType == ET_Q3F_SUPPLYSTATION &&
+					!G_Q3F_CheckSupplyStation( ent, client->repairEnt->s.number, qtrue ) ) {
 			trap_SendServerCommand( ent->s.number, "menu cancel upgradesupplystation" );
 			client->repairEnt = NULL;
 		}
 	}
 
-	if( client->speedscale )				// Goalitem speed scale
+	if ( client->speedscale ) { // Goalitem speed scale
 		client->ps.speed *= client->speedscale;
+	}
 
-	if( client->callTime && client->callTime <= level.time ) {
+	if ( client->callTime && client->callTime <= level.time ) {
 		// Golliwog: Reset call flags (should use a PlayerStateToEntityState call)
-		client->ps.eFlags	&= ~EF_Q3F_MASKME;
-		ent->s.eFlags		&= ~EF_Q3F_MASKME;
-		client->callTime	= 0;
+		client->ps.eFlags &= ~EF_Q3F_MASKME;
+		ent->s.eFlags &= ~EF_Q3F_MASKME;
+		client->callTime = 0;
 	}
 	if ( client->ps.powerups[PW_HASTE] ) {
 		client->ps.speed *= 1.3;
 	}
 #ifdef SENTRY_MOVE
-	if ( client->ps.stats[STAT_Q3F_FLAGS] & (1 << FL_Q3F_MOVING)) {
+	if ( client->ps.stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_MOVING ) ) {
 		client->ps.speed *= 0.5;
 	}
 #endif
 	// Sniper shots to legs.
-	if(client->legwounds) {
+	if ( client->legwounds ) {
 		client->ps.speed -= 0.1 * client->ps.speed * client->legwounds;
 	}
 
-	if( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_GRENADIER )
-		G_Q3F_CheckPipesForPlayer(ent);
+	if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_GRENADIER ) {
+		G_Q3F_CheckPipesForPlayer( ent );
+	}
 
-	G_Q3F_Check_Maladies(ent);
+	G_Q3F_Check_Maladies( ent );
 
 	// turn off any expired powerups
-	for (i = 0 ; i < MAX_POWERUPS ; i++ ) {
-		if ( ent->client->ps.powerups[ i ] && ent->client->ps.powerups[ i ] < level.time ) {
-			switch( i )
-			{
+	for ( i = 0; i < MAX_POWERUPS; i++ ) {
+		if ( ent->client->ps.powerups[i] && ent->client->ps.powerups[i] < level.time ) {
+			switch ( i ) {
 				case PW_Q3F_CONCUSS:
 					trap_SendServerCommand( ent->s.number, "print \"You can see straight again.\n\"" );
 					break;
@@ -789,32 +794,33 @@ void ClientTimerActions( gentity_t *ent ) {
 					trap_SendServerCommand( ent->s.number, "print \"You feel a little less confused now.\n\"" );
 					break;
 			}
-			ent->client->ps.powerups[ i ] = 0;
+			ent->client->ps.powerups[i] = 0;
 		}
 	}
 
 	// canabis: Check for automatic reload
-	if( client->pers.autoReload == 3 && client->ps.weaponstate == WEAPON_READY )
-	{
-		if( Q3F_GetClipValue( client->ps.weapon, &client->ps ) < BG_Q3F_GetWeapon( client->ps.weapon )->numammo )
+	if ( client->pers.autoReload == 3 && client->ps.weaponstate == WEAPON_READY ) {
+		if ( Q3F_GetClipValue( client->ps.weapon, &client->ps ) < BG_Q3F_GetWeapon( client->ps.weapon )->numammo ) {
 			BG_Q3F_Request_Reload( &client->ps );
+		}
 	}
 
 	// PERIODIC (1hz) ACTIONS BELOW
-	if (client->periodicNext > level.time)
+	if ( client->periodicNext > level.time ) {
 		return;
+	}
 	client->periodicNext = level.time + 1000;
 
 	cls = BG_Q3F_GetClass( &client->ps );
 	// regenerate
 	if ( client->ps.powerups[PW_REGEN] ) {
-		if ( ent->health < cls->maxhealth) {
+		if ( ent->health < cls->maxhealth ) {
 			ent->health += 15;
 			if ( ent->health > cls->maxhealth * 1.1 ) {
 				ent->health = cls->maxhealth * 1.1;
 			}
 			G_AddEvent( ent, EV_POWERUP_REGEN, 0 );
-		} else if ( ent->health < cls->maxhealth * 2) {
+		} else if ( ent->health < cls->maxhealth * 2 ) {
 			ent->health += 5;
 			if ( ent->health > cls->maxhealth * 2 ) {
 				ent->health = cls->maxhealth * 2;
@@ -837,16 +843,12 @@ void ClientTimerActions( gentity_t *ent ) {
 
 	// Golliwog: Agent invisible, consumes cells. This should be handled
 	// in Pmove, I think.
-	if( ent->s.eFlags & EF_Q3F_INVISIBLE )
-	{
-		if( --client->ps.ammo[AMMO_CELLS] <= 0 )
-		{
+	if ( ent->s.eFlags & EF_Q3F_INVISIBLE ) {
+		if ( --client->ps.ammo[AMMO_CELLS] <= 0 ) {
 			client->ps.ammo[AMMO_CELLS] = 0;
 			G_Q3F_StopAgentInvisible( ent );
 			trap_SendServerCommand( ent->s.number, "print \"Invisibility failed for lack of cells!\n\"" );
-		}
-		else if( VectorLength( ent->client->ps.velocity ) > 20 )
-		{
+		} else if ( VectorLength( ent->client->ps.velocity ) > 20 ) {
 			G_Q3F_StopAgentInvisible( ent );
 			trap_SendServerCommand( ent->s.number, "print \"Invisibility failed because of movement!\n\"" );
 		}
@@ -854,32 +856,34 @@ void ClientTimerActions( gentity_t *ent ) {
 	// Golliwog.
 
 	// Golliwog: Do a minimum rate check.
-	if( g_minRate.integer && g_banRules.value > 1 )
-	{
-		trap_GetUserinfo( ent->s.number, userinfo, sizeof(userinfo) );
+	if ( g_minRate.integer && g_banRules.value > 1 ) {
+		trap_GetUserinfo( ent->s.number, userinfo, sizeof( userinfo ) );
 		dataptr = Info_ValueForKey( userinfo, "rate" );
-		data = 0;
-		if( !dataptr || (data = Q_atoi( dataptr )) < g_minRate.integer ) {
-			G_Q3F_AdminTempBan( ent, va( "Rate set to %d (sv_MinRate is %d)", data, g_minRate.integer ), Q3F_ADMIN_TEMPBAN_TIME );
+		data	= 0;
+		if ( !dataptr || ( data = Q_atoi( dataptr ) ) < g_minRate.integer ) {
+			G_Q3F_AdminTempBan( ent, va( "Rate set to %d (sv_MinRate is %d)", data, g_minRate.integer ),
+								Q3F_ADMIN_TEMPBAN_TIME );
 		}
 	}
 	// Golliwog.
 	// RR2DO2: Do a minimum snaps check.
-	if( g_minSnaps.integer && g_banRules.value > 1 )
-	{
-		trap_GetUserinfo( ent->s.number, userinfo, sizeof(userinfo) );
+	if ( g_minSnaps.integer && g_banRules.value > 1 ) {
+		trap_GetUserinfo( ent->s.number, userinfo, sizeof( userinfo ) );
 		dataptr = Info_ValueForKey( userinfo, "snaps" );
-		data = 0;
-		if( !dataptr || (data = Q_atoi( dataptr )) < g_minSnaps.integer )
-			G_Q3F_AdminTempBan( ent, va( "Snaps set to %d (sv_MinSnaps is %d)", data, g_minSnaps.integer ), Q3F_ADMIN_TEMPBAN_TIME );
+		data	= 0;
+		if ( !dataptr || ( data = Q_atoi( dataptr ) ) < g_minSnaps.integer ) {
+			G_Q3F_AdminTempBan( ent, va( "Snaps set to %d (sv_MinSnaps is %d)", data, g_minSnaps.integer ),
+								Q3F_ADMIN_TEMPBAN_TIME );
+		}
 	}
 
 	// Check for valid cg_adjustAgentSpeed
-	trap_GetUserinfo( ent->s.number, userinfo, sizeof(userinfo) );
+	trap_GetUserinfo( ent->s.number, userinfo, sizeof( userinfo ) );
 	dataptr = Info_ValueForKey( userinfo, "cg_adjustAgentSpeed" );
-	data = 0;
-	if( dataptr && ent->client )
+	data	= 0;
+	if ( dataptr && ent->client ) {
 		ent->client->sess.adjustAgentSpeed = atoi( dataptr );
+	}
 	// RR2DO2
 }
 
@@ -895,19 +899,18 @@ void ClientIntermissionThink( gclient_t *client ) {
 	// the level will exit when everyone wants to or after timeouts
 
 	// swap and latch button actions
-	client->oldbuttons = client->buttons;
+	client->oldbuttons	= client->buttons;
 	client->oldwbuttons = client->wbuttons;
 	client->oldcmdflags = client->cmdflags;
-	client->buttons = client->pers.cmd.buttons;
-	client->wbuttons = client->pers.cmd.wbuttons;
-	client->cmdflags = client->pers.cmd.flags;
+	client->buttons		= client->pers.cmd.buttons;
+	client->wbuttons	= client->pers.cmd.wbuttons;
+	client->cmdflags	= client->pers.cmd.flags;
 
 	if ( client->buttons & ( BUTTON_ATTACK | BUTTON_USE_HOLDABLE ) & ( client->oldbuttons ^ client->buttons ) ) {
 		// this used to be an ^1 but once a player says ready, it should stick
 		client->readyToExit = 1;
 	}
 }
-
 
 /*
 ================
@@ -918,127 +921,146 @@ but any server game effects are handled here
 ================
 */
 void ClientEvents( gentity_t *ent, int oldEventSequence ) {
-	int		i;
-	int		event;
+	int		   i;
+	int		   event;
 	gclient_t *client;
-	int		damage = 0;
-	vec3_t	dir;
-	vec3_t	origin, angles;
-//	qboolean	fired;
+	int		   damage = 0;
+	vec3_t	   dir;
+	vec3_t	   origin, angles;
+	//	qboolean	fired;
 	const bg_q3f_playerclass_t *cls;
 
 	client = ent->client;
-	cls = BG_Q3F_GetClass( &client->ps );
+	cls	   = BG_Q3F_GetClass( &client->ps );
 
 	if ( oldEventSequence < client->ps.eventSequence - MAX_EVENTS ) {
 		oldEventSequence = client->ps.eventSequence - MAX_EVENTS;
 	}
-	for ( i = oldEventSequence ; i < client->ps.eventSequence ; i++ ) {
-		event = client->ps.events[ i & (MAX_EVENTS-1) ];
+	for ( i = oldEventSequence; i < client->ps.eventSequence; i++ ) {
+		event = client->ps.events[i & ( MAX_EVENTS - 1 )];
 
 #ifdef _DEBUG
-	{
-		char buf[256];
-		trap_Cvar_VariableStringBuffer("showevents", buf, sizeof(buf));
-		if ( Q_atof(buf) != 0 ) {
-			G_Printf("Game event %20s\n", eventnames[event]);
+		{
+			char buf[256];
+			trap_Cvar_VariableStringBuffer( "showevents", buf, sizeof( buf ) );
+			if ( Q_atof( buf ) != 0 ) {
+				G_Printf( "Game event %20s\n", eventnames[event] );
+			}
 		}
-	}
 #endif
 
 		switch ( event ) {
-		/*case EV_FALL_MEDIUM:
-		case EV_FALL_FAR:
-			if ( ent->s.eType != ET_PLAYER ) {
-				break;		// not in the player model
-			}
-			if ( g_dmflags.integer & DF_NO_FALLING ) {
+			/*case EV_FALL_MEDIUM:
+			case EV_FALL_FAR:
+				if ( ent->s.eType != ET_PLAYER ) {
+					break;		// not in the player model
+				}
+				if ( g_dmflags.integer & DF_NO_FALLING ) {
+					break;
+				}
+				if ( event == EV_FALL_FAR && client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_RECON ) {
+					damage = 10;
+				} else {
+					damage = 5;
+				}
+				VectorSet (dir, 0, 0, 1);
+				ent->pain_debounce_time = level.time + 200;	// no normal pain sound
+				G_Damage (ent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING);
+				break;*/
+			case EV_FALL_D31:
+			case EV_FALL_D29:
+			case EV_FALL_D27:
+			case EV_FALL_D25:
+			case EV_FALL_D23:
+			case EV_FALL_D21:
+			case EV_FALL_D19:
+			case EV_FALL_D17:
+			case EV_FALL_D15:
+			case EV_FALL_D13:
+			case EV_FALL_D11:
+				if ( ent->s.eType != ET_PLAYER ) {
+					break; // not in the player model
+				}
+				if ( ( g_dmflags.integer & DF_NO_FALLING ) || level.nofallingdmg ) {
+					break;
+				}
+				switch ( event ) {
+					case EV_FALL_D31:
+						damage = 31;
+						break;
+					case EV_FALL_D29:
+						damage = 29;
+						break;
+					case EV_FALL_D27:
+						damage = 27;
+						break;
+					case EV_FALL_D25:
+						damage = 25;
+						break;
+					case EV_FALL_D23:
+						damage = 23;
+						break;
+					case EV_FALL_D21:
+						damage = 21;
+						break;
+					case EV_FALL_D19:
+						damage = 19;
+						break;
+					case EV_FALL_D17:
+						damage = 17;
+						break;
+					case EV_FALL_D15:
+						damage = 15;
+						break;
+					case EV_FALL_D13:
+						damage = 13;
+						break;
+					case EV_FALL_D11:
+						damage = 11;
+						break;
+				}
+				if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_RECON ) {
+					damage *= 0.5;
+				}
+				VectorSet( dir, 0, 0, 1 );
+				ent->pain_debounce_time = level.time + 200; // no normal pain sound
+				G_Damage( ent, NULL, NULL, NULL, NULL, damage, DAMAGE_NO_ARMOR, MOD_FALLING );
 				break;
-			}
-			if ( event == EV_FALL_FAR && client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_RECON ) {
-				damage = 10;
-			} else {
-				damage = 5;
-			}
-			VectorSet (dir, 0, 0, 1);
-			ent->pain_debounce_time = level.time + 200;	// no normal pain sound
-			G_Damage (ent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING);
-			break;*/
-		case EV_FALL_D31:
-		case EV_FALL_D29:
-		case EV_FALL_D27:
-		case EV_FALL_D25:
-		case EV_FALL_D23:
-		case EV_FALL_D21:
-		case EV_FALL_D19:
-		case EV_FALL_D17:
-		case EV_FALL_D15:
-		case EV_FALL_D13:
-		case EV_FALL_D11:
-			if ( ent->s.eType != ET_PLAYER ) {
-				break;		// not in the player model
-			}
-			if ( (g_dmflags.integer & DF_NO_FALLING) || level.nofallingdmg ) {
+
+			case EV_FIRE_WEAPON:
+				FireWeapon( ent );
 				break;
-			}
-			switch ( event ) {
-				case EV_FALL_D31: damage = 31; break;
-				case EV_FALL_D29: damage = 29; break;
-				case EV_FALL_D27: damage = 27; break;
-				case EV_FALL_D25: damage = 25; break;
-				case EV_FALL_D23: damage = 23; break;
-				case EV_FALL_D21: damage = 21; break;
-				case EV_FALL_D19: damage = 19; break;
-				case EV_FALL_D17: damage = 17; break;
-				case EV_FALL_D15: damage = 15; break;
-				case EV_FALL_D13: damage = 13; break;
-				case EV_FALL_D11: damage = 11; break;
-			}
-			if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_RECON ) {
-				damage *= 0.5;
-			}
-			VectorSet (dir, 0, 0, 1);
-			ent->pain_debounce_time = level.time + 200;	// no normal pain sound
-			G_Damage (ent, NULL, NULL, NULL, NULL, damage, DAMAGE_NO_ARMOR, MOD_FALLING);
-			break;
 
-		case EV_FIRE_WEAPON:
-			FireWeapon( ent );
-			break;
-
-		case EV_PLACE_BUILDING:
+			case EV_PLACE_BUILDING:
 #ifdef SENTRY_MOVE
 			{
-				if(ent->client->ps.stats[STAT_Q3F_FLAGS] & (1 << FL_Q3F_MOVING))
-				{
-					
+				if ( ent->client->ps.stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_MOVING ) ) {
 				}
 			}
 #endif
 			break;
 
-		case EV_CHANGE_WEAPON:
-			ent->flags &= ~FL_NO_KNOCKBACK;
-			ent->client->ps.eFlags &= ~ EF_Q3F_AIMING;
-			break;
+			case EV_CHANGE_WEAPON:
+				ent->flags &= ~FL_NO_KNOCKBACK;
+				ent->client->ps.eFlags &= ~EF_Q3F_AIMING;
+				break;
 
-		case EV_USE_ITEM1:		// teleporter
-			G_Q3F_DropAllFlags( ent, qfalse, qtrue );
+			case EV_USE_ITEM1: // teleporter
+				G_Q3F_DropAllFlags( ent, qfalse, qtrue );
 
-			SelectSpawnPoint( ent->client->ps.origin, origin, angles, ent );
-			TeleportPlayer( ent, origin, angles );
-			break;
+				SelectSpawnPoint( ent->client->ps.origin, origin, angles, ent );
+				TeleportPlayer( ent, origin, angles );
+				break;
 
-		case EV_USE_ITEM2:		// medkit
-			//ent->health = ent->client->ps.stats[STAT_MAX_HEALTH];
-			ent->health = cls->maxhealth;		// Golliwog: This is the most they're getting :)
-			break;
+			case EV_USE_ITEM2: // medkit
+				// ent->health = ent->client->ps.stats[STAT_MAX_HEALTH];
+				ent->health = cls->maxhealth; // Golliwog: This is the most they're getting :)
+				break;
 
-		default:
-			break;
+			default:
+				break;
 		}
 	}
-
 }
 
 /*
@@ -1091,13 +1113,13 @@ once for each server frame, which makes for smooth demo recording.
 ==============
 */
 void ClientThink_real( gentity_t *ent ) {
-	gclient_t	*client = ent->client;
-	pmove_t		pm;
-	int			oldEventSequence;
-	usercmd_t	*ucmd = &ent->client->pers.cmd;
+	gclient_t *client = ent->client;
+	pmove_t	   pm;
+	int		   oldEventSequence;
+	usercmd_t *ucmd = &ent->client->pers.cmd;
 
 	// don't think if the client is not yet connected (and thus not yet spawned in)
-	if (client->pers.connected != CON_CONNECTED) {
+	if ( client->pers.connected != CON_CONNECTED ) {
 		return;
 	}
 
@@ -1107,32 +1129,32 @@ void ClientThink_real( gentity_t *ent ) {
 	// sanity check the command time to prevent speedup cheating
 	if ( ucmd->serverTime > level.time + 200 ) {
 		ucmd->serverTime = level.time + 200;
-//		G_Printf("serverTime <<<<<\n" );
+		//		G_Printf("serverTime <<<<<\n" );
 	}
 	if ( ucmd->serverTime < level.time - 1000 ) {
 		ucmd->serverTime = level.time - 1000;
-//		G_Printf("serverTime >>>>>\n" );
+		//		G_Printf("serverTime >>>>>\n" );
 	}
 
-	// frameOffset should be about the number of milliseconds into a frame 
+	// frameOffset should be about the number of milliseconds into a frame
 	// this command packet was received, depending on how fast the server
 	// does a G_RunFrame()
 	client->frameOffset = trap_Milliseconds() - level.frameStartTime;
 
-//unlagged - backward reconciliation #4
-	// save the command time *before* pmove_fixed messes with the serverTime,
-	// and *after* lag simulation messes with it :)
-	// attackTime will be used for backward reconciliation later (time shift)
+	// unlagged - backward reconciliation #4
+	//  save the command time *before* pmove_fixed messes with the serverTime,
+	//  and *after* lag simulation messes with it :)
+	//  attackTime will be used for backward reconciliation later (time shift)
 	client->attackTime = ucmd->serverTime;
 	// For projectile attacks we want raw client positions
 	client->attackTimeProj = ucmd->serverTime + client->pers.timeNudge;
-//unlagged - backward reconciliation #4
+	// unlagged - backward reconciliation #4
 
-//unlagged - smooth clients #1
-	// keep track of this for later - we'll use this to decide whether or not
-	// to send extrapolated positions for this client
+	// unlagged - smooth clients #1
+	//  keep track of this for later - we'll use this to decide whether or not
+	//  to send extrapolated positions for this client
 	client->lastUpdateFrame = level.framenum;
-//unlagged - smooth clients #1
+	// unlagged - smooth clients #1
 
 	//
 	// check for exiting intermission
@@ -1143,8 +1165,8 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// spectators don't do much
-	//if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR) {}
-	if (Q3F_IsSpectator(ent->client)) {	//RR2DO2
+	// if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR) {}
+	if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 		if ( client->sess.spectatorState == SPECTATOR_SCOREBOARD ) {
 			return;
 		}
@@ -1153,122 +1175,128 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// check for inactivity timer, but never drop the local client of a non-dedicated server
-	if ( !ClientInactivityTimer( ent ) )
+	if ( !ClientInactivityTimer( ent ) ) {
 		return;
+	}
 
 	// set up for pmove
 	oldEventSequence = client->ps.eventSequence;
 
-	memset (&pm, 0, sizeof(pm));
-	pm.ps = &client->ps;
+	memset( &pm, 0, sizeof( pm ) );
+	pm.ps  = &client->ps;
 	pm.cmd = *ucmd;
 
 	pm.trace = G_Q3F_ForceFieldTrace;
 	switch ( pm.ps->pm_type ) {
-	case PM_DEAD:
-		pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
-		// DHM-Nerve added:: EF_DEAD is checked for in Pmove functions, but wasn't being set
-		//              until after Pmove
-		pm.ps->eFlags |= EF_DEAD;
-		// dhm-Nerve end
-		break;
-	case PM_SPECTATOR:
-	case PM_ADMINSPECTATOR:
-		pm.trace = trap_TraceNoEnts;
-		break;
-	case PM_NOCLIP:
-		pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
-		break;
-	default:
-		pm.tracemask = MASK_PLAYERSOLID;
-		break;
+		case PM_DEAD:
+			pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			// DHM-Nerve added:: EF_DEAD is checked for in Pmove functions, but wasn't being set
+			//              until after Pmove
+			pm.ps->eFlags |= EF_DEAD;
+			// dhm-Nerve end
+			break;
+		case PM_SPECTATOR:
+		case PM_ADMINSPECTATOR:
+			pm.trace = trap_TraceNoEnts;
+			break;
+		case PM_NOCLIP:
+			pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			break;
+		default:
+			pm.tracemask = MASK_PLAYERSOLID;
+			break;
 	}
 
 	pm.pointcontents = trap_PointContents;
-	pm.debugLevel = g_debugMove.integer;
-	pm.noFootsteps = ( g_dmflags.integer & DF_NO_FOOTSTEPS ) > 0;
+	pm.debugLevel	 = g_debugMove.integer;
+	pm.noFootsteps	 = ( g_dmflags.integer & DF_NO_FOOTSTEPS ) > 0;
 
 	pm.pmove_fixed = pmove_fixed.integer;
-	pm.pmove_msec = pmove_msec.integer;
+	pm.pmove_msec  = pmove_msec.integer;
 	pm.pmove_float = pmove_float.integer;
 
 	VectorCopy( client->ps.origin, client->oldOrigin );
 
 	// Golliwog: Prevent firing during ceasefire
-	if( level.ceaseFire || client->ps.powerups[PW_Q3F_CEASEFIRE] )
+	if ( level.ceaseFire || client->ps.powerups[PW_Q3F_CEASEFIRE] ) {
 		pm.ps->pm_flags |= PMF_CEASEFIRE;
-	else pm.ps->pm_flags &= ~PMF_CEASEFIRE;
+	} else {
+		pm.ps->pm_flags &= ~PMF_CEASEFIRE;
+	}
 	// Golliwog.
-		
+
 	// Golliwog: Use any held goalitems || RR2DO2: doing this through 'useflag' command now, to prevent nasty things
 	// RR2DO2: fix, only add it when it's moving
-	if( pm.ps->groundEntityNum >= 0 && pm.ps->groundEntityNum != ENTITYNUM_NONE &&
-		( g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_LINEAR ||
-		  g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_ROTATING ||
-		  ( g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_LINEAR_STOP &&
-		    level.time >= g_entities[pm.ps->groundEntityNum].s.pos.trTime + g_entities[pm.ps->groundEntityNum].s.pos.trDuration) ) ) {
+	if ( pm.ps->groundEntityNum >= 0 && pm.ps->groundEntityNum != ENTITYNUM_NONE &&
+		 ( g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_LINEAR ||
+		   g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_ROTATING ||
+		   ( g_entities[pm.ps->groundEntityNum].s.pos.trType == TR_LINEAR_STOP &&
+			 level.time >= g_entities[pm.ps->groundEntityNum].s.pos.trTime +
+							   g_entities[pm.ps->groundEntityNum].s.pos.trDuration ) ) ) {
 		VectorCopy( g_entities[pm.ps->groundEntityNum].s.pos.trDelta, pm.groundVelocity );
 	} else {
 		VectorSet( pm.groundVelocity, 0, 0, 0 );
 	}
 	// Golliwog.
 
-	pm.airleft = ent->client->airOutTime - level.time;
+	pm.airleft	  = ent->client->airOutTime - level.time;
 	pm.agentclass = client->agentclass;
-	pm.retflags = (client->tauntTime > 5000 || client->tauntHeld) ? PMRF_SKIP_TAUNT : 0;
+	pm.retflags	  = ( client->tauntTime > 5000 || client->tauntHeld ) ? PMRF_SKIP_TAUNT : 0;
 	pm.autoreload = ent->client->pers.autoReload;
 
 	// perform a pmove
-	Pmove (&pm);
+	Pmove( &pm );
 
 	// save results of pmove
 	if ( ent->client->ps.eventSequence != oldEventSequence ) {
-		ent->eventTime = level.time;
+		ent->eventTime	 = level.time;
 		ent->r.eventTime = level.time;
 	}
 
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
-	
+
 	/* Check for changes after the pmove */
-	if (client->ps.eFlags & EF_Q3F_AIMING ) {
-		if (!client->sniperdot && client->ps.weapon == WP_SNIPER_RIFLE) {
+	if ( client->ps.eFlags & EF_Q3F_AIMING ) {
+		if ( !client->sniperdot && client->ps.weapon == WP_SNIPER_RIFLE ) {
 			client->aimtime = client->attackTime;
-			G_Q3F_SniperDot(ent, qtrue);
+			G_Q3F_SniperDot( ent, qtrue );
 		} else if ( !( ent->flags & FL_NO_KNOCKBACK ) && client->ps.weapon == WP_MINIGUN ) {
 			client->aimtime = client->attackTime;
 			ent->flags |= FL_NO_KNOCKBACK;
 		}
 	} else {
 		ent->flags &= ~FL_NO_KNOCKBACK;
-		if ( client->sniperdot ) 
-			G_Q3F_SniperDot(ent, qfalse);
+		if ( client->sniperdot ) {
+			G_Q3F_SniperDot( ent, qfalse );
+		}
 	}
 
 	if ( pm.retflags & PMRF_DONE_TAUNT ) {
 		client->tauntHeld = qtrue;
 		client->tauntTime *= 5;
-		if (client->tauntTime < 5000)
+		if ( client->tauntTime < 5000 ) {
 			client->tauntTime = 5000;
-		else if (client->tauntTime > 60000)
+		} else if ( client->tauntTime > 60000 ) {
 			client->tauntTime = 60000;
+		}
 	}
 
 	// use the snapped origin for linking so it matches client predicted versions
 	VectorCopy( ent->s.pos.trBase, ent->r.currentOrigin );
 
-	if ((pm.retflags & PMRF_PMOVE_PARTIAL) == 0) {
-		VectorCopy (pm.mins, ent->r.mins);
-		VectorCopy (pm.maxs, ent->r.maxs);
+	if ( ( pm.retflags & PMRF_PMOVE_PARTIAL ) == 0 ) {
+		VectorCopy( pm.mins, ent->r.mins );
+		VectorCopy( pm.maxs, ent->r.maxs );
 
 		ent->waterlevel = pm.waterlevel;
-		ent->watertype = pm.watertype;
+		ent->watertype	= pm.watertype;
 	}
 
 	// execute client events
 	ClientEvents( ent, oldEventSequence );
 
 	// link entity now, after any personal teleporters have been used
-	trap_LinkEntity (ent);
+	trap_LinkEntity( ent );
 
 	if ( !ent->client->noclip ) {
 		G_TouchTriggers( ent );
@@ -1281,15 +1309,16 @@ void ClientThink_real( gentity_t *ent ) {
 	ClientImpacts( ent, &pm );
 
 	// save results of triggers and client events
-	if (ent->client->ps.eventSequence != oldEventSequence)
+	if ( ent->client->ps.eventSequence != oldEventSequence ) {
 		ent->eventTime = level.time;
+	}
 
 	// swap and latch button actions
-	client->oldbuttons = client->buttons;
+	client->oldbuttons	= client->buttons;
 	client->oldwbuttons = client->wbuttons;
 	client->oldcmdflags = client->cmdflags;
 
-	client->buttons = ucmd->buttons;
+	client->buttons	 = ucmd->buttons;
 	client->wbuttons = ucmd->wbuttons;
 	client->cmdflags = ucmd->flags;
 
@@ -1298,16 +1327,14 @@ void ClientThink_real( gentity_t *ent ) {
 		// wait for the attack button to be pressed
 		if ( level.time > client->respawnTime ) {
 			// forcerespawn is to prevent users from waiting out powerups
-			if ( client->respawnForce ||
-				(g_forcerespawn.integer > 0 && 
-				( level.time - client->respawnTime ) > g_forcerespawn.integer * 1000 ) ) {
+			if ( client->respawnForce || ( g_forcerespawn.integer > 0 &&
+										   ( level.time - client->respawnTime ) > g_forcerespawn.integer * 1000 ) ) {
 				respawn( ent );
 				return;
 			}
-		
+
 			// pressing attack or use is the normal respawn method
-			if( ucmd->buttons & ( BUTTON_ATTACK | BUTTON_USE_HOLDABLE ) ||
-				ucmd->upmove > 10 ) {
+			if ( ucmd->buttons & ( BUTTON_ATTACK | BUTTON_USE_HOLDABLE ) || ucmd->upmove > 10 ) {
 				respawn( ent );
 			}
 		}
@@ -1315,93 +1342,99 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// Reset flamer chain
-	if( !(ucmd->buttons & BUTTON_ATTACK) )
+	if ( !( ucmd->buttons & BUTTON_ATTACK ) ) {
 		client->lastflame = 0;
+	}
 
 	// RR2DO2: if we carry an item with "revealagent" make sure we stop our disguise as agent, just in case
-	if( client->agentdata && ( (client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK) == 1 || (client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK) == 4 ) ) {
+	if ( client->agentdata && ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ||
+								( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) ) {
 		gentity_t *goalitem;
 
 		/* canabis, remove disguise if your quadded */
 		if ( client->ps.powerups[PW_QUAD] > level.time ) {
 			trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
-			if( (client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK) == 1 )
+			if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ) {
 				G_Q3F_StopAgentDisguise( ent );
-			else if( (client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK) == 4 )
+			} else if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) {
 				G_Q3F_StopAgentInvisible( ent );
-			
-		} else 
-		for( goalitem = g_entities; goalitem < &g_entities[level.num_entities] ; goalitem++ )
-		{
-			if( !goalitem->inuse )
-				continue;
-			if( (goalitem->s.eType == ET_Q3F_GOAL) && (goalitem->activator == ent) &&
-				goalitem->mapdata && (goalitem->mapdata->state == Q3F_STATE_CARRIED) &&
-				(goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT) )
-			{				
-				trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
-				if( (client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK) == 1 )
-					G_Q3F_StopAgentDisguise( ent );
-				else if( (client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK) == 4 )
-					G_Q3F_StopAgentInvisible( ent );
-				break;
+			}
+
+		} else {
+			for ( goalitem = g_entities; goalitem < &g_entities[level.num_entities]; goalitem++ ) {
+				if ( !goalitem->inuse ) {
+					continue;
+				}
+				if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && ( goalitem->activator == ent ) && goalitem->mapdata &&
+					 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
+					 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
+					trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
+					if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ) {
+						G_Q3F_StopAgentDisguise( ent );
+					} else if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) {
+						G_Q3F_StopAgentInvisible( ent );
+					}
+					break;
+				}
 			}
 		}
 	}
 	// RR2DO2
 
 	// Canabis, check for special commands
-	if ( (client->cmdflags & UCMDF_SPECIAL) && !(client->oldcmdflags & UCMDF_SPECIAL)) {
-		switch(ent->client->ps.persistant[PERS_CURRCLASS]) {
-		case Q3F_CLASS_RECON:
-			{
-				if(!level.ceaseFire && !ent->client->ps.powerups[PW_Q3F_CEASEFIRE] && !Q3F_IsSpectator(ent->client))
+	if ( ( client->cmdflags & UCMDF_SPECIAL ) && !( client->oldcmdflags & UCMDF_SPECIAL ) ) {
+		switch ( ent->client->ps.persistant[PERS_CURRCLASS] ) {
+			case Q3F_CLASS_RECON: {
+				if ( !level.ceaseFire && !ent->client->ps.powerups[PW_Q3F_CEASEFIRE] &&
+					 !Q3F_IsSpectator( ent->client ) ) {
 					G_Q3F_ToggleScanner( ent );
-			}
-			break;
-		case Q3F_CLASS_SOLDIER:
-			BG_Q3F_Request_Reload( &client->ps );
-			break;
-		case Q3F_CLASS_GRENADIER:
-			{
-				if ( !level.ceaseFire && !ent->client->ps.powerups[PW_Q3F_CEASEFIRE] )
-					G_Q3F_DetPipe(ent, qtrue);
-			}
-			break;
-		case Q3F_CLASS_AGENT:
-			trap_SendServerCommand( ent->s.number, "menu disguise" );
-			break;
-		case Q3F_CLASS_ENGINEER:
-			if( ent->client->sentry && G_Q3F_SentryCancel( ent->client->sentry ) )
-				trap_SendServerCommand( ent->s.number, "print \"You stop building.\n\"" );
-			else if( ent->client->supplystation && G_Q3F_SupplyStationCancel( ent->client->supplystation ) )
-				trap_SendServerCommand( ent->s.number, "print \"You stop building.\n\"" );
-			else {
-				// see if we're able to hit a sentry
-				vec3_t		muzzle, forward, end;
-				trace_t		tr;
-				gentity_t	*traceEnt;
-				CalcMuzzlePoint ( ent,  muzzle, forward );
-				VectorMA (muzzle, G_Q3F_GAUNTLET_RANGE, forward, end);
-				G_UnlaggedTrace( ent, &tr, muzzle, NULL, NULL, end, ent->s.number, MASK_SHOT );
-				if ( tr.surfaceFlags & SURF_NOIMPACT ) {
-					trap_SendServerCommand( ent->s.number, "menu build" );
-					break;
 				}
-				traceEnt = &g_entities[ tr.entityNum ];
-				if( traceEnt->s.eType == ET_Q3F_SENTRY && (ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent )) ) {
-					trap_SendServerCommand(	ent->s.number, va( "menu upgradeautosentry %d", traceEnt->s.number ) );
-					ent->client->repairEnt = traceEnt;
-					ent->client->repairTime = level.time;
-				} else if( traceEnt->s.eType == ET_Q3F_SUPPLYSTATION && (ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent )) ) {
-					trap_SendServerCommand(	ent->s.number, va( "menu upgradesupplystation %d", traceEnt->s.number ) );
-					ent->client->repairEnt = traceEnt;
-					ent->client->repairTime = level.time;
+			} break;
+			case Q3F_CLASS_SOLDIER:
+				BG_Q3F_Request_Reload( &client->ps );
+				break;
+			case Q3F_CLASS_GRENADIER: {
+				if ( !level.ceaseFire && !ent->client->ps.powerups[PW_Q3F_CEASEFIRE] ) {
+					G_Q3F_DetPipe( ent, qtrue );
+				}
+			} break;
+			case Q3F_CLASS_AGENT:
+				trap_SendServerCommand( ent->s.number, "menu disguise" );
+				break;
+			case Q3F_CLASS_ENGINEER:
+				if ( ent->client->sentry && G_Q3F_SentryCancel( ent->client->sentry ) ) {
+					trap_SendServerCommand( ent->s.number, "print \"You stop building.\n\"" );
+				} else if ( ent->client->supplystation && G_Q3F_SupplyStationCancel( ent->client->supplystation ) ) {
+					trap_SendServerCommand( ent->s.number, "print \"You stop building.\n\"" );
 				} else {
-					trap_SendServerCommand( ent->s.number, "menu build" );
+					// see if we're able to hit a sentry
+					vec3_t	   muzzle, forward, end;
+					trace_t	   tr;
+					gentity_t *traceEnt;
+					CalcMuzzlePoint( ent, muzzle, forward );
+					VectorMA( muzzle, G_Q3F_GAUNTLET_RANGE, forward, end );
+					G_UnlaggedTrace( ent, &tr, muzzle, NULL, NULL, end, ent->s.number, MASK_SHOT );
+					if ( tr.surfaceFlags & SURF_NOIMPACT ) {
+						trap_SendServerCommand( ent->s.number, "menu build" );
+						break;
+					}
+					traceEnt = &g_entities[tr.entityNum];
+					if ( traceEnt->s.eType == ET_Q3F_SENTRY &&
+						 ( ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent ) ) ) {
+						trap_SendServerCommand( ent->s.number, va( "menu upgradeautosentry %d", traceEnt->s.number ) );
+						ent->client->repairEnt	= traceEnt;
+						ent->client->repairTime = level.time;
+					} else if ( traceEnt->s.eType == ET_Q3F_SUPPLYSTATION &&
+								( ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent ) ) ) {
+						trap_SendServerCommand( ent->s.number,
+												va( "menu upgradesupplystation %d", traceEnt->s.number ) );
+						ent->client->repairEnt	= traceEnt;
+						ent->client->repairTime = level.time;
+					} else {
+						trap_SendServerCommand( ent->s.number, "menu build" );
+					}
 				}
-			}
-			break;
+				break;
 		}
 	}
 }
@@ -1417,23 +1450,23 @@ void ClientThink( int clientNum ) {
 	gentity_t *ent;
 
 #ifdef PERFLOG
-	BG_Q3F_PerformanceMonitor_LogFunction(va("Client Think: (%i)", clientNum));
+	BG_Q3F_PerformanceMonitor_LogFunction( va( "Client Think: (%i)", clientNum ) );
 #endif
 
 	ent = g_entities + clientNum;
-	//unlagged - lag simulation #3
-	// if the client wants to simulate outgoing packet loss
+	// unlagged - lag simulation #3
+	//  if the client wants to simulate outgoing packet loss
 	if ( ent->client->pers.plOut ) {
 		// see if a random value is below the threshhold
-		float thresh = (float)ent->client->pers.plOut / 100.0f;
+		float thresh = ( float )ent->client->pers.plOut / 100.0f;
 		if ( ETF_random() < thresh ) {
-			usercmd_t	cmd;
+			usercmd_t cmd;
 			/* Get the command but don't handle it */
 			trap_GetUsercmd( clientNum, &cmd );
 			return;
 		}
 	}
-	//unlagged - lag simulation #3
+	// unlagged - lag simulation #3
 	trap_GetUsercmd( clientNum, &ent->client->pers.cmd );
 
 	if ( !g_synchronousClients.integer ) {
@@ -1445,15 +1478,13 @@ void ClientThink( int clientNum ) {
 #endif
 }
 
-
 void G_RunClient( gentity_t *ent ) {
-	if ( /*!(ent->r.svFlags & SVF_BOT) && */!g_synchronousClients.integer ) {
+	if ( /*!(ent->r.svFlags & SVF_BOT) && */ !g_synchronousClients.integer ) {
 		return;
 	}
 	ent->client->pers.cmd.serverTime = level.time;
 	ClientThink_real( ent );
 }
-
 
 /*
 ==================
@@ -1462,30 +1493,34 @@ SpectatorClientEndFrame
 ==================
 */
 void SpectatorClientEndFrame( gentity_t *ent ) {
-	gclient_t	*cl;
+	gclient_t *cl;
 
 	if ( ent->client->wantsscore ) {
-		G_SendScore(ent);
+		G_SendScore( ent );
 		ent->client->wantsscore = qfalse;
 	}
 
 	// if we are doing a chase cam or a remote view, grab the latest info
-	if ( ent->client->sess.spectatorState == SPECTATOR_FOLLOW ||
-		 ent->client->sess.spectatorState == SPECTATOR_CHASE ) {
-		int		clientNum, flags;
+	if ( ent->client->sess.spectatorState == SPECTATOR_FOLLOW || ent->client->sess.spectatorState == SPECTATOR_CHASE ) {
+		int clientNum, flags;
 
 		clientNum = ent->client->sess.spectatorClient;
 
 		if ( clientNum >= 0 ) {
-			cl = &level.clients[ clientNum ];
-			if ( cl->pers.connected == CON_CONNECTED && !Q3F_IsSpectator(cl) ) {	// RR2DO2
-				flags = (cl->ps.eFlags & ~(EF_VOTED | EF_TEAMVOTED)) | (ent->client->ps.eFlags & (EF_VOTED | EF_TEAMVOTED));
+			cl = &level.clients[clientNum];
+			if ( cl->pers.connected == CON_CONNECTED && !Q3F_IsSpectator( cl ) ) { // RR2DO2
+				flags			= ( cl->ps.eFlags & ~( EF_VOTED | EF_TEAMVOTED ) ) |
+								  ( ent->client->ps.eFlags & ( EF_VOTED | EF_TEAMVOTED ) );
 				ent->client->ps = cl->ps;
-				switch ( ent->client->sess.spectatorState )
-				{
-				default: break;
-				case SPECTATOR_FOLLOW:	ent->client->ps.pm_flags |= PMF_FOLLOW; break;
-				case SPECTATOR_CHASE:	ent->client->ps.pm_flags |= PMF_CHASE; break;
+				switch ( ent->client->sess.spectatorState ) {
+					default:
+						break;
+					case SPECTATOR_FOLLOW:
+						ent->client->ps.pm_flags |= PMF_FOLLOW;
+						break;
+					case SPECTATOR_CHASE:
+						ent->client->ps.pm_flags |= PMF_CHASE;
+						break;
 				}
 				ent->client->ps.eFlags = flags;
 				return;
@@ -1518,29 +1553,34 @@ while a slow client may have multiple ClientEndFrame between ClientThink.
 void ClientEndFrame( gentity_t *ent ) {
 	int frames;
 
-	if ( !ent->client )
+	if ( !ent->client ) {
 		return;
+	}
 
 	/* Ensiform - FIXME Happens to people randomly for no reason? */
-	if (ent->inuse && ent->client->pers.connected == CON_CONNECTED && !ent->client->sess.versionOK && (level.time - ent->client->pers.enterTime) >= 45000 && !g_allowAllVersions.integer ) {
+	if ( ent->inuse && ent->client->pers.connected == CON_CONNECTED && !ent->client->sess.versionOK &&
+		 ( level.time - ent->client->pers.enterTime ) >= 45000 && !g_allowAllVersions.integer ) {
 		char userinfo[MAX_INFO_STRING];
 
-		trap_GetUserinfo( ent->s.number, userinfo, sizeof(userinfo) );
+		trap_GetUserinfo( ent->s.number, userinfo, sizeof( userinfo ) );
 		G_LogPrintf( "CheckVersion: %d \"%s\" \"%s\"\n", ent->s.number, ent->client->pers.netname, userinfo );
-		G_Q3F_DropClient( ent, va( "Client doesn't have version %s (has %s)", FORTS_VERSION, Info_ValueForKey( userinfo, "cg_etfVersion" ) ) );
+		G_Q3F_DropClient( ent, va( "Client doesn't have version %s (has %s)", FORTS_VERSION,
+								   Info_ValueForKey( userinfo, "cg_etfVersion" ) ) );
 		return;
 	}
 
 	if ( ent->client->tauntHeld ) {
-		if (!(ent->client->pers.cmd.flags & UCMDF_GESTURE_MASK))
+		if ( !( ent->client->pers.cmd.flags & UCMDF_GESTURE_MASK ) ) {
 			ent->client->tauntHeld = qfalse;
-	} else if (ent->client->tauntTime) {
+		}
+	} else if ( ent->client->tauntTime ) {
 		ent->client->tauntTime -= level.time - level.previousTime;
-		if (ent->client->tauntTime < 0)
+		if ( ent->client->tauntTime < 0 ) {
 			ent->client->tauntTime = 0;
+		}
 	}
 
-	if (Q3F_IsSpectator(ent->client)) {	// RR2DO2
+	if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 		SpectatorClientEndFrame( ent );
 		return;
 	}
@@ -1568,8 +1608,8 @@ void ClientEndFrame( gentity_t *ent ) {
 		ent->client->ps.persistant[PERS_FLAGS] &= ~PF_SKIPPEDFRAME;
 	}
 
-	//pers = &ent->client->pers;
-	ClientTimerActions(ent);
+	// pers = &ent->client->pers;
+	ClientTimerActions( ent );
 
 	// save network bandwidth
 #if 0
@@ -1588,18 +1628,18 @@ void ClientEndFrame( gentity_t *ent ) {
 	}
 
 	// burn from lava, etc
-	P_WorldEffects (ent);
+	P_WorldEffects( ent );
 
 	// apply all the damage taken this frame
-	P_DamageFeedback (ent);
+	P_DamageFeedback( ent );
 
-	ent->client->ps.stats[STAT_HEALTH] = ent->health;	// FIXME: get rid of ent->health...
+	ent->client->ps.stats[STAT_HEALTH] = ent->health; // FIXME: get rid of ent->health...
 
-	G_SetClientSound (ent);
+	G_SetClientSound( ent );
 
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
 
-//	SendPendingPredictableEvents( &ent->client->ps );
+	//	SendPendingPredictableEvents( &ent->client->ps );
 
 	// mark as not missing updates initially
 	ent->client->ps.eFlags &= ~EF_CONNECTION;

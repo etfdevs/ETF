@@ -1,0 +1,36 @@
+Language: Cpp
+BasedOnStyle: LLVM
+
+# Core id Tech 3 Indentation
+UseTab: Always
+IndentWidth: 4
+TabWidth: 4
+ColumnLimit: 120
+
+# Brace Placement (Attached)
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+
+# The Signature Quake III Spacing
+SpacesInParentheses: true
+SpacesInCStyleCastParentheses: true
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeParens: ControlStatements
+SpaceInEmptyParentheses: false
+
+# Vertical Alignment (Beautiful structs and globals)
+AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: true
+AlignConsecutiveMacros: true
+AlignTrailingComments: true
+
+# Pointer Alignment (Right-aligned: void *ptr)
+PointerAlignment: Right
+
+# Prevent single-line collapsing
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: false
+
+# Automatically wrap single statements in braces
+InsertBraces: true

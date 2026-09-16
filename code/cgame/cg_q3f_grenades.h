@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,17 +40,17 @@ If you have questions concerning this license or the applicable additional terms
 **	Client side functions for grenade handling.
 */
 
-#ifndef	__CG_GRENADES_H__
-#define	__CG_GRENADES_H__
+#ifndef __CG_GRENADES_H__
+#define __CG_GRENADES_H__
 
 #include "../game/bg_q3f_grenades.h"
 
 typedef struct cg_q3f_grenade_s {
 	bg_q3f_grenade_t *g;
 
-	qboolean (*RenderGren)( struct centity_s *cent, refEntity_t *ent );	// Custom render
+	qboolean ( *RenderGren )( struct centity_s *cent, refEntity_t *ent ); // Custom render
 
-	qhandle_t hModel;			// Not set statically, a dynamic fudge thing :)
+	qhandle_t hModel; // Not set statically, a dynamic fudge thing :)
 	qhandle_t hSkin;
 
 } cg_q3f_grenade_t;
@@ -54,11 +58,11 @@ typedef struct cg_q3f_grenade_s {
 extern cg_q3f_grenade_t *cg_q3f_grenades[Q3F_NUM_GRENADES];
 
 cg_q3f_grenade_t *CG_Q3F_GetGrenade( int index );
-void CG_Q3F_RegisterGrenade( int grenadeNum );
+void			  CG_Q3F_RegisterGrenade( int grenadeNum );
 
-void CG_Q3F_Grenade( centity_t *cent );		// Run function for grenades
+void CG_Q3F_Grenade( centity_t *cent ); // Run function for grenades
 
-void CG_Q3F_GrenOnePrime( void );		// Prime and throw grenade
+void CG_Q3F_GrenOnePrime( void ); // Prime and throw grenade
 void CG_Q3F_GrenTwoPrime( void );
 void CG_Q3F_GrenThrow( void );
 void CG_Q3F_GrenOnePlusPrime( void );
@@ -68,4 +72,4 @@ void CG_Q3F_GrenTwoThrow( void );
 void CG_Q3F_GrenOneToggle( void );
 void CG_Q3F_GrenTwoToggle( void );
 
-#endif//__CG_GRENADES_H
+#endif //__CG_GRENADES_H

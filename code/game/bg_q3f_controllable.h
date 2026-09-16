@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -37,8 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 **	or gun turrets.
 */
 
-#ifndef	__BG_Q3F_CONTROLLABLE_H__
-#define	__BG_Q3F_CONTROLLABLE_H__
+#ifndef __BG_Q3F_CONTROLLABLE_H__
+#define __BG_Q3F_CONTROLLABLE_H__
 
 typedef enum {
 	CONTROLLABLE_CAR,
@@ -55,16 +59,15 @@ typedef enum {
 	NUM_CONTROLLABLTYPES
 } controllabletype_t;
 
-#define MAX_CONTROL_POINTS	6
+#define MAX_CONTROL_POINTS 6
 
 typedef struct controllabledata_s {
-	int id;
-	char *name;
-	int type, numControlPoints;
-	vec4_t controlPoints[MAX_CONTROL_POINTS];		// Each wheel/turbine/rotor, whatever
-	float controlPointGive[MAX_CONTROL_POINTS];		// The amount of 'give' against solid objects.
+	int	   id;
+	char  *name;
+	int	   type, numControlPoints;
+	vec4_t controlPoints[MAX_CONTROL_POINTS];	 // Each wheel/turbine/rotor, whatever
+	float  controlPointGive[MAX_CONTROL_POINTS]; // The amount of 'give' against solid objects.
 
 } controllabledata_t;
 
-
-#endif//_BG_Q3F_CONTROLLABLE_H
+#endif //_BG_Q3F_CONTROLLABLE_H

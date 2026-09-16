@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,8 +40,8 @@ If you have questions concerning this license or the applicable additional terms
 **	Common functions for grenade handling.
 */
 
-#ifndef	__BG_GRENADES_H__
-#define	__BG_GRENADES_H__
+#ifndef __BG_GRENADES_H__
+#define __BG_GRENADES_H__
 
 #include "../api/et/q_shared.h"
 
@@ -61,26 +65,26 @@ enum {
 	Q3F_NUM_GRENADES
 };
 
-#define	Q3F_GFLAG_QUICKTHROW		0x01
-#define	Q3F_GFLAG_STICKY			0x02
-#define	Q3F_GFLAG_NOEXPLODE			0x04
-#define	Q3F_GFLAG_NOTHROW			0x08
-#define	Q3F_GFLAG_NOSPIN			0x10
-#define	Q3F_GFLAG_NOSOUND			0x20
-#define	Q3F_GFLAG_EXTENDEDEFFECT	0x40
-#define Q3F_GFLAG_LIESFLAT			0x80
+#define Q3F_GFLAG_QUICKTHROW	 0x01
+#define Q3F_GFLAG_STICKY		 0x02
+#define Q3F_GFLAG_NOEXPLODE		 0x04
+#define Q3F_GFLAG_NOTHROW		 0x08
+#define Q3F_GFLAG_NOSPIN		 0x10
+#define Q3F_GFLAG_NOSOUND		 0x20
+#define Q3F_GFLAG_EXTENDEDEFFECT 0x40
+#define Q3F_GFLAG_LIESFLAT		 0x80
 
 typedef struct bg_q3f_grenade_s {
-	int flags;
-	int mod, damage;			// Initial detonation values
+	int			flags;
+	int			mod, damage; // Initial detonation values
 	const char *name, *model, *skin;
-//	float light;
-//	vec3_t lightColor;
+	//	float light;
+	//	vec3_t lightColor;
 } bg_q3f_grenade_t;
 
 extern bg_q3f_grenade_t *bg_q3f_grenades[Q3F_NUM_GRENADES];
 
 bg_q3f_grenade_t *BG_Q3F_GetGrenade( int index );
-void BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out );
+void			  BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out );
 
 #endif //__BG_GRENADES_H

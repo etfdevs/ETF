@@ -23,29 +23,35 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
-void trap_R_AddLightToScene( const vec3_t org, float radius, float intensity, float r, float g, float b, qhandle_t hShader, int flags ) {
+void trap_R_AddLightToScene( const vec3_t org, float radius, float intensity, float r, float g, float b,
+							 qhandle_t hShader, int flags ) {
 #ifdef API_Q3
-	SystemCall( UI_R_ADDLIGHTTOSCENE, org, PASSFLOAT(radius), PASSFLOAT(r), PASSFLOAT(g), PASSFLOAT(b) );
+	SystemCall( UI_R_ADDLIGHTTOSCENE, org, PASSFLOAT( radius ), PASSFLOAT( r ), PASSFLOAT( g ), PASSFLOAT( b ) );
 #endif
 #ifdef API_ET
-	SystemCall( UI_R_ADDLIGHTTOSCENE, org, PASSFLOAT( radius ), PASSFLOAT( intensity ),
-		PASSFLOAT( r ), PASSFLOAT( g ), PASSFLOAT( b ), hShader, flags );
+	SystemCall( UI_R_ADDLIGHTTOSCENE, org, PASSFLOAT( radius ), PASSFLOAT( intensity ), PASSFLOAT( r ), PASSFLOAT( g ),
+				PASSFLOAT( b ), hShader, flags );
 #endif
 }
 
 int trap_CM_LerpTag( orientation_t *tag, const refEntity_t *refent, const char *tagName, int startIndex ) {
 #ifdef API_Q3
-	return SystemCall( UI_CM_LERPTAG, tag, refent->hModel, refent->oldframe, refent->frame, PASSFLOAT(1.0 - refent->backlerp), tagName );
+	return SystemCall( UI_CM_LERPTAG, tag, refent->hModel, refent->oldframe, refent->frame,
+					   PASSFLOAT( 1.0 - refent->backlerp ), tagName );
 #endif
 #ifdef API_ET
-	return SystemCall( UI_CM_LERPTAG, tag, refent, tagName, 0 );			// NEFVE - SMF - fixed
+	return SystemCall( UI_CM_LERPTAG, tag, refent, tagName, 0 ); // NEFVE - SMF - fixed
 #endif
 }
 

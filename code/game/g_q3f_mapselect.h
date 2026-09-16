@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,19 +40,19 @@ If you have questions concerning this license or the applicable additional terms
 **	Headers for the Q3F map query/vote/select functions
 */
 
-#ifndef	__G_Q3F_MAPSELECT_H__
-#define	__G_Q3F_MAPSELECT_H__
+#ifndef __G_Q3F_MAPSELECT_H__
+#define __G_Q3F_MAPSELECT_H__
 
 #include "g_local.h"
 
-#define	Q3F_MAPSELECT_MAXQUERY		10		// Number of maps to query at a time
-#define	Q3F_MAPSELECT_QUERYDELAY	300		// Delay between queries
-#define	Q3F_MAPSELECT_REPONSETIME	3000	// Time to wait for laggard responses
-#define	Q3F_MAPSELECT_THRESHHOLD	0.75	// What proportion of players require a map to select it
-#define	ETF_MAPSELECT_SELECTCOUNT	10		// Number of maps to offer.
+#define Q3F_MAPSELECT_MAXQUERY	  10   // Number of maps to query at a time
+#define Q3F_MAPSELECT_QUERYDELAY  300  // Delay between queries
+#define Q3F_MAPSELECT_REPONSETIME 3000 // Time to wait for laggard responses
+#define Q3F_MAPSELECT_THRESHHOLD  0.75 // What proportion of players require a map to select it
+#define ETF_MAPSELECT_SELECTCOUNT 10   // Number of maps to offer.
 
-#define	Q3F_MAPSELECT_VOTEALLTIME	15000	// 15 seconds if everyone has voted
-#define	Q3F_MAPSELECT_VOTETIME		45000	// 45 seconds to vote for a map
+#define Q3F_MAPSELECT_VOTEALLTIME 15000 // 15 seconds if everyone has voted
+#define Q3F_MAPSELECT_VOTETIME	  45000 // 45 seconds to vote for a map
 
 enum g_q3f_mapselectmode_t {
 	Q3F_MAPSELECT_NONE,
@@ -58,8 +62,8 @@ enum g_q3f_mapselectmode_t {
 	Q3F_MAPSELECT_CHANGEMAP,
 };
 
-void G_Q3F_MapSelectQuery(void);
-void G_Q3F_MapSelectInit(void);
+void G_Q3F_MapSelectQuery( void );
+void G_Q3F_MapSelectInit( void );
 
 void G_Q3F_MapSelectResponse( gentity_t *ent );
 void G_Q3F_MapSelectVote( gentity_t *ent );

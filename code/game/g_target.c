@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -39,8 +43,8 @@ If you have questions concerning this license or the applicable additional terms
 Gives the activator all the items pointed to.
 */
 void Use_Target_Give( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
-	gentity_t	*t;
-	trace_t		trace;
+	gentity_t *t;
+	trace_t	   trace;
 
 	if ( !activator->client ) {
 		return;
@@ -52,7 +56,7 @@ void Use_Target_Give( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 
 	memset( &trace, 0, sizeof( trace ) );
 	t = NULL;
-	while ( (t = G_Find (t, FOFS(targetname), ent->target)) != NULL ) {
+	while ( ( t = G_Find( t, FOFS( targetname ), ent->target ) ) != NULL ) {
 		if ( !t->item ) {
 			continue;
 		}
@@ -64,10 +68,7 @@ void Use_Target_Give( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	}
 }
 
-void SP_target_give( gentity_t *ent ) {
-	ent->use = Use_Target_Give;
-}
-
+void SP_target_give( gentity_t *ent ) { ent->use = Use_Target_Give; }
 
 //==========================================================
 
@@ -76,7 +77,7 @@ takes away all the activators powerups.
 Used to drop flight powerups into death puts.
 */
 void Use_target_remove_powerups( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
-	if( !activator->client ) {
+	if ( !activator->client ) {
 		return;
 	}
 
@@ -89,10 +90,7 @@ void Use_target_remove_powerups( gentity_t *ent, gentity_t *other, gentity_t *ac
 	memset( activator->client->ps.powerups, 0, sizeof( activator->client->ps.powerups ) );
 }
 
-void SP_target_remove_powerups( gentity_t *ent ) {
-	ent->use = Use_target_remove_powerups;
-}
-
+void SP_target_remove_powerups( gentity_t *ent ) { ent->use = Use_target_remove_powerups; }
 
 //==========================================================
 
@@ -100,13 +98,11 @@ void SP_target_remove_powerups( gentity_t *ent ) {
 "wait" seconds to pause before firing targets.
 "random" delay variance, total delay = delay +/- random seconds
 */
-void Think_Target_Delay( gentity_t *ent ) {
-	G_UseTargets( ent, ent->activator );
-}
+void Think_Target_Delay( gentity_t *ent ) { G_UseTargets( ent, ent->activator ); }
 
 void Use_Target_Delay( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	ent->nextthink = level.time + ( ent->wait + ent->random * ETF_crandom() ) * 1000;
-	ent->think = Think_Target_Delay;
+	ent->think	   = Think_Target_Delay;
 	ent->activator = activator;
 }
 
@@ -122,7 +118,6 @@ void SP_target_delay( gentity_t *ent ) {
 	ent->use = Use_Target_Delay;
 }
 
-
 //==========================================================
 
 /*QUAKED target_score (1 0 0) (-8 -8 -8) (8 8 8)
@@ -130,7 +125,7 @@ void SP_target_delay( gentity_t *ent ) {
 
 The activator is given this many points.
 */
-void Use_Target_Score (gentity_t *ent, gentity_t *other, gentity_t *activator) {
+void Use_Target_Score( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	AddScore( activator, ent->r.currentOrigin, ent->count );
 }
 
@@ -141,39 +136,34 @@ void SP_target_score( gentity_t *ent ) {
 	ent->use = Use_Target_Score;
 }
 
-
 //==========================================================
 
 /*QUAKED target_print (1 0 0) (-8 -8 -8) (8 8 8) redteam blueteam private
 "message"	text to print
 If "private", only the activator gets the message.  If no checks, all clients get the message.
 */
-void Use_Target_Print (gentity_t *ent, gentity_t *other, gentity_t *activator) {
+void Use_Target_Print( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	if ( activator->client && ( ent->spawnflags & 4 ) ) {
-		trap_SendServerCommand( activator-g_entities, va("cp \"%s\"", ent->message ));
+		trap_SendServerCommand( activator - g_entities, va( "cp \"%s\"", ent->message ) );
 		return;
 	}
 
 	if ( ent->spawnflags & 3 ) {
 		if ( ent->spawnflags & 1 ) {
-			G_TeamCommand( Q3F_TEAM_RED, va("cp \"%s\"", ent->message) );
+			G_TeamCommand( Q3F_TEAM_RED, va( "cp \"%s\"", ent->message ) );
 		}
 		if ( ent->spawnflags & 2 ) {
-			G_TeamCommand( Q3F_TEAM_BLUE, va("cp \"%s\"", ent->message) );
+			G_TeamCommand( Q3F_TEAM_BLUE, va( "cp \"%s\"", ent->message ) );
 		}
 		return;
 	}
 
-	trap_SendServerCommand( -1, va("cp \"%s\"", ent->message ));
+	trap_SendServerCommand( -1, va( "cp \"%s\"", ent->message ) );
 }
 
-void SP_target_print( gentity_t *ent ) {
-	ent->use = Use_Target_Print;
-}
-
+void SP_target_print( gentity_t *ent ) { ent->use = Use_Target_Print; }
 
 //==========================================================
-
 
 /*QUAKED target_speaker (1 0 0) (-8 -8 -8) (8 8 8) looped-on looped-off global activator
 "noise"		wav file to play
@@ -187,16 +177,17 @@ Multiple identical looping sounds will just increase volume without any speed co
 "wait" : Seconds between auto triggerings, 0 = don't auto trigger
 "random"	wait variance, default is 0
 */
-void Use_Target_Speaker (gentity_t *ent, gentity_t *other, gentity_t *activator) {
-	if (ent->spawnflags & 3) {	// looping sound toggles
-		if (ent->s.loopSound)
-			ent->s.loopSound = 0;	// turn it off
-		else
-			ent->s.loopSound = ent->noise_index;	// start it
-	}else {	// normal sound
+void Use_Target_Speaker( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
+	if ( ent->spawnflags & 3 ) { // looping sound toggles
+		if ( ent->s.loopSound ) {
+			ent->s.loopSound = 0; // turn it off
+		} else {
+			ent->s.loopSound = ent->noise_index; // start it
+		}
+	} else { // normal sound
 		if ( ent->spawnflags & 8 ) {
 			G_AddEvent( activator, EV_GENERAL_SOUND, ent->noise_index );
-		} else if (ent->spawnflags & 4) {
+		} else if ( ent->spawnflags & 4 ) {
 			G_AddEvent( ent, EV_GLOBAL_SOUND, ent->noise_index );
 		} else {
 			G_AddEvent( ent, EV_GENERAL_SOUND, ent->noise_index );
@@ -205,8 +196,8 @@ void Use_Target_Speaker (gentity_t *ent, gentity_t *other, gentity_t *activator)
 }
 
 void SP_target_speaker( gentity_t *ent ) {
-	char	buffer[MAX_QPATH];
-	char	*s;
+	char  buffer[MAX_QPATH];
+	char *s;
 
 	G_SpawnFloat( "wait", "0", &ent->wait );
 	G_SpawnFloat( "random", "0", &ent->random );
@@ -221,19 +212,18 @@ void SP_target_speaker( gentity_t *ent ) {
 		ent->spawnflags |= 8;
 	}
 
-	if (!strstr( s, ".wav" )) {
-		Com_sprintf (buffer, sizeof(buffer), "%s.wav", s );
+	if ( !strstr( s, ".wav" ) ) {
+		Com_sprintf( buffer, sizeof( buffer ), "%s.wav", s );
 	} else {
-		Q_strncpyz( buffer, s, sizeof(buffer) );
+		Q_strncpyz( buffer, s, sizeof( buffer ) );
 	}
-	ent->noise_index = G_SoundIndex(buffer);
+	ent->noise_index = G_SoundIndex( buffer );
 
 	// a repeating speaker can be done completely client side
-	ent->s.eType = ET_SPEAKER;
+	ent->s.eType	 = ET_SPEAKER;
 	ent->s.eventParm = ent->noise_index;
-	ent->s.frame = ent->wait * 10;
+	ent->s.frame	 = ent->wait * 10;
 	ent->s.clientNum = ent->random * 10;
-
 
 	// check for prestarted looping sound
 	if ( ent->spawnflags & 1 ) {
@@ -242,7 +232,7 @@ void SP_target_speaker( gentity_t *ent ) {
 
 	ent->use = Use_Target_Speaker;
 
-	if (ent->spawnflags & 4) {
+	if ( ent->spawnflags & 4 ) {
 		ent->r.svFlags |= SVF_BROADCAST;
 	}
 
@@ -253,112 +243,109 @@ void SP_target_speaker( gentity_t *ent ) {
 	trap_LinkEntity( ent );
 }
 
-
-
 //==========================================================
 
 /*QUAKED target_laser (0 .5 .8) (-8 -8 -8) (8 8 8) START_ON
 When triggered, fires a laser.  You can either set a target or a direction.
 */
-void target_laser_think (gentity_t *self) {
+void target_laser_think( gentity_t *self ) {
 	vec3_t	end;
-	trace_t	tr;
+	trace_t tr;
 	vec3_t	point;
 
 	// if pointed at another entity, set movedir to point at it
 	if ( self->enemy ) {
-		VectorMA (self->enemy->s.origin, 0.5, self->enemy->r.mins, point);
-		VectorMA (point, 0.5, self->enemy->r.maxs, point);
-		VectorSubtract (point, self->s.origin, self->movedir);
-		VectorNormalize (self->movedir);
+		VectorMA( self->enemy->s.origin, 0.5, self->enemy->r.mins, point );
+		VectorMA( point, 0.5, self->enemy->r.maxs, point );
+		VectorSubtract( point, self->s.origin, self->movedir );
+		VectorNormalize( self->movedir );
 	}
 
 	// fire forward and see what we hit
-	VectorMA (self->s.origin, 2048, self->movedir, end);
+	VectorMA( self->s.origin, 2048, self->movedir, end );
 
-	trap_Trace( &tr, self->s.origin, NULL, NULL, end, self->s.number, CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE);
+	trap_Trace( &tr, self->s.origin, NULL, NULL, end, self->s.number,
+				CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE );
 
 	if ( tr.entityNum ) {
 		// hurt it if we can
-		G_Damage ( &g_entities[tr.entityNum], self, self->activator, self->movedir, 
-			tr.endpos, self->damage, DAMAGE_NO_KNOCKBACK, MOD_TARGET_LASER);
+		G_Damage( &g_entities[tr.entityNum], self, self->activator, self->movedir, tr.endpos, self->damage,
+				  DAMAGE_NO_KNOCKBACK, MOD_TARGET_LASER );
 	}
 
-	VectorCopy (tr.endpos, self->s.origin2);
+	VectorCopy( tr.endpos, self->s.origin2 );
 
 	trap_LinkEntity( self );
 	self->nextthink = level.time + FRAMETIME;
 }
 
-void target_laser_on (gentity_t *self)
-{
-	if (!self->activator)
+void target_laser_on( gentity_t *self ) {
+	if ( !self->activator ) {
 		self->activator = self;
-	target_laser_think (self);
+	}
+	target_laser_think( self );
 }
 
-void target_laser_off (gentity_t *self)
-{
+void target_laser_off( gentity_t *self ) {
 	trap_UnlinkEntity( self );
 	self->nextthink = 0;
 }
 
-void target_laser_use (gentity_t *self, gentity_t *other, gentity_t *activator)
-{
+void target_laser_use( gentity_t *self, gentity_t *other, gentity_t *activator ) {
 	self->activator = activator;
-	if ( self->nextthink > 0 )
-		target_laser_off (self);
-	else
-		target_laser_on (self);
+	if ( self->nextthink > 0 ) {
+		target_laser_off( self );
+	} else {
+		target_laser_on( self );
+	}
 }
 
-void target_laser_start (gentity_t *self)
-{
+void target_laser_start( gentity_t *self ) {
 	gentity_t *ent;
 
 	self->s.eType = ET_BEAM;
 
-	if (self->target) {
-		ent = G_Find (NULL, FOFS(targetname), self->target);
-		if (!ent) {
-			G_Printf ("%s at %s: %s is a bad target\n", self->classname, vtos(self->s.origin), self->target);
+	if ( self->target ) {
+		ent = G_Find( NULL, FOFS( targetname ), self->target );
+		if ( !ent ) {
+			G_Printf( "%s at %s: %s is a bad target\n", self->classname, vtos( self->s.origin ), self->target );
 		}
 		self->enemy = ent;
 	} else {
-		G_SetMovedir (self->s.angles, self->movedir);
+		G_SetMovedir( self->s.angles, self->movedir );
 	}
 
-	self->use = target_laser_use;
+	self->use	= target_laser_use;
 	self->think = target_laser_think;
 
 	if ( !self->damage ) {
 		self->damage = 1;
 	}
 
-	if (self->spawnflags & 1)
-		target_laser_on (self);
-	else
-		target_laser_off (self);
+	if ( self->spawnflags & 1 ) {
+		target_laser_on( self );
+	} else {
+		target_laser_off( self );
+	}
 }
 
-void SP_target_laser (gentity_t *self)
-{
+void SP_target_laser( gentity_t *self ) {
 	// let everything else get spawned before we start firing
-	self->think = target_laser_start;
+	self->think		= target_laser_start;
 	self->nextthink = level.time + FRAMETIME;
 }
-
 
 //==========================================================
 
 void target_teleporter_use( gentity_t *self, gentity_t *other, gentity_t *activator ) {
-	gentity_t	*dest;
+	gentity_t *dest;
 
-	if (!activator->client)
+	if ( !activator->client ) {
 		return;
-	dest = 	G_PickTarget( self->target );
-	if (!dest) {
-		G_Printf ("Couldn't find teleporter destination\n");
+	}
+	dest = G_PickTarget( self->target );
+	if ( !dest ) {
+		G_Printf( "Couldn't find teleporter destination\n" );
 		return;
 	}
 
@@ -369,10 +356,12 @@ void target_teleporter_use( gentity_t *self, gentity_t *other, gentity_t *activa
 The activator will be teleported away.
 */
 void SP_target_teleporter( gentity_t *self ) {
-	if (!self->targetname)
-		G_Printf("untargeted %s at %s\n", self->classname, vtos(self->s.origin));
-	if( !self->wait )
+	if ( !self->targetname ) {
+		G_Printf( "untargeted %s at %s\n", self->classname, vtos( self->s.origin ) );
+	}
+	if ( !self->wait ) {
 		self->wait = 1;
+	}
 	self->wait *= 1000;
 
 	self->use = target_teleporter_use;
@@ -380,38 +369,32 @@ void SP_target_teleporter( gentity_t *self ) {
 
 //==========================================================
 
-
 /*QUAKED target_relay (.5 .5 .5) (-8 -8 -8) (8 8 8) RED_ONLY BLUE_ONLY RANDOM
 This doesn't perform any actions except fire its targets.
 The activator can be forced to be from a certain team.
 if RANDOM is checked, only one of the targets will be fired, not all of them
 */
-void target_relay_use (gentity_t *self, gentity_t *other, gentity_t *activator) {
-	if ( ( self->spawnflags & 1 ) && activator->client 
-		&& activator->client->sess.sessionTeam != Q3F_TEAM_RED ) {
+void target_relay_use( gentity_t *self, gentity_t *other, gentity_t *activator ) {
+	if ( ( self->spawnflags & 1 ) && activator->client && activator->client->sess.sessionTeam != Q3F_TEAM_RED ) {
 		return;
 	}
-	if ( ( self->spawnflags & 2 ) && activator->client 
-		&& activator->client->sess.sessionTeam != Q3F_TEAM_BLUE ) {
+	if ( ( self->spawnflags & 2 ) && activator->client && activator->client->sess.sessionTeam != Q3F_TEAM_BLUE ) {
 		return;
 	}
 	if ( self->spawnflags & 4 ) {
-		gentity_t	*ent;
+		gentity_t *ent;
 
 		ent = G_PickTarget( self->target );
 		if ( ent && ent->use ) {
-			G_Q3F_UseEntity( ent, self, activator );	// Golliwog: Check states and criteria first
-			//ent->use( ent, self, activator );
+			G_Q3F_UseEntity( ent, self, activator ); // Golliwog: Check states and criteria first
+													 // ent->use( ent, self, activator );
 		}
 		return;
 	}
-	G_UseTargets (self, activator);
+	G_UseTargets( self, activator );
 }
 
-void SP_target_relay (gentity_t *self) {
-	self->use = target_relay_use;
-}
-
+void SP_target_relay( gentity_t *self ) { self->use = target_relay_use; }
 
 //==========================================================
 
@@ -419,26 +402,22 @@ void SP_target_relay (gentity_t *self) {
 Kills the activator.
 */
 void target_kill_use( gentity_t *self, gentity_t *other, gentity_t *activator ) {
-	G_Damage ( activator, NULL, NULL, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
+	G_Damage( activator, NULL, NULL, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
 }
 
-void SP_target_kill( gentity_t *self ) {
-	self->use = target_kill_use;
-}
+void SP_target_kill( gentity_t *self ) { self->use = target_kill_use; }
 
 /*QUAKED target_position (0 0.5 0) (-4 -4 -4) (4 4 4)
 Used as a positional target for in-game calculation, like jumppad targets.
 */
-void SP_target_position( gentity_t *self ){
-	G_SetOrigin( self, self->s.origin );
-}
+void SP_target_position( gentity_t *self ) { G_SetOrigin( self, self->s.origin ); }
 
 /*static void target_location_linkup(gentity_t *ent)
 {
 	int i;
 	int n;
 
-	if (level.locationLinked) 
+	if (level.locationLinked)
 		return;
 
 	level.locationLinked = qtrue;
@@ -478,60 +457,61 @@ in site, closest in distance
 	G_SetOrigin( self, self->s.origin );
 }*/
 
-
 // Golliwog: Use a dynamic array for the location stuff instead of entities,
 // to allow us to use more locations. The drawback of this is that we can't set
 // configstrings for client-side updates any more.
 
-void SP_target_location( gentity_t *self )
-{
+void SP_target_location( gentity_t *self ) {
 	// Add a location to the list.
 
 	g_q3f_location_t *loc;
 
-	if( self->message )
-	{
-		if( !level.locationarray )
+	if ( self->message ) {
+		if ( !level.locationarray ) {
 			level.locationarray = G_Q3F_ArrayCreate();
+		}
 
-		loc = G_Alloc( sizeof(g_q3f_location_t) );
+		loc = G_Alloc( sizeof( g_q3f_location_t ) );
 		VectorCopy( self->s.origin, loc->pos );
-		loc->str = self->message;
+		loc->str	  = self->message;
 		self->message = NULL;
 
-		G_Q3F_ArrayAdd( level.locationarray, Q3F_TYPE_OTHER, 0, (intptr_t) loc );
+		G_Q3F_ArrayAdd( level.locationarray, Q3F_TYPE_OTHER, 0, ( intptr_t )loc );
 	}
 
 	G_FreeEntity( self );
 }
 
-static int QDECL LS_SortFunc( const void *a, const void *b )
-{
+static int QDECL LS_SortFunc( const void *a, const void *b ) {
 	// Comparison function
 
 	const g_q3f_location_t *la, *lb;
 
-	if( !((const q3f_data_t *) a)->type )
-		return( 1 );
-	if( !((const q3f_data_t *) b)->type )
-		return( -1 );
-	la = (const g_q3f_location_t *)((const q3f_data_t *) a)->d.intdata;
-	lb = (const g_q3f_location_t *)((const q3f_data_t *) b)->d.intdata;
+	if ( !( ( const q3f_data_t * )a )->type ) {
+		return ( 1 );
+	}
+	if ( !( ( const q3f_data_t * )b )->type ) {
+		return ( -1 );
+	}
+	la = ( const g_q3f_location_t * )( ( const q3f_data_t * )a )->d.intdata;
+	lb = ( const g_q3f_location_t * )( ( const q3f_data_t * )b )->d.intdata;
 
-	if( la->pos[0] != lb->pos[0] )
-		return( la->pos[0] - lb->pos[0] );
-	if( la->pos[1] != lb->pos[1] )
-		return( la->pos[1] - lb->pos[1] );
-	return( la->pos[2] - lb->pos[2] );
+	if ( la->pos[0] != lb->pos[0] ) {
+		return ( la->pos[0] - lb->pos[0] );
+	}
+	if ( la->pos[1] != lb->pos[1] ) {
+		return ( la->pos[1] - lb->pos[1] );
+	}
+	return ( la->pos[2] - lb->pos[2] );
 }
-void G_Q3F_LocationSort(void)
-{
+void G_Q3F_LocationSort( void ) {
 	// Consolidate and sort the location data.
 
-	if( !level.locationarray )
-		return;		// No location!
-	G_Q3F_ArrayConsolidate( level.locationarray );		// Free up some space
-	qsort( level.locationarray->data, level.locationarray->max, sizeof(q3f_data_t), &LS_SortFunc );
+	if ( !level.locationarray ) {
+		return; // No location!
+	}
+	G_Q3F_ArrayConsolidate( level.locationarray ); // Free up some space
+	qsort( level.locationarray->data, level.locationarray->max, sizeof( q3f_data_t ), &LS_SortFunc );
 
-	G_Printf( "%d locations loaded.\n", (int)level.locationarray->used );
+	G_Printf( "%d locations loaded.\n", ( int )level.locationarray->used );
 }

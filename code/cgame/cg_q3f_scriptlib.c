@@ -23,76 +23,59 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
-// 
+//
 // string allocation/managment
 
-#include "cg_local.h"
 #include "cg_q3f_scriptlib.h"
 #include "../ui_new/ui_shared.h"
+#include "cg_local.h"
 
 //////////////////////////////////
 // Memory Handling
 
-static const char *memNames[] = {
-	"F2R",
-	"Spirit",
-	"CGame"
-};
+static const char *memNames[] = { "F2R", "Spirit", "CGame" };
 
 static memory_t memories[MEM_NUMMEMS];
 
 static memory_t *currentMemory;
-static int currentMemoryIndex;
+static int		 currentMemoryIndex;
 
 // Memory Pool
-#define F2R_MP_SIZE		32*1024
-#define SPIRIT_MP_SIZE	64*1024
-#define CGAME_MP_SIZE	4096*1024
+#define F2R_MP_SIZE	   32 * 1024
+#define SPIRIT_MP_SIZE 64 * 1024
+#define CGAME_MP_SIZE  4096 * 1024
 
-static int memPoolSizes[] = {
-	F2R_MP_SIZE,
-	SPIRIT_MP_SIZE,
-	CGAME_MP_SIZE
-};
+static int memPoolSizes[] = { F2R_MP_SIZE, SPIRIT_MP_SIZE, CGAME_MP_SIZE };
 
 static char memPool_F2R[F2R_MP_SIZE];
 static char memPool_SPIRIT[SPIRIT_MP_SIZE];
 static char memPool_CGAME[CGAME_MP_SIZE];
 
-static char *memPools[] = {
-	memPool_F2R,
-	memPool_SPIRIT,
-	memPool_CGAME
-};
-
+static char *memPools[] = { memPool_F2R, memPool_SPIRIT, memPool_CGAME };
 
 // String Pool
-#define F2R_SP_SIZE		64*1024
-#define SPIRIT_SP_SIZE	64*1024
-#define CGAME_SP_SIZE	2048*1024
+#define F2R_SP_SIZE	   64 * 1024
+#define SPIRIT_SP_SIZE 64 * 1024
+#define CGAME_SP_SIZE  2048 * 1024
 
-static int stringPoolSizes[] = {
-	F2R_SP_SIZE,
-	SPIRIT_SP_SIZE,
-	CGAME_SP_SIZE
-};
+static int stringPoolSizes[] = { F2R_SP_SIZE, SPIRIT_SP_SIZE, CGAME_SP_SIZE };
 
 static char stringPool_F2R[F2R_SP_SIZE];
 static char stringPool_SPIRIT[SPIRIT_SP_SIZE];
 static char stringPool_CGAME[SPIRIT_SP_SIZE];
 
-static char *stringPools[] = {
-	stringPool_F2R,
-	stringPool_SPIRIT,
-	stringPool_CGAME
-};
+static char *stringPools[] = { stringPool_F2R, stringPool_SPIRIT, stringPool_CGAME };
 
 /*
 ===============
@@ -100,11 +83,11 @@ UI_Alloc
 ===============
 */
 void *UI_Alloc( int size ) {
-	char	*p; 
+	char *p;
 
 	if ( currentMemory->allocPoint + size > currentMemory->memPoolSize ) {
 		currentMemory->outOfMemory = qtrue;
-		CG_Error("UI_Alloc: Failure. Memory Pool \'%s\' Out of memory!", memNames[currentMemoryIndex] );
+		CG_Error( "UI_Alloc: Failure. Memory Pool \'%s\' Out of memory!", memNames[currentMemoryIndex] );
 		return NULL;
 	}
 
@@ -115,29 +98,27 @@ void *UI_Alloc( int size ) {
 	return p;
 }
 
-qboolean UI_OutOfMemory(void) {
-	return currentMemory->outOfMemory;
-}
+qboolean UI_OutOfMemory( void ) { return currentMemory->outOfMemory; }
 
-//#define HASH_TABLE_SIZE 2048
+// #define HASH_TABLE_SIZE 2048
 /*
 ================
 return a hash value for the string
 ================
 */
-static unsigned hashForString(const char *str) {
-	int		i;
-	unsigned	hash;
-	char	letter;
+static unsigned hashForString( const char *str ) {
+	int		 i;
+	unsigned hash;
+	char	 letter;
 
 	hash = 0;
-	i = 0;
-	while (str[i] != '\0') {
-		letter = tolower(str[i]);
-		hash+=(unsigned)(letter)*(i+119);
+	i	 = 0;
+	while ( str[i] != '\0' ) {
+		letter = tolower( str[i] );
+		hash += ( unsigned )( letter ) * ( i + 119 );
 		i++;
 	}
-	hash &= (HASH_TABLE_SIZE-1);
+	hash &= ( HASH_TABLE_SIZE - 1 );
 	return hash;
 }
 
@@ -152,48 +133,47 @@ static char strPool[STRING_POOL_SIZE];
 static int strHandleCount = 0;
 static stringDef_t *strHandle[HASH_TABLE_SIZE];*/
 
-
-const char *String_Alloc(const char *p) {
-	int len;
-	unsigned hash;
-	stringDef_t *str, *last;
+const char *String_Alloc( const char *p ) {
+	int				   len;
+	unsigned		   hash;
+	stringDef_t		  *str, *last;
 	static const char *staticNULL = "";
 
-	if (p == NULL) {
+	if ( p == NULL ) {
 		return NULL;
 	}
 
-	if (*p == 0) {
+	if ( *p == 0 ) {
 		return staticNULL;
 	}
 
-	hash = hashForString(p);
+	hash = hashForString( p );
 
 	str = currentMemory->strHandle[hash];
-	while (str) {
-		if (strcmp(p, str->str) == 0) {
+	while ( str ) {
+		if ( strcmp( p, str->str ) == 0 ) {
 			return str->str;
 		}
 		str = str->next;
 	}
 
-	len = strlen(p);
-	if (len + currentMemory->strPoolIndex + 1 < currentMemory->strPoolSize) {
+	len = strlen( p );
+	if ( len + currentMemory->strPoolIndex + 1 < currentMemory->strPoolSize ) {
 		int ph = currentMemory->strPoolIndex;
-		strcpy(&currentMemory->strPool[currentMemory->strPoolIndex], p);
+		strcpy( &currentMemory->strPool[currentMemory->strPoolIndex], p );
 		currentMemory->strPoolIndex += len + 1;
 
-		str = currentMemory->strHandle[hash];
+		str	 = currentMemory->strHandle[hash];
 		last = str;
-		while (str && str->next) {
+		while ( str && str->next ) {
 			last = str;
-			str = str->next;
+			str	 = str->next;
 		}
 
-		str  = UI_Alloc(sizeof(stringDef_t));
+		str		  = UI_Alloc( sizeof( stringDef_t ) );
 		str->next = NULL;
-		str->str = &currentMemory->strPool[ph];
-		if (last) {
+		str->str  = &currentMemory->strPool[ph];
+		if ( last ) {
 			last->next = str;
 		} else {
 			currentMemory->strHandle[hash] = str;
@@ -203,21 +183,23 @@ const char *String_Alloc(const char *p) {
 	return NULL;
 }
 
-void String_Report(void) {
+void String_Report( void ) {
 	float f;
-	int i;
-	Com_Printf("Memory/String Pool Info\n");
-	Com_Printf("----------------\n");
-	for( i = 0; i < MEM_NUMMEMS; i++ ) {
+	int	  i;
+	Com_Printf( "Memory/String Pool Info\n" );
+	Com_Printf( "----------------\n" );
+	for ( i = 0; i < MEM_NUMMEMS; i++ ) {
 		SetCurrentMemory( i );
 		f = currentMemory->strPoolIndex;
 		f /= currentMemory->strPoolSize;
 		f *= 100;
-		Com_Printf("String Pool \'%s\' is %.1f%% full, %i bytes out of %i used.\n", memNames[i], f, currentMemory->strPoolIndex, currentMemory->strPoolSize);
+		Com_Printf( "String Pool \'%s\' is %.1f%% full, %i bytes out of %i used.\n", memNames[i], f,
+					currentMemory->strPoolIndex, currentMemory->strPoolSize );
 		f = currentMemory->allocPoint;
 		f /= currentMemory->memPoolSize;
 		f *= 100;
-		Com_Printf("Memory Pool \'%s\' is %.1f%% full, %i bytes out of %i used.\n", memNames[i], f, currentMemory->allocPoint, currentMemory->memPoolSize);
+		Com_Printf( "Memory Pool \'%s\' is %.1f%% full, %i bytes out of %i used.\n", memNames[i], f,
+					currentMemory->allocPoint, currentMemory->memPoolSize );
 	}
 }
 
@@ -227,13 +209,13 @@ SetCurrentMemory
 =================
 */
 void SetCurrentMemory( const int memory ) {
-	if ( memory < 0 || memory >= MEM_NUMMEMS )
+	if ( memory < 0 || memory >= MEM_NUMMEMS ) {
 		return;
+	}
 
-	currentMemory = &memories[memory];
+	currentMemory	   = &memories[memory];
 	currentMemoryIndex = memory;
 }
-
 
 /*
 =================
@@ -246,16 +228,15 @@ static void StringPool_Init( memory_t *memory, const int size, char *strPool ) {
 	int i;
 
 	memory->strPoolSize = size;
-	memory->strPool = strPool;
+	memory->strPool		= strPool;
 
-	for (i = 0; i < HASH_TABLE_SIZE; i++) {
+	for ( i = 0; i < HASH_TABLE_SIZE; i++ ) {
 		memory->strHandle[i] = 0;
 	}
 
 	memory->strHandleCount = 0;
-	memory->strPoolIndex = 0;
+	memory->strPoolIndex   = 0;
 }
-
 
 /*
 =================
@@ -266,9 +247,9 @@ MemPool_Init
 */
 static void MemPool_Init( memory_t *memory, const int size, char *memPool ) {
 	memory->memPoolSize = size;
-	memory->memPool = memPool;
+	memory->memPool		= memPool;
 
-	memory->allocPoint = 0;
+	memory->allocPoint	= 0;
 	memory->outOfMemory = qfalse;
 }
 
@@ -277,11 +258,11 @@ static void MemPool_Init( memory_t *memory, const int size, char *memPool ) {
 String_Init
 =================
 */
-void String_Init(void) {
+void String_Init( void ) {
 	int i;
 
 	// Initializing memory
-	for( i = 0; i < MEM_NUMMEMS; i++ ) {
+	for ( i = 0; i < MEM_NUMMEMS; i++ ) {
 		Memory_Init( i );
 	}
 
@@ -299,8 +280,9 @@ Memory_Init
 =================
 */
 void Memory_Init( const int memory ) {
-	if ( memory < 0 || memory >= MEM_NUMMEMS )
+	if ( memory < 0 || memory >= MEM_NUMMEMS ) {
 		return;
+	}
 
 	// Initializing stringpool and memory
 
@@ -402,15 +384,15 @@ PC_Float_Parse
 Vec_Parse
 =================
 */
-qboolean Vec_Parse(const char **p, vec3_t *c) {
-	int i;
+qboolean Vec_Parse( const char **p, vec3_t *c ) {
+	int	  i;
 	float f;
 
-	for (i = 0; i < 3; i++) {
-		if (!Float_Parse(p, &f)) {
+	for ( i = 0; i < 3; i++ ) {
+		if ( !Float_Parse( p, &f ) ) {
 			return qfalse;
 		}
-		(*c)[i] = f;
+		( *c )[i] = f;
 	}
 	return qtrue;
 }
@@ -420,15 +402,15 @@ qboolean Vec_Parse(const char **p, vec3_t *c) {
 PC_Vec_Parse
 =================
 */
-qboolean PC_Vec_Parse(int handle, vec3_t *c) {
-	int i;
+qboolean PC_Vec_Parse( int handle, vec3_t *c ) {
+	int	  i;
 	float f;
 
-	for (i = 0; i < 3; i++) {
-		if (!PC_Float_Parse(handle, &f)) {
+	for ( i = 0; i < 3; i++ ) {
+		if ( !PC_Float_Parse( handle, &f ) ) {
 			return qfalse;
 		}
-		(*c)[i] = f;
+		( *c )[i] = f;
 	}
 	return qtrue;
 }
@@ -538,9 +520,9 @@ PC_String_Parse
 
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
-	
+
 	*(out) = String_Alloc(token.string);
-    return qtrue;
+	return qtrue;
 }*/
 
 /*
@@ -556,9 +538,9 @@ qboolean PC_String_ParseNoAlloc(int handle, char *out) {
 
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
-	
+
 	Q_strncpyz( out, token.string, sizeof( out ) );
-    return qtrue;
+	return qtrue;
 }
 */
 
@@ -572,13 +554,13 @@ PC_Script_Parse
 	pc_token_t token;
 
 	memset(script, 0, sizeof(script));
-	// scripts start with { and have ; separated command lists.. commands are command, arg.. 
+	// scripts start with { and have ; separated command lists.. commands are command, arg..
 	// basically we want everything between the { } as it will be interpreted at run time
-  
+
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
 	if (Q_stricmp(token.string, "{") != 0) {
-	    return qfalse;
+		return qfalse;
 	}
 
 	while ( 1 ) {

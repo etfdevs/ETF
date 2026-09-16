@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -42,32 +46,32 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "../api/et/q_shared.h"
 
-#define Q3F_MINIGUN_WARMUP_TIME			700
+#define Q3F_MINIGUN_WARMUP_TIME 700
 
-//#define BG_Q3F_FLAME_BLUE_LENGTH		32 // for use with flamethrowerflame
-#define BG_Q3F_FLAME_BLUE_LENGTH		48 // for use with spawnflames
-#define	BG_Q3F_FLAME_VELOCITY			900//600
-#define	BG_Q3F_FLAME_LIFETIME			400//600
-#define	BG_Q3F_FLAME_LENGTH				300
-#define	BG_Q3F_FLAME_SIZE				24
-#define	BG_Q3F_FLAME_SEGMENTS			8
-#define BG_Q3F_FLAME_START_OFFSET		24
+// #define BG_Q3F_FLAME_BLUE_LENGTH		32 // for use with flamethrowerflame
+#define BG_Q3F_FLAME_BLUE_LENGTH  48  // for use with spawnflames
+#define BG_Q3F_FLAME_VELOCITY	  900 // 600
+#define BG_Q3F_FLAME_LIFETIME	  400 // 600
+#define BG_Q3F_FLAME_LENGTH		  300
+#define BG_Q3F_FLAME_SIZE		  24
+#define BG_Q3F_FLAME_SEGMENTS	  8
+#define BG_Q3F_FLAME_START_OFFSET 24
 
-#define Q3F_NUM_WEAPONANIMS		3	// RR2DO2: increase this when we add more weapon anims (Sniper rifle 'aiming' ?)
+#define Q3F_NUM_WEAPONANIMS 3 // RR2DO2: increase this when we add more weapon anims (Sniper rifle 'aiming' ?)
 
 typedef struct bg_q3f_weapon_s {
 	// Defines the weapon properties. Probably little use for the
 	// likes of the lightning gun, but we don't use it anyway :)
 
 	// Reload times and clip sizes
-	int firetime;			// Milliseconds between shots
-	int reloadtime;			// Milliseconds to reload an entire clip
-	int clipsize;			// Number of items in a clip (zero means no clip)
-	int	ammotype;			// Type of amunition
-	int	numammo;			// Number of ammo required to shoot.
-	qboolean fire_on_release;				// Do we fire like a normal weapon, or like a Sniper Rifle?
-	qboolean inform_on_start;				// Do we need an event generated when you start trying to fire?
-	int animNumber[Q3F_NUM_WEAPONANIMS];	// Weapon animation numbers for players [IDLE][ATTACK][RELOAD]
+	int		 firetime;						  // Milliseconds between shots
+	int		 reloadtime;					  // Milliseconds to reload an entire clip
+	int		 clipsize;						  // Number of items in a clip (zero means no clip)
+	int		 ammotype;						  // Type of amunition
+	int		 numammo;						  // Number of ammo required to shoot.
+	qboolean fire_on_release;				  // Do we fire like a normal weapon, or like a Sniper Rifle?
+	qboolean inform_on_start;				  // Do we need an event generated when you start trying to fire?
+	int		 animNumber[Q3F_NUM_WEAPONANIMS]; // Weapon animation numbers for players [IDLE][ATTACK][RELOAD]
 } bg_q3f_weapon_t;
 
 /* JT - Not needed - WP_* enum will do just fine.
@@ -91,22 +95,17 @@ typedef enum {
 
 	Q3F_WEAP_MAX					// End-of-list marker
 };
-*/ 
-/*typedef*/ enum {
-	Q3F_WP_NONE = 0,
-	Q3F_WP_BIOAXE,
-	Q3F_WP_KNIFE,
-	Q3F_WP_WRENCH
-};
+*/
+/*typedef*/ enum { Q3F_WP_NONE = 0, Q3F_WP_BIOAXE, Q3F_WP_KNIFE, Q3F_WP_WRENCH };
 // An array of weapon structures
 extern bg_q3f_weapon_t *bg_q3f_weapons[];
 
-	// Client and server functions
-bg_q3f_weapon_t *BG_Q3F_GetWeapon( int weaponnum );	// Get a pointer to a class structure
-int BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( int weapNum, int classNum, int otherWeapNum, int otherClassNum, int animNumber );
-int Q3F_GetAmmoTypeForWeapon(int weaponnum);
-int Q3F_GetClipSizeForWeapon(int weaponnum);
-void BG_Q3F_Request_Reload(playerState_t *ps);
-
+// Client and server functions
+bg_q3f_weapon_t *BG_Q3F_GetWeapon( int weaponnum ); // Get a pointer to a class structure
+int	 BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( int weapNum, int classNum, int otherWeapNum, int otherClassNum,
+												 int animNumber );
+int	 Q3F_GetAmmoTypeForWeapon( int weaponnum );
+int	 Q3F_GetClipSizeForWeapon( int weaponnum );
+void BG_Q3F_Request_Reload( playerState_t *ps );
 
 #endif //__BG_Q3F_WEAPON_H

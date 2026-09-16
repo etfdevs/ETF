@@ -23,15 +23,19 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
-#include "cg_local.h"
 #include "../game/bg_q3f_grenades.h"
+#include "cg_local.h"
 
 /*
 =======================
@@ -42,14 +46,14 @@ lightning gun is done in CG_LightningBolt, since it was just a matter
 of setting the right origin and angles.
 =======================
 */
-void CG_AddPredictedMissile(entityState_t* ent, vec3_t origin, vec3_t forward);
+void CG_AddPredictedMissile( entityState_t *ent, vec3_t origin, vec3_t forward );
 
 void CG_PredictWeaponEffects( centity_t *cent ) {
-	vec3_t	muzzlePoint, forward, endPoint;
-	vec3_t	viewAngles;
-	trace_t tr;
-	qboolean flesh;
-	int fleshNum;
+	vec3_t		   muzzlePoint, forward, endPoint;
+	vec3_t		   viewAngles;
+	trace_t		   tr;
+	qboolean	   flesh;
+	int			   fleshNum;
 	entityState_t *ent = &cent->currentState;
 
 	// if the client isn't us, forget it
@@ -64,11 +68,11 @@ void CG_PredictWeaponEffects( centity_t *cent ) {
 
 	// get the muzzle point
 	VectorCopy( cg.predictedPlayerState.origin, muzzlePoint );
-	SnapVector(muzzlePoint);  // match remote s.pos
+	SnapVector( muzzlePoint ); // match remote s.pos
 	muzzlePoint[2] += cg.predictedPlayerState.viewheight;
 
 	// get forward, right, and up
-	if( cg.snap->ps.powerups[PW_Q3F_CONCUSS] >= cg.time ) {
+	if ( cg.snap->ps.powerups[PW_Q3F_CONCUSS] >= cg.time ) {
 		BG_Q3F_ConcussionEffect( cg.snap->ps.generic1, cg.snap->ps.powerups[PW_Q3F_CONCUSS] - cg.time, viewAngles );
 		VectorAdd( cg.predictedPlayerState.viewangles, viewAngles, viewAngles );
 		AngleVectors( viewAngles, forward, NULL, NULL );
@@ -76,88 +80,93 @@ void CG_PredictWeaponEffects( centity_t *cent ) {
 		AngleVectors( cg.predictedPlayerState.viewangles, forward, NULL, NULL );
 	}
 	VectorMA( muzzlePoint, 14, forward, muzzlePoint );
-	SnapVector(muzzlePoint);
+	SnapVector( muzzlePoint );
 
-	CG_AddPredictedMissile(ent, muzzlePoint, forward);
+	CG_AddPredictedMissile( ent, muzzlePoint, forward );
 
 	if ( ent->weapon == WP_SHOTGUN ) {
 		VectorScale( forward, 4096, endPoint );
 		SnapVector( endPoint );
-		CG_SingleShotgunPattern( muzzlePoint, endPoint , ent->clientNum, cg.oldTime % 256 );
+		CG_SingleShotgunPattern( muzzlePoint, endPoint, ent->clientNum, cg.oldTime % 256 );
 	} else if ( ent->weapon == WP_SUPERSHOTGUN ) {
 		VectorScale( forward, 4096, endPoint );
 		SnapVector( endPoint );
-		CG_ShotgunPattern( muzzlePoint, endPoint , ent->clientNum, cg.oldTime % 256 );
-	} else if ( ent->weapon == WP_MINIGUN )  {
-		int heat = cg.minigunHeat - ((cg.time - cg.minigunLast)*15) / 5000;
-		if (heat < 0 )
+		CG_ShotgunPattern( muzzlePoint, endPoint, ent->clientNum, cg.oldTime % 256 );
+	} else if ( ent->weapon == WP_MINIGUN ) {
+		int heat = cg.minigunHeat - ( ( cg.time - cg.minigunLast ) * 15 ) / 5000;
+		if ( heat < 0 ) {
 			heat = 0;
+		}
 		VectorScale( forward, 4096, endPoint );
 		SnapVector( endPoint );
-		CG_MinigunPattern(muzzlePoint, endPoint , ent->clientNum, cg.oldTime % 256, heat );
+		CG_MinigunPattern( muzzlePoint, endPoint, ent->clientNum, cg.oldTime % 256, heat );
 	} else if ( ent->weapon == WP_ASSAULTRIFLE ) {
-		VectorMA (muzzlePoint, 4096, forward, endPoint );
+		VectorMA( muzzlePoint, 4096, forward, endPoint );
 		CG_Trace( &tr, muzzlePoint, NULL, NULL, endPoint, ent->clientNum, MASK_SHOT );
-		if ( tr.surfaceFlags & SURF_NOIMPACT )
+		if ( tr.surfaceFlags & SURF_NOIMPACT ) {
 			return;
+		}
 		SnapVectorTowards( tr.endpos, muzzlePoint );
 		// do bullet impact
 		if ( tr.entityNum < MAX_CLIENTS ) {
-			flesh = qtrue;
+			flesh	 = qtrue;
 			fleshNum = tr.entityNum;
 		} else {
 			fleshNum = ENTITYNUM_NONE;
-			flesh = qfalse;
+			flesh	 = qfalse;
 		}
 		CG_Bullet( tr.endpos, cg.predictedPlayerState.clientNum, tr.plane.normal, flesh, fleshNum );
 	} else if ( ent->weapon == WP_SNIPER_RIFLE ) {
 		/* Don't predict weapon when in the air */
-		if ( cg.predictedPlayerState.groundEntityNum == ENTITYNUM_NONE )
+		if ( cg.predictedPlayerState.groundEntityNum == ENTITYNUM_NONE ) {
 			return;
-		VectorMA (muzzlePoint, 4096, forward, endPoint );
+		}
+		VectorMA( muzzlePoint, 4096, forward, endPoint );
 		CG_Trace( &tr, muzzlePoint, NULL, NULL, endPoint, ent->clientNum, MASK_SHOT );
-		if ( tr.surfaceFlags & SURF_NOIMPACT ) 
+		if ( tr.surfaceFlags & SURF_NOIMPACT ) {
 			return;
+		}
 		SnapVectorTowards( tr.endpos, muzzlePoint );
 		// do bullet impact
 		if ( tr.entityNum < MAX_CLIENTS ) {
-			flesh = qtrue;
+			flesh	 = qtrue;
 			fleshNum = tr.entityNum;
 		} else {
 			fleshNum = ENTITYNUM_NONE;
-			flesh = qfalse;
+			flesh	 = qfalse;
 		}
 		CG_Bullet( tr.endpos, cg.predictedPlayerState.clientNum, tr.plane.normal, flesh, fleshNum );
 	} else {
 		return;
 	}
 
-	if ((cg_predictWeapons.integer & 2) && cgs.sv_cheats == qtrue ) {
-		int x,zd,zu;
+	if ( ( cg_predictWeapons.integer & 2 ) && cgs.sv_cheats == qtrue ) {
+		int			   x, zd, zu;
 		localEntity_t *le;
-		centity_t *tracecent;
+		centity_t	  *tracecent;
 
-		VectorMA (muzzlePoint, 4096, forward, endPoint );
+		VectorMA( muzzlePoint, 4096, forward, endPoint );
 		CG_Trace( &tr, muzzlePoint, NULL, NULL, endPoint, ent->clientNum, MASK_SHOT );
 
-		if ( tr.entityNum >= MAX_CLIENTS ) 
+		if ( tr.entityNum >= MAX_CLIENTS ) {
 			return;
+		}
 
 		tracecent = &cg_entities[tr.entityNum];
 
-		le = CG_AllocLocalEntity( 5500 );
+		le		   = CG_AllocLocalEntity( 5500 );
 		le->leType = LE_DEBUG_BOX;
-            
-		VectorCopy( tracecent->lerpOrigin ,le->pos.trBase);
 
-		x = (tracecent->currentState.solid & 255);
-		zd = ((tracecent->currentState.solid>>8) & 255);
-		zu = ((tracecent->currentState.solid>>16) & 255) - 32;
+		VectorCopy( tracecent->lerpOrigin, le->pos.trBase );
+
+		x  = ( tracecent->currentState.solid & 255 );
+		zd = ( ( tracecent->currentState.solid >> 8 ) & 255 );
+		zu = ( ( tracecent->currentState.solid >> 16 ) & 255 ) - 32;
 
 		le->angles.trBase[0] = le->angles.trBase[1] = -x;
 		le->angles.trDelta[0] = le->angles.trDelta[1] = x;
-		le->angles.trBase[2] = -zd;
-		le->angles.trDelta[2] = zu;
+		le->angles.trBase[2]						  = -zd;
+		le->angles.trDelta[2]						  = zu;
 
 		le->color[0] = colorYellow[0];
 		le->color[1] = colorYellow[1];
@@ -173,13 +182,13 @@ CG_AddBoundingBox
 Draws a bounding box around a player.  Called from CG_Player.
 =================
 */
-static qhandle_t bboxShader = 0;
+static qhandle_t bboxShader		   = 0;
 static qhandle_t bboxShader_nocull = 0;
 
-void CG_DrawBoundingBox( vec3_t origin, vec3_t mins,vec3_t maxs, const vec3_t color ) {
-	int i;
+void CG_DrawBoundingBox( vec3_t origin, vec3_t mins, vec3_t maxs, const vec3_t color ) {
+	int		   i;
 	polyVert_t verts[4];
-	vec3_t corners[8];
+	vec3_t	   corners[8];
 
 	// get the extents (size)
 	float extx = maxs[0] - mins[0];
@@ -187,8 +196,8 @@ void CG_DrawBoundingBox( vec3_t origin, vec3_t mins,vec3_t maxs, const vec3_t co
 	float extz = maxs[2] - mins[2];
 
 	// get the shader handles
-	if (!bboxShader || !bboxShader_nocull) {
-		bboxShader = trap_R_RegisterShader( "bbox" );
+	if ( !bboxShader || !bboxShader_nocull ) {
+		bboxShader		  = trap_R_RegisterShader( "bbox" );
 		bboxShader_nocull = trap_R_RegisterShader( "bbox_nocull" );
 		// if they don't exist, forget it
 		if ( !bboxShader || !bboxShader_nocull ) {
@@ -271,18 +280,14 @@ void CG_DrawBoundingBox( vec3_t origin, vec3_t mins,vec3_t maxs, const vec3_t co
 	VectorCopy( corners[4], verts[2].xyz );
 	VectorCopy( corners[5], verts[3].xyz );
 	trap_R_AddPolyToScene( bboxShader_nocull, 4, verts );
-
-
 }
 
-
 void CG_AddBoundingBox( centity_t *cent, const vec3_t color ) {
-	vec3_t mins = {-15, -15, -24};
-	vec3_t maxs = {15, 15, 32};
+	vec3_t mins = { -15, -15, -24 };
+	vec3_t maxs = { 15, 15, 32 };
 
 	// don't draw it if it's us in first-person
-	if ( cent->currentState.number == cg.predictedPlayerState.clientNum &&
-			!cg.renderingThirdPerson ) {
+	if ( cent->currentState.number == cg.predictedPlayerState.clientNum && !cg.renderingThirdPerson ) {
 		return;
 	}
 
@@ -295,21 +300,18 @@ void CG_AddBoundingBox( centity_t *cent, const vec3_t color ) {
 	if ( cent->currentState.number == cg.predictedPlayerState.clientNum ) {
 		// use the view height
 		maxs[2] = cg.predictedPlayerState.viewheight + 6;
-	}
-	else {
+	} else {
 		int x, zd, zu;
 
 		// otherwise grab the encoded bounding box
-		x = (cent->currentState.solid & 255);
-		zd = ((cent->currentState.solid>>8) & 255);
-		zu = ((cent->currentState.solid>>16) & 255) - 32;
+		x  = ( cent->currentState.solid & 255 );
+		zd = ( ( cent->currentState.solid >> 8 ) & 255 );
+		zu = ( ( cent->currentState.solid >> 16 ) & 255 ) - 32;
 
 		mins[0] = mins[1] = -x;
 		maxs[0] = maxs[1] = x;
-		mins[2] = -zd;
-		maxs[2] = zu;
+		mins[2]			  = -zd;
+		maxs[2]			  = zu;
 	}
 	CG_DrawBoundingBox( cent->lerpOrigin, mins, maxs, color );
 }
-
-

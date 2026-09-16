@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -38,17 +42,17 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "cg_q3f_mapselect.h"
 
-#define	MEDIUMCHAR_WIDTH	12		// 1.5 * SMALLCHAR_WIDTH
+#define MEDIUMCHAR_WIDTH 12 // 1.5 * SMALLCHAR_WIDTH
 
-char mapSelectBuff[10240];
-int mapSelectBuffMark;
-char *mapSelectNames[ETF_MAPSELECT_SELECTCOUNT];
-char *mapSelectInfos[ETF_MAPSELECT_SELECTCOUNT];
+char	  mapSelectBuff[10240];
+int		  mapSelectBuffMark;
+char	 *mapSelectNames[ETF_MAPSELECT_SELECTCOUNT];
+char	 *mapSelectInfos[ETF_MAPSELECT_SELECTCOUNT];
 qhandle_t mapSelectLevelShots[ETF_MAPSELECT_SELECTCOUNT];
-qboolean mapSelectPresent[ETF_MAPSELECT_SELECTCOUNT];
-int mapSelectNum, mapSelectNextNum, mapSelectVoteNum;
-int mapSelectStartTime, mapSelectEndTime, mapSelectInfoLines;
-int mapSelectTally[ETF_MAPSELECT_SELECTCOUNT];
+qboolean  mapSelectPresent[ETF_MAPSELECT_SELECTCOUNT];
+int		  mapSelectNum, mapSelectNextNum, mapSelectVoteNum;
+int		  mapSelectStartTime, mapSelectEndTime, mapSelectInfoLines;
+int		  mapSelectTally[ETF_MAPSELECT_SELECTCOUNT];
 
 /*
 **	Support functions
@@ -75,7 +79,6 @@ static char *CG_Q3F_MapSelectCloneString( char *str )
 	return( newstr );
 }
 #endif
-
 
 /*
 **	Functions called from CG_ConfigStringModified
@@ -150,9 +153,8 @@ static char *CG_Q3F_MapSelectCloneString( char *str )
 
 			// And now we've got all the data, store it for later use
 		mapSelectNames[i-1]			= CG_Q3F_MapSelectCloneString( longname );
-		mapSelectInfos[i-1]			= buff ? CG_Q3F_MapSelectCloneString( buff ) : "No information on this map is available.";
-		mapSelectLevelShots[i-1]	= levelshot;
-		mapSelectPresent[i-1]		= havemap;
+		mapSelectInfos[i-1]			= buff ? CG_Q3F_MapSelectCloneString( buff ) : "No information on this map is
+available."; mapSelectLevelShots[i-1]	= levelshot; mapSelectPresent[i-1]		= havemap;
 	}
 
 	cg.mapSelectState = Q3F_MAPSELECT_SLIDEIN;
@@ -161,54 +163,50 @@ static char *CG_Q3F_MapSelectCloneString( char *str )
 	mapSelectNum = mapSelectNextNum = mapSelectVoteNum = -1;
 }*/
 
-
 /*
 **	User commands
 */
 
-qboolean CG_Q3F_MapSelectChoice( int choice )
-{
+qboolean CG_Q3F_MapSelectChoice( int choice ) {
 	// User has pressed the key, wants to highlight this map.
 
 	int temptime;
 
-	if( cg.mapSelectState == Q3F_MAPSELECT_NONE )
-		return( qfalse );		// Didn't process
+	if ( cg.mapSelectState == Q3F_MAPSELECT_NONE ) {
+		return ( qfalse ); // Didn't process
+	}
 
-	if( !mapSelectNames[choice-1] )
-		return( qtrue );		// No map to select
+	if ( !mapSelectNames[choice - 1] ) {
+		return ( qtrue ); // No map to select
+	}
 
-	if(	(mapSelectNextNum >= 0 && mapSelectNextNum == (choice - 1)) ||
-		(mapSelectNextNum < 0 && mapSelectNum == (choice - 1)) )
-		return( qtrue );		// Already selected
+	if ( ( mapSelectNextNum >= 0 && mapSelectNextNum == ( choice - 1 ) ) ||
+		 ( mapSelectNextNum < 0 && mapSelectNum == ( choice - 1 ) ) ) {
+		return ( qtrue ); // Already selected
+	}
 
-	if( cg.mapSelectState == Q3F_MAPSELECT_READY )
-	{
+	if ( cg.mapSelectState == Q3F_MAPSELECT_READY ) {
 		// Fade out, then back in.
 
-		mapSelectStartTime	= cg.time;
-		mapSelectEndTime	= cg.time + Q3F_MAPSELECT_FADEOUTTIME;
-		cg.mapSelectState		= Q3F_MAPSELECT_FADEOUT;
-		mapSelectNextNum	= choice - 1;
-	}
-	else if( cg.mapSelectState == Q3F_MAPSELECT_FADEIN )
-	{
+		mapSelectStartTime = cg.time;
+		mapSelectEndTime   = cg.time + Q3F_MAPSELECT_FADEOUTTIME;
+		cg.mapSelectState  = Q3F_MAPSELECT_FADEOUT;
+		mapSelectNextNum   = choice - 1;
+	} else if ( cg.mapSelectState == Q3F_MAPSELECT_FADEIN ) {
 		// Switch to fadeout without any 'jump' in the current fadein
 
-		temptime = mapSelectStartTime;
-		mapSelectStartTime	= cg.time - (mapSelectEndTime - cg.time);
-		mapSelectEndTime	= cg.time - (temptime - cg.time);
-		cg.mapSelectState	= Q3F_MAPSELECT_FADEOUT;
-		mapSelectNextNum	= choice - 1;
-	}
-	else if( cg.mapSelectState == Q3F_MAPSELECT_FADEOUT )
-	{
+		temptime		   = mapSelectStartTime;
+		mapSelectStartTime = cg.time - ( mapSelectEndTime - cg.time );
+		mapSelectEndTime   = cg.time - ( temptime - cg.time );
+		cg.mapSelectState  = Q3F_MAPSELECT_FADEOUT;
+		mapSelectNextNum   = choice - 1;
+	} else if ( cg.mapSelectState == Q3F_MAPSELECT_FADEOUT ) {
 		// Just switch the map, we're already on the way out
 
-		mapSelectNextNum	= choice - 1;
+		mapSelectNextNum = choice - 1;
 	}
 
-	return( qtrue );
+	return ( qtrue );
 }
 
 /*qboolean CG_Q3F_MapSelectVote(void)
@@ -231,36 +229,32 @@ qboolean CG_Q3F_MapSelectChoice( int choice )
 	return( qtrue );
 }*/
 
-
 /*
 **	Process map query from server
 */
 
-void CG_Q3F_MapSelectRespond(void)
-{
+void CG_Q3F_MapSelectRespond( void ) {
 	// Process map query from server
 
 	fileHandle_t fh;
-	int i, numargs;
-	char buff[1024], mapname[32];
+	int			 i, numargs;
+	char		 buff[1024], mapname[32];
 
 	buff[0] = 0;
-	for(	i = 1, numargs = trap_Argc();
-			i < numargs; i++ )
-	{
-		trap_Argv( i, mapname, sizeof(mapname) );
-		if( trap_FS_FOpenFile( va( "maps/%s.bsp", mapname ), &fh, FS_READ ) >= 0 )
-		{
+	for ( i = 1, numargs = trap_Argc(); i < numargs; i++ ) {
+		trap_Argv( i, mapname, sizeof( mapname ) );
+		if ( trap_FS_FOpenFile( va( "maps/%s.bsp", mapname ), &fh, FS_READ ) >= 0 ) {
 			trap_FS_FCloseFile( fh );
-			if( !*buff )
-				Q_strncpyz( buff, "mapresponse ", sizeof(buff) );
-			Q_strcat( buff, sizeof(buff), va( "%s ", mapname ) );
+			if ( !*buff ) {
+				Q_strncpyz( buff, "mapresponse ", sizeof( buff ) );
+			}
+			Q_strcat( buff, sizeof( buff ), va( "%s ", mapname ) );
 		}
 	}
-	if( *buff )
+	if ( *buff ) {
 		trap_SendClientCommand( buff );
+	}
 }
-
 
 /*
 **	Rendering functions
@@ -467,7 +461,7 @@ void CG_Q3F_MapSelectRespond(void)
 			CG_DrawStringExt(	320 - SMALLCHAR_WIDTH * 3,
 								88 + SMALLCHAR_HEIGHT * i, va( ".%i", i + 1 ),
 								colour2, qtrue, qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
-			if( mapSelectTally[i]) 
+			if( mapSelectTally[i])
 			{
 				lineptr = va( "%i", mapSelectTally[i] );
 				CG_DrawStringExt(	SMALLCHAR_WIDTH, 88 + SMALLCHAR_HEIGHT * i,
@@ -492,7 +486,7 @@ void CG_Q3F_MapSelectRespond(void)
 			CG_DrawStringExt(	320 + SMALLCHAR_WIDTH,
 								8 + SMALLCHAR_HEIGHT * (9-i), va( "%i.", (10 - i) % 10 ),
 								colour2, qtrue, qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
-			if( mapSelectTally[9-i] ) 
+			if( mapSelectTally[9-i] )
 			{
 				lineptr = va( "%i", mapSelectTally[9-i] );
 				CG_DrawStringExt(	640 - SMALLCHAR_WIDTH * (1 + CG_DrawStrlen( lineptr )),
@@ -535,10 +529,8 @@ void CG_Q3F_MapSelectRespond(void)
 		if( x < SMALLCHAR_WIDTH )
 			x = SMALLCHAR_WIDTH;
 		*lineendptr = 0;		// Insert terminator for CG_DrawStringExt();
-		CG_DrawStringExt( x, y, lineptr, colour1, qfalse, qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, (640/SMALLCHAR_WIDTH) );
-		if( lastline )
-			break;
-		*lineendptr = '\n';		// Restore for next time we draw the string
+		CG_DrawStringExt( x, y, lineptr, colour1, qfalse, qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT,
+(640/SMALLCHAR_WIDTH) ); if( lastline ) break; *lineendptr = '\n';		// Restore for next time we draw the string
 		lineptr = lineendptr + 1;
 		y += SMALLCHAR_HEIGHT;
 	}

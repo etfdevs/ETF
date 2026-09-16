@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -43,15 +47,15 @@ If you have questions concerning this license or the applicable additional terms
 #include "../api/et/q_shared.h"
 
 // FALCON: START : Q3F Armour modifiers
-#define Q3F_ARMOUR_NONE		0
-//#define Q3F_ARMOUR_GREEN	30	ETF 1.0
-#define Q3F_ARMOUR_GREEN	40
-#define Q3F_ARMOUR_YELLOW	60
-#define Q3F_ARMOUR_RED		80
+#define Q3F_ARMOUR_NONE 0
+// #define Q3F_ARMOUR_GREEN	30	ETF 1.0
+#define Q3F_ARMOUR_GREEN  40
+#define Q3F_ARMOUR_YELLOW 60
+#define Q3F_ARMOUR_RED	  80
 // FALCON: END
 
-#define Q3F_NUM_WEAPONSLOTS 10
-#define Q3F_NUM_WEAPONMAPSLOTS	4
+#define Q3F_NUM_WEAPONSLOTS	   10
+#define Q3F_NUM_WEAPONMAPSLOTS 4
 typedef struct bg_q3f_playerclass_s {
 	// Text fields - title, description, 'command' (i.e. "become this class") strings.
 	const char *title, *description, *commandstring;
@@ -73,7 +77,8 @@ typedef struct bg_q3f_playerclass_s {
 	int maxammo_shells, maxammo_nails, maxammo_rockets, maxammo_cells, maxammo_medikit, maxammo_charge;
 
 	// Initial Ammo
-	int initammo_shells, initammo_nails, initammo_rockets, initammo_cells, initammo_medikit, initammo_charge; //RR2DO2: ugh... LCC
+	int initammo_shells, initammo_nails, initammo_rockets, initammo_cells, initammo_medikit,
+		initammo_charge; // RR2DO2: ugh... LCC
 
 	// Initial armour quantity
 	int initarmour;
@@ -85,20 +90,20 @@ typedef struct bg_q3f_playerclass_s {
 	int mass;
 
 	// Agent 'masquerade' weapons, for trang/ssg/nailgun
-	//int agentweap1, agentweap2, agentweap3;
+	// int agentweap1, agentweap2, agentweap3;
 
 	// Remap for agentdata
 	int weaponmap[Q3F_NUM_WEAPONMAPSLOTS];
 
-	vec3_t	mins;
-	vec3_t	maxs;
+	vec3_t mins;
+	vec3_t maxs;
 
 } bg_q3f_playerclass_t;
 
 enum {
-	Q3F_CLASS_NULL = 0,			// This is a dummy ID (so we know if they have no class)
+	Q3F_CLASS_NULL = 0, // This is a dummy ID (so we know if they have no class)
 
-	Q3F_CLASS_RECON,			// Our list of classes
+	Q3F_CLASS_RECON, // Our list of classes
 	Q3F_CLASS_SNIPER,
 	Q3F_CLASS_SOLDIER,
 	Q3F_CLASS_GRENADIER,
@@ -109,14 +114,14 @@ enum {
 	Q3F_CLASS_ENGINEER,
 	Q3F_CLASS_CIVILIAN,
 
-	Q3F_CLASS_MAX				// A placeholder for the number of classes
+	Q3F_CLASS_MAX // A placeholder for the number of classes
 };
 
-extern bg_q3f_playerclass_t *bg_q3f_classlist[];			// Array of pointers to class structures
+extern bg_q3f_playerclass_t *bg_q3f_classlist[]; // Array of pointers to class structures
 
-bg_q3f_playerclass_t *BG_Q3F_GetClass( const playerState_t *ps );	// Get a pointer to a class structure
-int BG_Q3F_GetClassNum(const char *classname);
-int BG_Q3F_GetWeaponSlotFromWeaponNum( const playerState_t *ps, int num); // Reverse Weaponslot lookup
-int BG_Q3F_GetRemappedWeaponFromWeaponNum( int classNum, int otherClassNum, int weapNum );	// Weapon map lookup
+bg_q3f_playerclass_t *BG_Q3F_GetClass( const playerState_t *ps ); // Get a pointer to a class structure
+int					  BG_Q3F_GetClassNum( const char *classname );
+int BG_Q3F_GetWeaponSlotFromWeaponNum( const playerState_t *ps, int num );				   // Reverse Weaponslot lookup
+int BG_Q3F_GetRemappedWeaponFromWeaponNum( int classNum, int otherClassNum, int weapNum ); // Weapon map lookup
 
-#endif	// __BG_Q3F_PLAYERCLASS_H
+#endif // __BG_Q3F_PLAYERCLASS_H

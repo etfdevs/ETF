@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -44,11 +48,11 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 int mapSelectTime, mapSelectVoteCount, mapSelectNumMaps;
-//q3f_array_t *mapSelectPending;
-//q3f_keypairarray_t *mapSelectResults;
-char **mapSelectNames;//[ETF_MAPSELECT_SELECTCOUNT];
-int *mapSelectVotes;//[ETF_MAPSELECT_SELECTCOUNT];
-//q3f_keypairarray_t *mapSelectVotes;
+// q3f_array_t *mapSelectPending;
+// q3f_keypairarray_t *mapSelectResults;
+char **mapSelectNames; //[ETF_MAPSELECT_SELECTCOUNT];
+int	  *mapSelectVotes; //[ETF_MAPSELECT_SELECTCOUNT];
+// q3f_keypairarray_t *mapSelectVotes;
 
 /*
 **	Main time-based handler functions
@@ -108,7 +112,7 @@ int *mapSelectVotes;//[ETF_MAPSELECT_SELECTCOUNT];
 	qsort( mapSelectResults->data, mapSelectResults->max, sizeof(q3f_keypair_t), &MSR_SortFunc );
 
 	memset( mapSelectNames, 0, sizeof(mapSelectNames) );
-	for(	index = -1, readycount = ETF_MAPSELECT_SELECTCOUNT; 
+	for(	index = -1, readycount = ETF_MAPSELECT_SELECTCOUNT;
 			readycount && (kp = G_Q3F_KeyPairArrayTraverse( mapSelectResults, &index ));
 			readycount-- )
 	{
@@ -304,21 +308,19 @@ static void G_Q3F_MapSelectParseGMapVoteIncludeList( void )
 	G_Q3F_ArrayDestroy( array );
 }*/
 
-void ExitLevel (void);
-void G_Q3F_MapSelectInit(void)
-{
+void ExitLevel( void );
+void G_Q3F_MapSelectInit( void ) {
 	// Prepare the list of maps to query
 
 	q3f_array_t *mapList;
-	q3f_data_t *data;
-	intptr_t index;
-	int nameIndex;
-	char **allNames, *str;
-	char buff[1024];
+	q3f_data_t	*data;
+	intptr_t	 index;
+	int			 nameIndex;
+	char	   **allNames, *str;
+	char		 buff[1024];
 
 	G_Q3F_LoadServerConfiguration( qfalse );
-	if( !(mapList = G_Q3F_GetAvailableMaps()) )
-	{
+	if ( !( mapList = G_Q3F_GetAvailableMaps() ) ) {
 		// No maps available, or something went belly-up - switch to whatever
 		// is held in "nextmap" (usually, the same map as the current one).
 
@@ -327,111 +329,104 @@ void G_Q3F_MapSelectInit(void)
 	}
 	G_Q3F_UnloadServerConfiguration();
 
-/*	if( mapSelectPending )
-		G_Q3F_ArrayDestroy( mapSelectPending );
-	mapSelectPending = G_Q3F_ArrayCreate();
-	if( mapSelectResults )
-		G_Q3F_KeyPairArrayDestroy( mapSelectResults );
-	mapSelectResults = G_Q3F_KeyPairArrayCreate();
+	/*	if( mapSelectPending )
+			G_Q3F_ArrayDestroy( mapSelectPending );
+		mapSelectPending = G_Q3F_ArrayCreate();
+		if( mapSelectResults )
+			G_Q3F_KeyPairArrayDestroy( mapSelectResults );
+		mapSelectResults = G_Q3F_KeyPairArrayCreate();
 
-	if ( *g_mapVoteExcludeList.string )
-		G_Q3F_MapSelectParseGMapVoteExcludeList();
-	else if( *g_mapVoteIncludeList.string )
-		G_Q3F_MapSelectParseGMapVoteIncludeList();
-	else
-		G_Q3F_MapSelectParseMapList();
-*/
-		// Make the maplist into an array so we can hold the votes too.
-/*	mapSelectVotes = G_Q3F_KeyPairArrayCreate();
-	for( index = -1; data = G_Q3F_ArrayTraverse( mapList, &index ); )
-		G_Q3F_KeyPairArrayAdd( mapSelectVotes, data->d.strdata, Q3F_TYPE_INTEGER, 0, 0 );
-	G_Q3F_ArrayDestroy( mapList );*/
+		if ( *g_mapVoteExcludeList.string )
+			G_Q3F_MapSelectParseGMapVoteExcludeList();
+		else if( *g_mapVoteIncludeList.string )
+			G_Q3F_MapSelectParseGMapVoteIncludeList();
+		else
+			G_Q3F_MapSelectParseMapList();
+	*/
+	// Make the maplist into an array so we can hold the votes too.
+	/*	mapSelectVotes = G_Q3F_KeyPairArrayCreate();
+		for( index = -1; data = G_Q3F_ArrayTraverse( mapList, &index ); )
+			G_Q3F_KeyPairArrayAdd( mapSelectVotes, data->d.strdata, Q3F_TYPE_INTEGER, 0, 0 );
+		G_Q3F_ArrayDestroy( mapList );*/
 
-		// Pick a set of entries at random.
-	allNames = G_Alloc( sizeof(char *) * mapList->used );
-	for( index = -1, nameIndex = 0; (data = G_Q3F_ArrayTraverse( mapList, &index )); nameIndex++ )
+	// Pick a set of entries at random.
+	allNames = G_Alloc( sizeof( char * ) * mapList->used );
+	for ( index = -1, nameIndex = 0; ( data = G_Q3F_ArrayTraverse( mapList, &index ) ); nameIndex++ ) {
 		allNames[nameIndex] = data->d.strdata;
-	for( nameIndex = 0; nameIndex < mapList->used; nameIndex++ )
-	{
+	}
+	for ( nameIndex = 0; nameIndex < mapList->used; nameIndex++ ) {
 		index				= rand() % mapList->used;
 		str					= allNames[nameIndex];
 		allNames[nameIndex] = allNames[index];
 		allNames[index]		= str;
 	}
 	mapSelectNumMaps = ETF_MAPSELECT_SELECTCOUNT < mapList->used ? ETF_MAPSELECT_SELECTCOUNT : mapList->used;
-	mapSelectNames	= G_Alloc( sizeof(char *)	* mapSelectNumMaps );
-	mapSelectVotes	= G_Alloc( sizeof(int)		* mapSelectNumMaps );
-	memcpy( mapSelectNames, allNames, sizeof(char *) * mapSelectNumMaps );
+	mapSelectNames	 = G_Alloc( sizeof( char * ) * mapSelectNumMaps );
+	mapSelectVotes	 = G_Alloc( sizeof( int ) * mapSelectNumMaps );
+	memcpy( mapSelectNames, allNames, sizeof( char * ) * mapSelectNumMaps );
 	G_Free( allNames );
 
-	level.mapSelectState	= Q3F_MAPSELECT_READY;//Q3F_MAPSELECT_QUERY;
-	mapSelectTime	= level.time;
+	level.mapSelectState = Q3F_MAPSELECT_READY; // Q3F_MAPSELECT_QUERY;
+	mapSelectTime		 = level.time;
 
 	buff[0] = '\0';
-	for( index = 0; index < mapSelectNumMaps; index++ )
-	{
-		if( index > 0 )
-			Q_strcat( buff, sizeof(buff), " " );
-		Q_strcat( buff, sizeof(buff), mapSelectNames[index] );
+	for ( index = 0; index < mapSelectNumMaps; index++ ) {
+		if ( index > 0 ) {
+			Q_strcat( buff, sizeof( buff ), " " );
+		}
+		Q_strcat( buff, sizeof( buff ), mapSelectNames[index] );
 	}
 	trap_SetConfigstring( CS_FORTS_MAPVOTENAMES, buff );
 	buff[0] = 0;
-	for( index = 0; index < mapSelectNumMaps; index++ )
-		Q_strcat( buff, sizeof(buff), "0 " );
+	for ( index = 0; index < mapSelectNumMaps; index++ ) {
+		Q_strcat( buff, sizeof( buff ), "0 " );
+	}
 	trap_SetConfigstring( CS_FORTS_MAPVOTETALLY, buff );
 }
 
-void G_Q3F_MapSelectQuery(void)
-{
+void G_Q3F_MapSelectQuery( void ) {
 	// Called every frame during intermission.
 	// The query/response phase has been removed, on the assumption that most
 	// players will have all the same maps, what with pure issues, and all.
 
-	int i, j, k;
+	int	 i, j, k;
 	char map[128], *ptr;
-//	q3f_data_t *data;
-//	q3f_keypair_t *kp;
-//	char *votedMap;
+	//	q3f_data_t *data;
+	//	q3f_keypair_t *kp;
+	//	char *votedMap;
 
-	if( level.mapSelectState == Q3F_MAPSELECT_READY )
-	{
+	if ( level.mapSelectState == Q3F_MAPSELECT_READY ) {
 		// We're ready to vote, check to see if we have enough votes, or
 		// we've hit the timelimit.
 
-		if( mapSelectVoteCount >= level.numVotingClients ||
-			(mapSelectVoteCount >= level.numVotingClients * Q3F_MAPSELECT_THRESHHOLD &&
-			mapSelectTime + Q3F_MAPSELECT_VOTEALLTIME <= level.time) ||
-			mapSelectTime + Q3F_MAPSELECT_VOTETIME <= level.time )
-		{
+		if ( mapSelectVoteCount >= level.numVotingClients ||
+			 ( mapSelectVoteCount >= level.numVotingClients * Q3F_MAPSELECT_THRESHHOLD &&
+			   mapSelectTime + Q3F_MAPSELECT_VOTEALLTIME <= level.time ) ||
+			 mapSelectTime + Q3F_MAPSELECT_VOTETIME <= level.time ) {
 			// We've got enough votes, or else hit the timelimit - pick a map
 
-				// Total up the number of winners.
-			for( i = j = 0, k = -1; i < mapSelectNumMaps; i++ )
-			{
-				if( mapSelectVotes[i] > k )
-				{
+			// Total up the number of winners.
+			for ( i = j = 0, k = -1; i < mapSelectNumMaps; i++ ) {
+				if ( mapSelectVotes[i] > k ) {
 					j = 1;
 					k = mapSelectVotes[i];
-				}
-				else if( mapSelectVotes[i] == k ) {
+				} else if ( mapSelectVotes[i] == k ) {
 					j++;
 				}
 			}
-				// Pick one of the winners at random.
+			// Pick one of the winners at random.
 			j = rand() % j;
-			for( i = 0; j >= 0; i++ )
-			{
-				if( mapSelectVotes[i] == k )
-				{
-					if( !j-- )
-					{
+			for ( i = 0; j >= 0; i++ ) {
+				if ( mapSelectVotes[i] == k ) {
+					if ( !j-- ) {
 						// Seperate the map from the gameindex, and set both cvars.
-						Q_strncpyz( map, mapSelectNames[i], sizeof(map) );
-						for( ptr = map; *ptr && *ptr != '+'; ptr++ );
-						if( *ptr == '+' ) {
+						Q_strncpyz( map, mapSelectNames[i], sizeof( map ) );
+						for ( ptr = map; *ptr && *ptr != '+'; ptr++ )
+							;
+						if ( *ptr == '+' ) {
 							trap_Cvar_Set( "g_gameindex", ptr + 1 );
 							trap_Cvar_Update( &g_gameindex );
-							trap_Cvar_Set("g_antilag", ptr + 1 );
+							trap_Cvar_Set( "g_antilag", ptr + 1 );
 						}
 						*ptr = 0;
 						trap_Cvar_Set( "nextmap", va( "map %s", map ) );
@@ -442,50 +437,51 @@ void G_Q3F_MapSelectQuery(void)
 				}
 			}
 
-				// Pick the same map as a fallback.
+			// Pick the same map as a fallback.
 			trap_Cvar_Set( "nextmap", va( "map %s", level.rawmapname ) );
 			level.mapSelectState = Q3F_MAPSELECT_CHANGEMAP;
-			ExitLevel();	// In case something went badly wrong, switch level anyway
+			ExitLevel(); // In case something went badly wrong, switch level anyway
 		}
 		return;
 	}
 
-/*	if( level.mapSelectState == Q3F_MAPSELECT_RESPONSE )
-	{
-		if( mapSelectTime <= level.time )
-			G_Q3F_MapSelectReady( qtrue );				// We've timed out, start 
-		return;
-	}*/
+	/*	if( level.mapSelectState == Q3F_MAPSELECT_RESPONSE )
+		{
+			if( mapSelectTime <= level.time )
+				G_Q3F_MapSelectReady( qtrue );				// We've timed out, start
+			return;
+		}*/
 
-	if( level.mapSelectState == Q3F_MAPSELECT_NONE )
+	if ( level.mapSelectState == Q3F_MAPSELECT_NONE ) {
 		G_Q3F_MapSelectInit();
-
-/*	// Randomly fire off a set of maps of interest
-
-	if( mapSelectTime > level.time )
-		return;
-	Q_strncpyz( buff, "mapquery ", sizeof(buff) );
-	for( i = 0; i < Q3F_MAPSELECT_MAXQUERY && mapSelectPending && mapSelectPending->used; i++ )
-	{
-		for( j = rand() % mapSelectPending->used, k = -1; (data = G_Q3F_ArrayTraverse( mapSelectPending, &k )) && j; j-- );
-		G_Q3F_KeyPairArrayAdd( mapSelectResults, data->d.strdata, Q3F_TYPE_INTEGER, 0, (rand() & 0xFF00) );	// Random seed in upper 8 bits
-		Q_strcat( buff, sizeof(buff), va( "%s ", data->d.strdata ) );
-		G_Q3F_ArrayDel( mapSelectPending, k );
 	}
-	G_Q3F_KeyPairArraySort( mapSelectResults );		// This is required for searches later
 
-	trap_SendServerCommand( -1, buff );
-	mapSelectTime = level.time + Q3F_MAPSELECT_QUERYDELAY;
+	/*	// Randomly fire off a set of maps of interest
 
-	if( !mapSelectPending->used )
-	{
-		// We've run out of maps to send, let's wait a little while for responses
+		if( mapSelectTime > level.time )
+			return;
+		Q_strncpyz( buff, "mapquery ", sizeof(buff) );
+		for( i = 0; i < Q3F_MAPSELECT_MAXQUERY && mapSelectPending && mapSelectPending->used; i++ )
+		{
+			for( j = rand() % mapSelectPending->used, k = -1; (data = G_Q3F_ArrayTraverse( mapSelectPending, &k )) && j;
+	   j-- ); G_Q3F_KeyPairArrayAdd( mapSelectResults, data->d.strdata, Q3F_TYPE_INTEGER, 0, (rand() & 0xFF00) );	//
+	   Random seed in upper 8 bits Q_strcat( buff, sizeof(buff), va( "%s ", data->d.strdata ) ); G_Q3F_ArrayDel(
+	   mapSelectPending, k );
+		}
+		G_Q3F_KeyPairArraySort( mapSelectResults );		// This is required for searches later
 
-		G_Q3F_ArrayDestroy( mapSelectPending );
-		mapSelectPending = NULL;
-		level.mapSelectState = Q3F_MAPSELECT_RESPONSE;
-		mapSelectTime = level.time + Q3F_MAPSELECT_REPONSETIME;
-	}*/
+		trap_SendServerCommand( -1, buff );
+		mapSelectTime = level.time + Q3F_MAPSELECT_QUERYDELAY;
+
+		if( !mapSelectPending->used )
+		{
+			// We've run out of maps to send, let's wait a little while for responses
+
+			G_Q3F_ArrayDestroy( mapSelectPending );
+			mapSelectPending = NULL;
+			level.mapSelectState = Q3F_MAPSELECT_RESPONSE;
+			mapSelectTime = level.time + Q3F_MAPSELECT_REPONSETIME;
+		}*/
 }
 
 /*
@@ -517,41 +513,42 @@ void G_Q3F_MapSelectQuery(void)
 	G_Q3F_MapSelectReady( qfalse );
 }*/
 
-void G_Q3F_MapSelectVote( gentity_t *ent )
-{
+void G_Q3F_MapSelectVote( gentity_t *ent ) {
 	// Update the tally and return
 
 	gclient_t *client;
-	char buff[1024];
-	int index, num;
+	char	   buff[1024];
+	int		   index, num;
 
-	if( level.mapSelectState == Q3F_MAPSELECT_NONE )
+	if ( level.mapSelectState == Q3F_MAPSELECT_NONE ) {
 		return;
+	}
 
 	client = ent->client;
-	if( !client )
+	if ( !client ) {
 		return;
+	}
 
-	trap_Argv( 1, buff, sizeof(buff) );
+	trap_Argv( 1, buff, sizeof( buff ) );
 	num = Q_atoi( buff );
-	if( num < 0 || num >= mapSelectNumMaps )
+	if ( num < 0 || num >= mapSelectNumMaps ) {
 		return;
+	}
 
 	client->mapVote = num + 1;
 
-	memset( mapSelectVotes, 0, sizeof(int) * mapSelectNumMaps);
+	memset( mapSelectVotes, 0, sizeof( int ) * mapSelectNumMaps );
 	mapSelectVoteCount = 0;
-	for( index = 0, ent = g_entities; index < MAX_CLIENTS; index++, ent++ )
-	{
-		if( ent->inuse && ent->client && ent->client->mapVote )
-		{
+	for ( index = 0, ent = g_entities; index < MAX_CLIENTS; index++, ent++ ) {
+		if ( ent->inuse && ent->client && ent->client->mapVote ) {
 			mapSelectVotes[ent->client->mapVote - 1]++;
 			mapSelectVoteCount++;
 		}
 	}
 
 	buff[0] = '\0';
-	for( index = 0; index < mapSelectNumMaps; index++ )
-		Q_strcat( buff, sizeof(buff), va( "%d ", mapSelectVotes[index] ) );
+	for ( index = 0; index < mapSelectNumMaps; index++ ) {
+		Q_strcat( buff, sizeof( buff ), va( "%d ", mapSelectVotes[index] ) );
+	}
 	trap_SetConfigstring( CS_FORTS_MAPVOTETALLY, buff );
 }

@@ -23,21 +23,25 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
 #include "g_local.h"
-#include "g_q3f_playerclass.h"
-#include "g_q3f_mapents.h"
-#include "g_q3f_weapon.h"
 #include "g_q3f_admin.h"
-#include "g_q3f_team.h"
-#include "g_q3f_flag.h"
 #include "g_q3f_eventlog.h"
+#include "g_q3f_flag.h"
+#include "g_q3f_mapents.h"
+#include "g_q3f_playerclass.h"
+#include "g_q3f_team.h"
+#include "g_q3f_weapon.h"
 
 #include "g_bot_interface.h"
 #ifdef BUILD_LUA
@@ -45,10 +49,10 @@ If you have questions concerning this license or the applicable additional terms
 #endif
 // g_client.c -- client functions that don't happen every frame
 
-vec3_t	playerMins = {-15, -15, -24};
-vec3_t	playerMaxs = {15, 15, 32};
+vec3_t playerMins = { -15, -15, -24 };
+vec3_t playerMaxs = { 15, 15, 32 };
 
-static char	ban_reason[MAX_CVAR_VALUE_STRING];
+static char ban_reason[MAX_CVAR_VALUE_STRING];
 
 /*QUAKED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) initial
 potential spawning position for deathmatch games.
@@ -58,9 +62,9 @@ Targets will be fired when someone spawns in on them.
 "nohumans" will prevent non-bots from using this spot.
 */
 void SP_info_player_deathmatch( gentity_t *ent ) {
-	qboolean	b;
+	qboolean b;
 
-	G_SpawnBoolean( "nobots", "0", &b);
+	G_SpawnBoolean( "nobots", "0", &b );
 	if ( b ) {
 		ent->flags |= FL_NO_BOTS;
 	}
@@ -70,20 +74,20 @@ void SP_info_player_deathmatch( gentity_t *ent ) {
 	}
 	G_SpawnBoolean( "warmuponly", "0", &b );
 	if ( b ) {
-		if (! (g_matchState.integer > MATCH_STATE_PLAYING)) {
+		if ( !( g_matchState.integer > MATCH_STATE_PLAYING ) ) {
 			G_FreeEntity( ent );
 			return;
 		}
 		ent->flags |= FL_WARMUP_ONLY;
 	}
-	G_SpawnFloat( "wait", "0.1", &ent->wait );	// Wait 0.1 before allowing respawns
-	ent->wait *= 1000;							// Convert to milliseconds
+	G_SpawnFloat( "wait", "0.1", &ent->wait ); // Wait 0.1 before allowing respawns
+	ent->wait *= 1000;						   // Convert to milliseconds
 }
 
 /*QUAKED info_player_start (1 0 0) (-16 -16 -24) (16 16 32)
 equivelant to info_player_deathmatch
 */
-void SP_info_player_start(gentity_t *ent) {
+void SP_info_player_start( gentity_t *ent ) {
 	ent->classname = "info_player_deathmatch";
 	SP_info_player_deathmatch( ent );
 }
@@ -91,11 +95,7 @@ void SP_info_player_start(gentity_t *ent) {
 /*QUAKED info_player_intermission (1 0 1) (-16 -16 -24) (16 16 32)
 The intermission will be viewed from this point.  Target an info_notnull for the view direction.
 */
-void SP_info_player_intermission( gentity_t *ent ) {
-
-}
-
-
+void SP_info_player_intermission( gentity_t *ent ) {}
 
 /*
 =======================================================================
@@ -112,22 +112,21 @@ SpotWouldTelefrag
 ================
 */
 qboolean SpotWouldTelefrag( gentity_t *spot ) {
-	int			i, num;
-	int			touch[MAX_GENTITIES];
-	gentity_t	*hit;
-	vec3_t		mins, maxs;
+	int		   i, num;
+	int		   touch[MAX_GENTITIES];
+	gentity_t *hit;
+	vec3_t	   mins, maxs;
 
 	VectorAdd( spot->s.origin, playerMins, mins );
 	VectorAdd( spot->s.origin, playerMaxs, maxs );
 	num = trap_EntitiesInBox( mins, maxs, touch, MAX_GENTITIES );
 
-	for (i=0 ; i<num ; i++) {
+	for ( i = 0; i < num; i++ ) {
 		hit = &g_entities[touch[i]];
-		//if ( hit->client && hit->client->ps.stats[STAT_HEALTH] > 0 ) {
+		// if ( hit->client && hit->client->ps.stats[STAT_HEALTH] > 0 ) {
 		if ( hit->client ) {
 			return qtrue;
 		}
-
 	}
 
 	return qfalse;
@@ -140,32 +139,35 @@ SelectNearestDeathmatchSpawnPoint
 Find the spot that we DON'T want to use
 ================
 */
-#define	MAX_SPAWN_POINTS	128
+#define MAX_SPAWN_POINTS 128
 gentity_t *SelectNearestDeathmatchSpawnPoint( vec3_t from, gentity_t *ent ) {
-	gentity_t	*spot;
-	vec3_t		delta;
-	float		dist, nearestDist;
-	gentity_t	*nearestSpot;
+	gentity_t *spot;
+	vec3_t	   delta;
+	float	   dist, nearestDist;
+	gentity_t *nearestSpot;
 
 	nearestDist = 999999;
 	nearestSpot = NULL;
-	spot = NULL;
+	spot		= NULL;
 
-	while ((spot = G_Find (spot, FOFS(classname), "info_player_deathmatch")) != NULL) {
+	while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
 
 		VectorSubtract( spot->s.origin, from, delta );
 		dist = VectorLength( delta );
 		if ( dist < nearestDist ) {
-			if( ent && spot->mapdata )
-			{
-				if(	(spot->mapdata->state != Q3F_STATE_INACTIVE) ||
-					(spot->mapdata->team && !(spot->mapdata->team & (1 << ent->client->sess.sessionTeam))) ||
-					(spot->mapdata->classes  && !(spot->mapdata->classes & (1 << ent->client->ps.persistant[PERS_CURRCLASS]))) ||
-					(spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding )) ||
-					(spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding )) ||
-					(spot->mapdata->clientstats && !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats, (spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS) )) ||
-					(!ent->client->sess.lives && !(spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD)) )
-					continue;		// Skip this, we can't respawn here
+			if ( ent && spot->mapdata ) {
+				if ( ( spot->mapdata->state != Q3F_STATE_INACTIVE ) ||
+					 ( spot->mapdata->team && !( spot->mapdata->team & ( 1 << ent->client->sess.sessionTeam ) ) ) ||
+					 ( spot->mapdata->classes &&
+					   !( spot->mapdata->classes & ( 1 << ent->client->ps.persistant[PERS_CURRCLASS] ) ) ) ||
+					 ( spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding ) ) ||
+					 ( spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding ) ) ||
+					 ( spot->mapdata->clientstats &&
+					   !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats,
+												( spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) ) ) ||
+					 ( !ent->client->sess.lives && !( spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD ) ) ) {
+					continue; // Skip this, we can't respawn here
+				}
 			}
 			nearestDist = dist;
 			nearestSpot = spot;
@@ -175,7 +177,6 @@ gentity_t *SelectNearestDeathmatchSpawnPoint( vec3_t from, gentity_t *ent ) {
 	return nearestSpot;
 }
 
-
 /*
 ================
 SelectRandomDeathmatchSpawnPoint
@@ -183,51 +184,54 @@ SelectRandomDeathmatchSpawnPoint
 go to a random point that doesn't telefrag
 ================
 */
-#define	MAX_SPAWN_POINTS	128
+#define MAX_SPAWN_POINTS 128
 gentity_t *SelectRandomDeathmatchSpawnPoint( gentity_t *ent ) {
-	gentity_t	*spot;
-	int			count, mode;
-	int			selection;
-	gentity_t	*spots[MAX_SPAWN_POINTS];
+	gentity_t *spot;
+	int		   count, mode;
+	int		   selection;
+	gentity_t *spots[MAX_SPAWN_POINTS];
 
-	for( count = mode = 0; mode < 3; mode++ )
-	{
+	for ( count = mode = 0; mode < 3; mode++ ) {
 		count = 0;
-		spot = NULL;
+		spot  = NULL;
 
-		while ((spot = G_Find (spot, FOFS(classname), "info_player_deathmatch")) != NULL)
-		{
-			if( !mode && SpotWouldTelefrag( spot ) ) {
+		while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
+			if ( !mode && SpotWouldTelefrag( spot ) ) {
 				continue;
 			}
-			if( ent && spot->mapdata && !Q3F_IsSpectator( ent->client ) )
-			{
-				if(	(mode < 2 && spot->mapdata->state != Q3F_STATE_INACTIVE) ||
-					(spot->mapdata->team && !(spot->mapdata->team & (1 << ent->client->sess.sessionTeam))) ||
-					(spot->mapdata->classes  && !(spot->mapdata->classes & (1 << ent->client->ps.persistant[PERS_CURRCLASS]))) ||
-					(spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding )) ||
-					(spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding )) ||
-					(spot->mapdata->clientstats && !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats, (spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS) )) ||
-					(!ent->client->sess.lives && !(spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD)) )
-					continue;		// Skip this, we can't respawn here
+			if ( ent && spot->mapdata && !Q3F_IsSpectator( ent->client ) ) {
+				if ( ( mode < 2 && spot->mapdata->state != Q3F_STATE_INACTIVE ) ||
+					 ( spot->mapdata->team && !( spot->mapdata->team & ( 1 << ent->client->sess.sessionTeam ) ) ) ||
+					 ( spot->mapdata->classes &&
+					   !( spot->mapdata->classes & ( 1 << ent->client->ps.persistant[PERS_CURRCLASS] ) ) ) ||
+					 ( spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding ) ) ||
+					 ( spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding ) ) ||
+					 ( spot->mapdata->clientstats &&
+					   !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats,
+												( spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) ) ) ||
+					 ( !ent->client->sess.lives && !( spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD ) ) ) {
+					continue; // Skip this, we can't respawn here
+				}
 			}
-			spots[ count ] = spot;
+			spots[count] = spot;
 			count++;
 		}
-		if( count )
-			break;		// We've found some spots
+		if ( count ) {
+			break; // We've found some spots
+		}
 	}
 
-	if( !count )
-		return( NULL );
-//		G_Error( "Unable to find a spawnpoint." );
+	if ( !count ) {
+		return ( NULL );
+	}
+	//		G_Error( "Unable to find a spawnpoint." );
 
-//	if ( !count ) {	// no spots that won't telefrag
-//		return G_Find( NULL, FOFS(classname), "info_player_deathmatch");
-//	}
+	//	if ( !count ) {	// no spots that won't telefrag
+	//		return G_Find( NULL, FOFS(classname), "info_player_deathmatch");
+	//	}
 
 	selection = rand() % count;
-	return spots[ selection ];
+	return spots[selection];
 }
 
 /*
@@ -237,74 +241,80 @@ SelectRandomFurthestSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-gentity_t *SelectRandomFurthestSpawnPoint ( vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent ) {
-	gentity_t	*spot;
-	vec3_t		delta;
-	float		dist;
-	float		list_dist[64];
-	gentity_t	*list_spot[64];
-	int			numSpots, rnd, i, j;
+gentity_t *SelectRandomFurthestSpawnPoint( vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent ) {
+	gentity_t *spot;
+	vec3_t	   delta;
+	float	   dist;
+	float	   list_dist[64];
+	gentity_t *list_spot[64];
+	int		   numSpots, rnd, i, j;
 
 	numSpots = 0;
-	spot = NULL;
+	spot	 = NULL;
 
-	while ((spot = G_Find (spot, FOFS(classname), "info_player_deathmatch")) != NULL) {
+	while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
 		if ( SpotWouldTelefrag( spot ) ) {
 			continue;
 		}
 
-		if( ent && spot->mapdata && !Q3F_IsSpectator( ent->client ) )
-		{
-			if(	(spot->mapdata->state != Q3F_STATE_INACTIVE) ||
-				(spot->mapdata->team && !(spot->mapdata->team & (1 << ent->client->sess.sessionTeam))) ||
-				(spot->mapdata->classes  && !(spot->mapdata->classes & (1 << ent->client->ps.persistant[PERS_CURRCLASS]))) ||
-				(spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding )) ||
-				(spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding )) ||
-				(spot->mapdata->clientstats && !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats, (spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS) )) ||
-				(!ent->client->sess.lives && !(spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD)) )
-				continue;		// Skip this, we can't respawn here
+		if ( ent && spot->mapdata && !Q3F_IsSpectator( ent->client ) ) {
+			if ( ( spot->mapdata->state != Q3F_STATE_INACTIVE ) ||
+				 ( spot->mapdata->team && !( spot->mapdata->team & ( 1 << ent->client->sess.sessionTeam ) ) ) ||
+				 ( spot->mapdata->classes &&
+				   !( spot->mapdata->classes & ( 1 << ent->client->ps.persistant[PERS_CURRCLASS] ) ) ) ||
+				 ( spot->mapdata->holding && !G_Q3F_CheckHeld( ent, spot->mapdata->holding ) ) ||
+				 ( spot->mapdata->notholding && !G_Q3F_CheckNotHeld( ent, spot->mapdata->notholding ) ) ||
+				 ( spot->mapdata->clientstats &&
+				   !G_Q3F_CheckClientStats( ent, spot->mapdata->clientstats,
+											( spot->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) ) ) ||
+				 ( !ent->client->sess.lives && !( spot->mapdata->flags & Q3F_FLAG_ALLOWDEAD ) ) ) {
+				continue; // Skip this, we can't respawn here
+			}
 		}
 
 		VectorSubtract( spot->s.origin, avoidPoint, delta );
 		dist = VectorLength( delta );
-		for (i = 0; i < numSpots; i++) {
+		for ( i = 0; i < numSpots; i++ ) {
 			if ( dist > list_dist[i] ) {
-				if ( numSpots >= 64 )
-					numSpots = 64-1;
-				for (j = numSpots; j > i; j--) {
-					list_dist[j] = list_dist[j-1];
-					list_spot[j] = list_spot[j-1];
+				if ( numSpots >= 64 ) {
+					numSpots = 64 - 1;
+				}
+				for ( j = numSpots; j > i; j-- ) {
+					list_dist[j] = list_dist[j - 1];
+					list_spot[j] = list_spot[j - 1];
 				}
 				list_dist[i] = dist;
 				list_spot[i] = spot;
 				numSpots++;
-				if (numSpots > 64)
+				if ( numSpots > 64 ) {
 					numSpots = 64;
+				}
 				break;
 			}
 		}
-		if (i >= numSpots && numSpots < 64) {
+		if ( i >= numSpots && numSpots < 64 ) {
 			list_dist[numSpots] = dist;
 			list_spot[numSpots] = spot;
 			numSpots++;
 		}
 	}
-	if (!numSpots) {
-		spot = G_Find( NULL, FOFS(classname), "info_player_deathmatch");
-		if (!spot)
+	if ( !numSpots ) {
+		spot = G_Find( NULL, FOFS( classname ), "info_player_deathmatch" );
+		if ( !spot ) {
 			G_Error( "Couldn't find a spawn point" );
-		VectorCopy (spot->s.origin, origin);
+		}
+		VectorCopy( spot->s.origin, origin );
 		origin[2] += 9;
-		VectorCopy (spot->s.angles, angles);
+		VectorCopy( spot->s.angles, angles );
 		return spot;
 	}
 
 	// select a random spot from the spawn points furthest away
-	rnd = ETF_random() * (numSpots / 2);
+	rnd = ETF_random() * ( numSpots / 2 );
 
-	VectorCopy (list_spot[rnd]->s.origin, origin);
+	VectorCopy( list_spot[rnd]->s.origin, origin );
 	origin[2] += 9;
-	VectorCopy (list_spot[rnd]->s.angles, angles);
+	VectorCopy( list_spot[rnd]->s.angles, angles );
 
 	return list_spot[rnd];
 }
@@ -318,128 +328,130 @@ and availability.
 ============
 */
 
-char *weightkeystr;
-gentity_t *SelectQ3FSpawnPoint(	vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent )
-{
-	gentity_t *scan, *max;
-	int numCandidates, weighting, weightleft, index = 0;
-	char *tmp;
+char	  *weightkeystr;
+gentity_t *SelectQ3FSpawnPoint( vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent ) {
+	gentity_t	  *scan, *max;
+	int			   numCandidates, weighting, weightleft, index = 0;
+	char		  *tmp;
 	q3f_keypair_t *kp;
-	gentity_t *candidates[128];
-	int weightings[128];
-	qboolean isDynSpawn;
-	qboolean foundWarmup = qfalse;
+	gentity_t	  *candidates[128];
+	int			   weightings[128];
+	qboolean	   isDynSpawn;
+	qboolean	   foundWarmup = qfalse;
 
-	if( !weightkeystr )
+	if ( !weightkeystr ) {
 		weightkeystr = G_Q3F_GetString( "priority" );
+	}
 
-		// Generate the weightings.
-	for(	scan = &g_entities[MAX_CLIENTS], max = &g_entities[ENTITYNUM_MAX_NORMAL], numCandidates = weighting = 0;
-			scan <= max; scan++ )
-	{
-		if( scan->mapdata && scan->mapdata->state != Q3F_STATE_INACTIVE )
+	// Generate the weightings.
+	for ( scan = &g_entities[MAX_CLIENTS], max = &g_entities[ENTITYNUM_MAX_NORMAL], numCandidates = weighting = 0;
+		  scan <= max; scan++ ) {
+		if ( scan->mapdata && scan->mapdata->state != Q3F_STATE_INACTIVE ) {
 			continue;
-		
+		}
+
 		isDynSpawn = Q_stricmp( scan->classname, "info_player_targetspawn" );
-		if( isDynSpawn && Q_stricmp( scan->classname, "info_player_deathmatch" ))
+		if ( isDynSpawn && Q_stricmp( scan->classname, "info_player_deathmatch" ) ) {
 			continue;
+		}
 
-		if( !G_Q3F_CheckCriteria( ent, scan ) )
+		if ( !G_Q3F_CheckCriteria( ent, scan ) ) {
 			continue;
+		}
 
 		isDynSpawn = !isDynSpawn;
 
 		if ( g_matchState.integer > MATCH_STATE_PLAYING ) {
-			if (!foundWarmup ) {
+			if ( !foundWarmup ) {
 				if ( scan->flags & FL_WARMUP_ONLY ) {
-					foundWarmup = qtrue;
+					foundWarmup	  = qtrue;
 					numCandidates = 0;
-					weighting = 0;
+					weighting	  = 0;
 				}
 			} else {
 				/* Found at least one point for warmup only, the rest had better too */
-				if (!( scan->flags & FL_WARMUP_ONLY ))
+				if ( !( scan->flags & FL_WARMUP_ONLY ) ) {
 					continue;
+				}
 			}
 		}
 		candidates[numCandidates] = scan;
 
-		if( !isDynSpawn && SpotWouldTelefrag( scan ) )
-			weightings[numCandidates] = 0;		// Telefragging spawn points are always skipped if possible.
-		else {
-			if( scan->mapdata && weightkeystr) {
+		if ( !isDynSpawn && SpotWouldTelefrag( scan ) ) {
+			weightings[numCandidates] = 0; // Telefragging spawn points are always skipped if possible.
+		} else {
+			if ( scan->mapdata && weightkeystr ) {
 				kp = G_Q3F_KeyPairArrayFind( scan->mapdata->other, weightkeystr );
-				if(kp) {
-					if( kp->value.type == Q3F_TYPE_STRING ) {
+				if ( kp ) {
+					if ( kp->value.type == Q3F_TYPE_STRING ) {
 						kp->value.d.intdata = Q_atoi( tmp = kp->value.d.strdata );
-						kp->value.type = Q3F_TYPE_INTEGER;
+						kp->value.type		= Q3F_TYPE_INTEGER;
 						G_Q3F_RemString( &tmp );
 					}
 					weightings[numCandidates] = kp->value.d.intdata;
+				} else {
+					weightings[numCandidates] = 20;
 				}
-				else weightings[numCandidates] = 20;
+			} else {
+				weightings[numCandidates] = 20;
 			}
-			else weightings[numCandidates] = 20;
 		}
 
-		if( weightings[numCandidates] < 0 )
+		if ( weightings[numCandidates] < 0 ) {
 			weightings[numCandidates] = 0;
+		}
 		weighting += weightings[numCandidates];
 
-		if( ++numCandidates >= 128 )
+		if ( ++numCandidates >= 128 ) {
 			break;
+		}
 	}
 
-		// Pick one of the spawnpoints.
-	while( numCandidates > 0 )
-	{
-		if( weighting <= 0 )
+	// Pick one of the spawnpoints.
+	while ( numCandidates > 0 ) {
+		if ( weighting <= 0 ) {
 			scan = candidates[rand() % numCandidates];
-		else {
+		} else {
 			weightleft = rand() % weighting;
-			for( index = 0; index < numCandidates; index++ )
-			{
-				if( weightings[index] < 0 )
+			for ( index = 0; index < numCandidates; index++ ) {
+				if ( weightings[index] < 0 ) {
 					continue;
-				if( weightings[index] > weightleft )
-				{
+				}
+				if ( weightings[index] > weightleft ) {
 					scan = candidates[index];
 					break;
 				}
 				weightleft -= weightings[index];
 			}
-			if( index >= numCandidates )
-			{
-				scan = candidates[rand() % numCandidates];	// Something has gone horribly wrong :)
+			if ( index >= numCandidates ) {
+				scan = candidates[rand() % numCandidates]; // Something has gone horribly wrong :)
 			}
 		}
 
-			// Fill in the values for this spawnpoint.
-		if( !Q_stricmp( scan->classname, "info_player_targetspawn" ) )
-		{
+		// Fill in the values for this spawnpoint.
+		if ( !Q_stricmp( scan->classname, "info_player_targetspawn" ) ) {
 			// This is a 'dynamic' spawn point, we attempt to find a reasonable place
 			// to 'spot' the player around one or more of the targets.
 
-			if( G_Q3F_PositionDynamicSpawn( scan, origin, angles ) )
-				return( scan );
+			if ( G_Q3F_PositionDynamicSpawn( scan, origin, angles ) ) {
+				return ( scan );
+			}
 
-				// We couldn't use this spawn, remove it entirely.
+			// We couldn't use this spawn, remove it entirely.
 			weighting -= weightings[index];
-			memcpy( &candidates[index], &candidates[index + 1], sizeof(gentity_t *) * (numCandidates - index - 1) );
-			memcpy( &weightings[index], &weightings[index + 1], sizeof(int) * (numCandidates - index - 1) );
+			memcpy( &candidates[index], &candidates[index + 1], sizeof( gentity_t * ) * ( numCandidates - index - 1 ) );
+			memcpy( &weightings[index], &weightings[index + 1], sizeof( int ) * ( numCandidates - index - 1 ) );
 			numCandidates--;
-		}
-		else {
+		} else {
 			// This is a static spawn point.
 			VectorCopy( scan->s.origin, origin );
 			VectorCopy( scan->s.angles, angles );
-			return( scan );
+			return ( scan );
 		}
 	}
 
-	return( NULL );
+	return ( NULL );
 }
-
 
 /*
 ===========
@@ -448,7 +460,7 @@ SelectSpawnPoint
 Chooses a player start, deathmatch start, etc
 ============
 */
-gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent ) {
+gentity_t *SelectSpawnPoint( vec3_t avoidPoint, vec3_t origin, vec3_t angles, gentity_t *ent ) {
 	return SelectQ3FSpawnPoint( avoidPoint, origin, angles, ent );
 }
 
@@ -461,10 +473,10 @@ use normal spawn selection.
 ============
 */
 gentity_t *SelectInitialSpawnPoint( vec3_t origin, vec3_t angles, gentity_t *ent ) {
-	gentity_t	*spot;
+	gentity_t *spot;
 
 	spot = NULL;
-	while ((spot = G_Find (spot, FOFS(classname), "info_player_deathmatch")) != NULL) {
+	while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
 		if ( spot->spawnflags & 1 ) {
 			break;
 		}
@@ -474,9 +486,9 @@ gentity_t *SelectInitialSpawnPoint( vec3_t origin, vec3_t angles, gentity_t *ent
 		return SelectSpawnPoint( vec3_origin, origin, angles, ent );
 	}
 
-	VectorCopy (spot->s.origin, origin);
+	VectorCopy( spot->s.origin, origin );
 	origin[2] += 9;
-	VectorCopy (spot->s.angles, angles);
+	VectorCopy( spot->s.angles, angles );
 
 	return spot;
 }
@@ -508,21 +520,21 @@ BODYQUE
 InitBodyQue
 ===============
 */
-void InitBodyQue (void) {
-	int		i;
-	gentity_t	*ent;
+void InitBodyQue( void ) {
+	int		   i;
+	gentity_t *ent;
 
 	level.bodyQueIndex = 0;
-	for (i=0; i<BODY_QUEUE_SIZE ; i++) {
-		ent = G_Spawn();
-		ent->classname = "bodyque";
-		ent->neverFree = qtrue;
+	for ( i = 0; i < BODY_QUEUE_SIZE; i++ ) {
+		ent				 = G_Spawn();
+		ent->classname	 = "bodyque";
+		ent->neverFree	 = qtrue;
 		level.bodyQue[i] = ent;
 
-		//ent = G_Spawn();
-		//ent->classname = "bodyqueagentdata";
-		//ent->neverFree = qtrue;
-		//level.bodyQueAgentData[i] = ent;
+		// ent = G_Spawn();
+		// ent->classname = "bodyqueagentdata";
+		// ent->neverFree = qtrue;
+		// level.bodyQueAgentData[i] = ent;
 	}
 }
 
@@ -530,8 +542,8 @@ static void BodyUnlink( gentity_t *ent ) {
 	// the body ques are never actually freed, they are just unlinked
 	trap_UnlinkEntity( ent );
 	ent->physicsObject = qfalse;
-	ent->classname = "bodyque";
-	ent->s.eType = ET_GENERAL;
+	ent->classname	   = "bodyque";
+	ent->s.eType	   = ET_GENERAL;
 }
 
 /*
@@ -543,10 +555,10 @@ After sitting around for five seconds, fall into the ground and dissapear
 */
 static void BodySink( gentity_t *ent ) {
 	ent->physicsObject = qfalse;
-	ent->nextthink = level.time + 11500;
-	ent->think = BodyUnlink;
-	ent->s.pos.trType = TR_LINEAR;
-	ent->s.pos.trTime = level.time;
+	ent->nextthink	   = level.time + 11500;
+	ent->think		   = BodyUnlink;
+	ent->s.pos.trType  = TR_LINEAR;
+	ent->s.pos.trTime  = level.time;
 	VectorCopy( ent->r.currentOrigin, ent->s.pos.trBase );
 	VectorSet( ent->s.pos.trDelta, 0, 0, -8 );
 	/*if ( level.time - ent->timestamp > 11500 ) {
@@ -556,10 +568,10 @@ static void BodySink( gentity_t *ent ) {
 		ent->classname = "bodyque";
 		//ent->s.eFlags = 0;
 		//ent->s.eType = ET_GENERAL;
-		
+
 		// Golliwog: Remove agentdata now we're finished with it
 		//trap_UnlinkEntity( level.bodyQueAgentData[ent->count] );
-		return;	
+		return;
 	}
 	ent->nextthink = level.time + 100;
 	ent->s.pos.trBase[2] -= 1;*/
@@ -577,10 +589,10 @@ just like the existing corpse to leave behind.
 void CopyToBodyQue( gentity_t *ent ) {
 	// Golliwog: Heavily modified to prevent class changes on death.
 
-	gentity_t	*body;//, *agentdata;
-	int			i, contents;
+	gentity_t *body; //, *agentdata;
+	int		   i, contents;
 
-	trap_UnlinkEntity (ent);
+	trap_UnlinkEntity( ent );
 
 	// if client is in a nodrop area, don't leave the body
 	contents = trap_PointContents( ent->client->ps.origin, -1 );
@@ -588,32 +600,34 @@ void CopyToBodyQue( gentity_t *ent ) {
 		return;
 	}
 
-	if( !ent->client || Q3F_IsSpectator( ent->client ) )
-		return;		// Golliwog: Only gib if they have a body.
+	if ( !ent->client || Q3F_IsSpectator( ent->client ) ) {
+		return; // Golliwog: Only gib if they have a body.
+	}
 
-	if ( ent->health <= GIB_HEALTH )
+	if ( ent->health <= GIB_HEALTH ) {
 		return;
+	}
 
 	// grab a body que and cycle to the next one
-	level.bodyQueIndex = (level.bodyQueIndex + 1) % BODY_QUEUE_SIZE;
-	body		= level.bodyQue[ level.bodyQueIndex ];
-	//agentdata	= level.bodyQueAgentData[ level.bodyQueIndex ];
+	level.bodyQueIndex = ( level.bodyQueIndex + 1 ) % BODY_QUEUE_SIZE;
+	body			   = level.bodyQue[level.bodyQueIndex];
+	// agentdata	= level.bodyQueAgentData[ level.bodyQueIndex ];
 
-	//trap_UnlinkEntity( body );
-	//trap_UnlinkEntity( agentdata );
+	// trap_UnlinkEntity( body );
+	// trap_UnlinkEntity( agentdata );
 
-	body->s = ent->s;
-	body->s.eFlags = EF_DEAD;		// clear EF_TALK, etc
-	body->s.eType = ET_Q3F_CORPSE;
-	body->classname = "corpse";
-	body->s.extFlags = 0;
-	body->s.powerups = 0;	// clear powerups
-	body->s.loopSound = 0;	// clear lava burning
-	body->s.number = body - g_entities;
-	body->timestamp = level.time;
+	body->s				= ent->s;
+	body->s.eFlags		= EF_DEAD; // clear EF_TALK, etc
+	body->s.eType		= ET_Q3F_CORPSE;
+	body->classname		= "corpse";
+	body->s.extFlags	= 0;
+	body->s.powerups	= 0; // clear powerups
+	body->s.loopSound	= 0; // clear lava burning
+	body->s.number		= body - g_entities;
+	body->timestamp		= level.time;
 	body->physicsObject = qtrue;
-	body->physicsBounce = 0;		// don't bounce
-	//body->count = level.bodyQueIndex;
+	body->physicsBounce = 0; // don't bounce
+	// body->count = level.bodyQueIndex;
 	if ( body->s.groundEntityNum == ENTITYNUM_NONE ) {
 		body->s.pos.trType = TR_GRAVITY;
 		body->s.pos.trTime = level.time;
@@ -623,40 +637,40 @@ void CopyToBodyQue( gentity_t *ent ) {
 	}
 	body->s.event = 0;
 
-	for( i=0; i<MAX_EVENTS; i++ )
+	for ( i = 0; i < MAX_EVENTS; i++ ) {
 		body->s.events[i] = 0;
+	}
 	body->s.eventSequence = 0;
-
 
 	// change the animation to the last-frame only, so the sequence
 	// doesn't repeat anew for the body
 	switch ( body->s.legsAnim & ~ANIM_TOGGLEBIT ) {
-	case ANI_DEATH_1:
-	case ANI_DEAD_1:
-		body->s.torsoAnim = body->s.legsAnim = ANI_DEAD_1;
-		break;
-	case ANI_DEATH_2:
-	case ANI_DEAD_2:
-	default:
-		body->s.torsoAnim = body->s.legsAnim = ANI_DEAD_2;
-		break;
+		case ANI_DEATH_1:
+		case ANI_DEAD_1:
+			body->s.torsoAnim = body->s.legsAnim = ANI_DEAD_1;
+			break;
+		case ANI_DEATH_2:
+		case ANI_DEAD_2:
+		default:
+			body->s.torsoAnim = body->s.legsAnim = ANI_DEAD_2;
+			break;
 	}
 
 	body->r.svFlags = ent->r.svFlags & ~SVF_BOT;
-	VectorCopy (ent->r.mins, body->r.mins);
-	VectorCopy (ent->r.maxs, body->r.maxs);
-	VectorCopy (ent->r.absmin, body->r.absmin);
-	VectorCopy (ent->r.absmax, body->r.absmax);
+	VectorCopy( ent->r.mins, body->r.mins );
+	VectorCopy( ent->r.maxs, body->r.maxs );
+	VectorCopy( ent->r.absmin, body->r.absmin );
+	VectorCopy( ent->r.absmax, body->r.absmax );
 
-	body->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+	body->clipmask	 = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
 	body->r.contents = CONTENTS_CORPSE;
 	body->r.ownerNum = ent->s.number;
 
-	body->s.modelindex = ent->client->sess.sessionTeam;
+	body->s.modelindex	= ent->client->sess.sessionTeam;
 	body->s.modelindex2 = ent->client->ps.persistant[PERS_CURRCLASS];
 
 	body->nextthink = level.time + 10000;
-	body->think = BodySink;
+	body->think		= BodySink;
 
 	body->die = body_die;
 
@@ -666,35 +680,34 @@ void CopyToBodyQue( gentity_t *ent ) {
 	// At some point I'll work out a better way of doing all this...
 	if ( ent->health <= GIB_HEALTH ) {
 		body->takedamage = qfalse;
-		body->r.contents	= 0;
-		body->clipmask		= 0;
+		body->r.contents = 0;
+		body->clipmask	 = 0;
 	} else {
 		body->takedamage = qtrue;
 
-		//body->s.eFlags |= EF_Q3F_DISGUISE;
-		//agentdata->s.eType			= ET_Q3F_AGENTDATA;
-		//agentdata->classname		= "agentdata";
-		//agentdata->s.time			= level.time - 1;
-		//agentdata->s.time2			= level.time - 1;
-		//agentdata->s.torsoAnim		= ent->client->ps.persistant[PERS_CURRCLASS];
-		//agentdata->s.weapon			= ent->client->sess.sessionTeam;
-		//agentdata->activator		= body;
-		//agentdata->s.otherEntityNum	= body->s.number;
-		//agentdata->nextthink		= 0;		// No think for this ent, it gets freed by BodySink();
-		//agentdata->s.modelindex2	= 1;		// Disguise
-		//VectorCopy( body->s.pos.trBase, agentdata->s.pos.trBase );
-		//SnapVector( ent->s.pos.trBase );
-		//G_SetOrigin( agentdata, agentdata->s.pos.trBase );
-		//trap_LinkEntity( agentdata );
+		// body->s.eFlags |= EF_Q3F_DISGUISE;
+		// agentdata->s.eType			= ET_Q3F_AGENTDATA;
+		// agentdata->classname		= "agentdata";
+		// agentdata->s.time			= level.time - 1;
+		// agentdata->s.time2			= level.time - 1;
+		// agentdata->s.torsoAnim		= ent->client->ps.persistant[PERS_CURRCLASS];
+		// agentdata->s.weapon			= ent->client->sess.sessionTeam;
+		// agentdata->activator		= body;
+		// agentdata->s.otherEntityNum	= body->s.number;
+		// agentdata->nextthink		= 0;		// No think for this ent, it gets freed by BodySink();
+		// agentdata->s.modelindex2	= 1;		// Disguise
+		// VectorCopy( body->s.pos.trBase, agentdata->s.pos.trBase );
+		// SnapVector( ent->s.pos.trBase );
+		// G_SetOrigin( agentdata, agentdata->s.pos.trBase );
+		// trap_LinkEntity( agentdata );
 	}
 	// Golliwog.
 
-	VectorCopy ( body->s.pos.trBase, body->r.currentOrigin );
-	trap_LinkEntity (body);
+	VectorCopy( body->s.pos.trBase, body->r.currentOrigin );
+	trap_LinkEntity( body );
 }
 
 //======================================================================
-
 
 /*
 ==================
@@ -703,17 +716,17 @@ SetClientViewAngle
 ==================
 */
 void SetClientViewAngle( gentity_t *ent, vec3_t angle ) {
-	int			i;
+	int i;
 
 	// set the delta angle
-	for (i=0 ; i<3 ; i++) {
-		int		cmdAngle;
+	for ( i = 0; i < 3; i++ ) {
+		int cmdAngle;
 
-		cmdAngle = ANGLE2SHORT(angle[i]);
+		cmdAngle						= ANGLE2SHORT( angle[i] );
 		ent->client->ps.delta_angles[i] = cmdAngle - ent->client->pers.cmd.angles[i];
 	}
 	VectorCopy( angle, ent->s.angles );
-	VectorCopy (ent->s.angles, ent->client->ps.viewangles);
+	VectorCopy( ent->s.angles, ent->client->ps.viewangles );
 }
 
 /*
@@ -722,16 +735,16 @@ respawn
 ================
 */
 void respawn( gentity_t *ent ) {
-	gentity_t	*tent;
-	if(ent->client->killDelayTime > level.time)
+	gentity_t *tent;
+	if ( ent->client->killDelayTime > level.time ) {
 		return;
+	}
 
-	ent->client->killDelayTime = 0;		// Jules
-	CopyToBodyQue (ent);
-	if( ClientSpawn(ent) )
-	{
+	ent->client->killDelayTime = 0; // Jules
+	CopyToBodyQue( ent );
+	if ( ClientSpawn( ent ) ) {
 		// add a teleportation effect
-		tent = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_IN );
+		tent			  = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_IN );
 		tent->s.clientNum = ent->s.clientNum;
 	}
 }
@@ -743,12 +756,12 @@ TeamCount
 Returns number of players on a team
 ================
 */
-//team_t TeamCount( int ignoreClientNum, int team ) {
-int TeamCount( int ignoreClientNum, int team ) {	//RR2DO2
-	int		i;
-	int		count = 0;
+// team_t TeamCount( int ignoreClientNum, int team ) {
+int TeamCount( int ignoreClientNum, int team ) { // RR2DO2
+	int i;
+	int count = 0;
 
-	for ( i = 0 ; i < level.maxclients ; i++ ) {
+	for ( i = 0; i < level.maxclients; i++ ) {
 		if ( i == ignoreClientNum ) {
 			continue;
 		}
@@ -775,61 +788,63 @@ typedef struct g_q3f_pickteam_s {
 	int count, score, frags;
 } g_q3f_pickteam_t;
 
-static int PickTeamSortFunc( const void *arg1, const void *arg2 )
-{
+static int PickTeamSortFunc( const void *arg1, const void *arg2 ) {
 	const g_q3f_pickteam_t *t1, *t2;
 
 	t1 = arg1;
 	t2 = arg2;
 
-	if( t1->team == Q3F_TEAM_SPECTATOR )		// Spectators always come last
-		return( t2->team != Q3F_TEAM_SPECTATOR );
-	if( t1->count != t2->count )
-		return( t1->count < t2->count ? -1 : 1 );
-	if( t1->score != t2->score )
-		return( t1->score < t2->score ? -1 : 1 );
-	if( t1->frags != t2->frags )
-		return( t1->frags < t2->frags ? -1 : 1 );
-	return( 1 );
+	if ( t1->team == Q3F_TEAM_SPECTATOR ) { // Spectators always come last
+		return ( t2->team != Q3F_TEAM_SPECTATOR );
+	}
+	if ( t1->count != t2->count ) {
+		return ( t1->count < t2->count ? -1 : 1 );
+	}
+	if ( t1->score != t2->score ) {
+		return ( t1->score < t2->score ? -1 : 1 );
+	}
+	if ( t1->frags != t2->frags ) {
+		return ( t1->frags < t2->frags ? -1 : 1 );
+	}
+	return ( 1 );
 }
 
-//team_t PickTeam( int ignoreClientNum ) {
-int PickTeam( int ignoreClientNum ) {	// RR2DO2
-	g_q3f_pickteam_t teams[4];
+// team_t PickTeam( int ignoreClientNum ) {
+int PickTeam( int ignoreClientNum ) { // RR2DO2
+	g_q3f_pickteam_t  teams[4];
 	g_q3f_teaminfo_t *ti;
 	g_q3f_pickteam_t *pt;
-	int i;
+	int				  i;
 
-	for( i = Q3F_TEAM_RED; i < Q3F_TEAM_SPECTATOR; i++ )
-	{
-		ti = &g_q3f_teamlist[i];
-		pt = &teams[i-Q3F_TEAM_RED];
+	for ( i = Q3F_TEAM_RED; i < Q3F_TEAM_SPECTATOR; i++ ) {
+		ti		  = &g_q3f_teamlist[i];
+		pt		  = &teams[i - Q3F_TEAM_RED];
 		pt->count = TeamCount( ignoreClientNum, i );
-		if( (pt->count >= ti->playerlimit && ti->playerlimit >= 0) ||
-			!(g_q3f_allowedteams & 1 << i) )
-			pt->team = Q3F_TEAM_SPECTATOR;			// Can't pick this team, it's full or disallowed
-		else {
-			pt->team	= i;
-			pt->score	= level.teamScores[i - Q3F_TEAM_RED];
-			pt->frags	= level.teamFrags[i - Q3F_TEAM_RED];
+		if ( ( pt->count >= ti->playerlimit && ti->playerlimit >= 0 ) || !( g_q3f_allowedteams & 1 << i ) ) {
+			pt->team = Q3F_TEAM_SPECTATOR; // Can't pick this team, it's full or disallowed
+		} else {
+			pt->team  = i;
+			pt->score = level.teamScores[i - Q3F_TEAM_RED];
+			pt->frags = level.teamFrags[i - Q3F_TEAM_RED];
 		}
 	}
 
-	qsort( teams, 4, sizeof(g_q3f_pickteam_t), PickTeamSortFunc );
-	return( teams[0].team );	// Returns Q3F_TEAM_SPECTATOR if it failed to find a team
+	qsort( teams, 4, sizeof( g_q3f_pickteam_t ), PickTeamSortFunc );
+	return ( teams[0].team ); // Returns Q3F_TEAM_SPECTATOR if it failed to find a team
 }
 
-int PickAutoJoinTeam( int ClientNum ) {	// RR2DO2
+int PickAutoJoinTeam( int ClientNum ) { // RR2DO2
 	g_q3f_teaminfo_t *ti;
-	int teamPlayerCount;
+	int				  teamPlayerCount;
 
-	ti = &g_q3f_teamlist[level.clients[ClientNum].sess.sessionTeam];
+	ti				= &g_q3f_teamlist[level.clients[ClientNum].sess.sessionTeam];
 	teamPlayerCount = TeamCount( ClientNum, level.clients[ClientNum].sess.sessionTeam );
-	if( (teamPlayerCount >= ti->playerlimit && ti->playerlimit >= 0) ||
-		!(g_q3f_allowedteams & 1 << level.clients[ClientNum].sess.sessionTeam) )
-		return Q3F_TEAM_SPECTATOR;			// Can't pick this team, it's full or disallowed
+	if ( ( teamPlayerCount >= ti->playerlimit && ti->playerlimit >= 0 ) ||
+		 !( g_q3f_allowedteams & 1 << level.clients[ClientNum].sess.sessionTeam ) ) {
+		return Q3F_TEAM_SPECTATOR; // Can't pick this team, it's full or disallowed
+	}
 
-	return( level.clients[ClientNum].sess.sessionTeam );	// Returns Q3F_TEAM_SPECTATOR if it failed to find a team
+	return ( level.clients[ClientNum].sess.sessionTeam ); // Returns Q3F_TEAM_SPECTATOR if it failed to find a team
 }
 
 /*
@@ -850,55 +865,54 @@ Forces a client's skin (for teamplay)
 	Q_strcat(model, MAX_QPATH, skin);
 }*/
 
-
 /*
 ===========
 ClientCheckName
 ============
 */
 static void ClientCleanName( int clientNum, const char *in, char *out, int outSize, qboolean dupecheck ) {
-	int		len, colorlessLen;
-	char	ch;
-	char	*p;
-	int		spaces;
-	char	buffer[128];
-	int		i, a;
+	int	  len, colorlessLen;
+	char  ch;
+	char *p;
+	int	  spaces;
+	char  buffer[128];
+	int	  i, a;
 
-	//save room for trailing null byte
+	// save room for trailing null byte
 	outSize--;
 
-	len = 0;
+	len			 = 0;
 	colorlessLen = 0;
-	p = out;
-	*p = '\0';
-	spaces = 0;
+	p			 = out;
+	*p			 = '\0';
+	spaces		 = 0;
 
-	while( 1 ) {
+	while ( 1 ) {
 		ch = *in++;
-		if( !ch ) {
+		if ( !ch ) {
 			break;
 		}
 
 		// don't allow leading spaces
-		if( *p == '\0' && ch == ' ') {
+		if ( *p == '\0' && ch == ' ' ) {
 			continue;
 		}
 
 		// check colors
-		if( ch == Q_COLOR_ESCAPE ) {
+		if ( ch == Q_COLOR_ESCAPE ) {
 			// solo trailing carat is not a color prefix
-			if( !*in ) {
+			if ( !*in ) {
 				break;
 			}
 
 			// don't allow black in a name, period
-/*			if( ColorIndex(*in) == 0 ) {
-				in++;
-				continue;
-			}*/
+			/*			if( ColorIndex(*in) == 0 ) {
+							in++;
+							continue;
+						}*/
 
 			// make sure room in dest for both chars
-			if( len > outSize - 2 ) {
+			if ( len > outSize - 2 ) {
 				break;
 			}
 
@@ -909,17 +923,16 @@ static void ClientCleanName( int clientNum, const char *in, char *out, int outSi
 		}
 
 		// don't allow too many consecutive spaces
-		if( ch == ' ' ) {
+		if ( ch == ' ' ) {
 			spaces++;
-			if( spaces > 3 ) {
+			if ( spaces > 3 ) {
 				continue;
 			}
-		}
-		else {
+		} else {
 			spaces = 0;
 		}
 
-		if( len > outSize - 1 ) {
+		if ( len > outSize - 1 ) {
 			break;
 		}
 
@@ -930,7 +943,7 @@ static void ClientCleanName( int clientNum, const char *in, char *out, int outSi
 	*out = '\0';
 
 	// don't allow empty names
-	if( *p == 0 || colorlessLen == 0 ) {
+	if ( *p == 0 || colorlessLen == 0 ) {
 		Q_strncpyz( p, "ETF_Player", outSize );
 	}
 
@@ -940,16 +953,17 @@ static void ClientCleanName( int clientNum, const char *in, char *out, int outSi
 		Q_strncpyz( buffer, p, outSize );
 		Q_CleanStr( buffer );
 
-		a = 0 ;
-		for( i = 0; i < MAX_CLIENTS; i++ ) {
+		a = 0;
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
 			char buf[128], buf_2[128];
 
-			if(!g_entities[i].inuse || g_entities[i].s.number == clientNum || (g_entities[i].client->pers.connected < CON_CONNECTING)) {
+			if ( !g_entities[i].inuse || g_entities[i].s.number == clientNum ||
+				 ( g_entities[i].client->pers.connected < CON_CONNECTING ) ) {
 				continue;
 			}
 
-			if(a) {
-				Com_sprintf(buf, outSize, "%d_%s", a, buffer);
+			if ( a ) {
+				Com_sprintf( buf, outSize, "%d_%s", a, buffer );
 			} else {
 				Q_strncpyz( buf, buffer, outSize );
 			}
@@ -957,23 +971,21 @@ static void ClientCleanName( int clientNum, const char *in, char *out, int outSi
 			Q_strncpyz( buf_2, g_entities[i].client->pers.netname, outSize );
 			Q_CleanStr( buf_2 );
 
-
-			if(!Q_stricmp(buf_2, buf)) {
+			if ( !Q_stricmp( buf_2, buf ) ) {
 				a++;
 				i = -1;
 			}
 		}
 
-		if(a) {
-		  //Keeger -- seems somehow Com_sprintf borks when using the destination as an argument 
-		  //cause the original way produced "1_1_1_1_" garbage.
-		  Q_strncpyz( buffer, p, outSize );  //re-make buffer to colorized string
-		  Com_sprintf(p, outSize, "%d_%s", a, buffer);  //replace the p arg with buffer and bug goes away...
+		if ( a ) {
+			// Keeger -- seems somehow Com_sprintf borks when using the destination as an argument
+			// cause the original way produced "1_1_1_1_" garbage.
+			Q_strncpyz( buffer, p, outSize );			   // re-make buffer to colorized string
+			Com_sprintf( p, outSize, "%d_%s", a, buffer ); // replace the p arg with buffer and bug goes away...
 		}
 		// djbob
 	}
 }
-
 
 /*
 ===========
@@ -987,24 +999,25 @@ if desired.
 ============
 */
 qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupecheck ) {
-	gentity_t *ent;
-	const char	*s;
-	char	oldname[MAX_NETNAME];
-	gclient_t	*client;
-	//char	c1[MAX_INFO_STRING];
-	char	userinfo[MAX_INFO_STRING];
+	gentity_t  *ent;
+	const char *s;
+	char		oldname[MAX_NETNAME];
+	gclient_t  *client;
+	// char	c1[MAX_INFO_STRING];
+	char userinfo[MAX_INFO_STRING];
 
-	ent = g_entities + clientNum;
+	ent	   = g_entities + clientNum;
 	client = ent->client;
 
 	trap_GetUserinfo( clientNum, userinfo, sizeof( userinfo ) );
 
 	// check for malformed or illegal info strings
-	if ( !Info_Validate(userinfo) ) {
-		G_Printf("Client %i Userinfo: %s\n", clientNum, userinfo );
-		Q_strncpyz( ban_reason, "bad userinfo", sizeof(ban_reason) );
-		if ( client && client->pers.connected != CON_DISCONNECTED )
+	if ( !Info_Validate( userinfo ) ) {
+		G_Printf( "Client %i Userinfo: %s\n", clientNum, userinfo );
+		Q_strncpyz( ban_reason, "bad userinfo", sizeof( ban_reason ) );
+		if ( client && client->pers.connected != CON_DISCONNECTED ) {
 			trap_DropClient( clientNum, ban_reason, 0 );
+		}
 		return qfalse;
 	}
 
@@ -1020,17 +1033,18 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 		return;
 	}*/
 
-	if (!client->sess.versionOK) {
+	if ( !client->sess.versionOK ) {
 		s = Info_ValueForKey( userinfo, "cg_etfversion" );
-		if (s && !strcmp(s, FORTS_VERSION))
+		if ( s && !strcmp( s, FORTS_VERSION ) ) {
 			client->sess.versionOK = qtrue;
+		}
 	}
 
 	// check for local client
 	s = Info_ValueForKey( userinfo, "ip" );
 	if ( !strcmp( s, "localhost" ) ) {
 		client->pers.localClient = qtrue;
-		client->sess.adminLevel = ADMIN_FULL;
+		client->sess.adminLevel	 = ADMIN_FULL;
 	}
 
 	// check the item prediction
@@ -1050,66 +1064,63 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 	}
 
 	// see if the player is nudging his shots
-	s = Info_ValueForKey( userinfo, "cl_timeNudge" );
-	client->pers.timeNudge = Q_atoi( s );
-	s = Info_ValueForKey( userinfo, "cg_cmdTimeNudge" );
+	s						  = Info_ValueForKey( userinfo, "cl_timeNudge" );
+	client->pers.timeNudge	  = Q_atoi( s );
+	s						  = Info_ValueForKey( userinfo, "cg_cmdTimeNudge" );
 	client->pers.cmdTimeNudge = Q_atoi( s );
 
 	// see if the player wants to debug the backward reconciliation
 	s = Info_ValueForKey( userinfo, "cg_debugDelag" );
 	if ( !Q_atoi( s ) ) {
 		client->pers.debugDelag = qfalse;
-	}
-	else {
+	} else {
 		client->pers.debugDelag = qtrue;
 	}
 
 	// see if the player is simulating outgoing packet loss
-	s = Info_ValueForKey( userinfo, "cg_plOut" );
+	s				   = Info_ValueForKey( userinfo, "cg_plOut" );
 	client->pers.plOut = Q_atoi( s );
 
-	s = Info_ValueForKey( userinfo, "cg_gender" );
+	s					= Info_ValueForKey( userinfo, "cg_gender" );
 	client->pers.gender = Q_atoi( s );
-	if(client->pers.gender < GENDER_MALE) {
+	if ( client->pers.gender < GENDER_MALE ) {
 		client->pers.gender = GENDER_MALE;
-	} else if(client->pers.gender > GENDER_FEMALE) {
+	} else if ( client->pers.gender > GENDER_FEMALE ) {
 		client->pers.gender = GENDER_FEMALE;
 	}
 
 	// set name.
-	Q_strncpyz ( oldname, client->pers.netname, sizeof( oldname ) );
-	s = Info_ValueForKey (userinfo, "name");
-	ClientCleanName( clientNum, s, client->pers.netname, sizeof(client->pers.netname), dupecheck );
+	Q_strncpyz( oldname, client->pers.netname, sizeof( oldname ) );
+	s = Info_ValueForKey( userinfo, "name" );
+	ClientCleanName( clientNum, s, client->pers.netname, sizeof( client->pers.netname ), dupecheck );
 
-	//if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
-	if ( Q3F_IsSpectator(ent->client)) {	// RR2DO2
+	// if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
+	if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 		if ( client->sess.spectatorState == SPECTATOR_SCOREBOARD ) {
-			Q_strncpyz( client->pers.netname, "scoreboard", sizeof(client->pers.netname) );
+			Q_strncpyz( client->pers.netname, "scoreboard", sizeof( client->pers.netname ) );
 		}
 	}
 
 	if ( client->pers.connected == CON_CONNECTED ) {
 		if ( strcmp( oldname, client->pers.netname ) ) {
-			trap_SendServerCommand( -1, va("print \"%s" S_COLOR_WHITE " renamed to %s\n\"", oldname, 
-				client->pers.netname) );
+			trap_SendServerCommand(
+				-1, va( "print \"%s" S_COLOR_WHITE " renamed to %s\n\"", oldname, client->pers.netname ) );
 		}
 	}
 
 	// Golliwog: Check for automatic weapon reload
-	if(ent->r.svFlags & SVF_BOT)
-	{
+	if ( ent->r.svFlags & SVF_BOT ) {
 		client->pers.autoReload = 2;
 		client->ps.persistant[PERS_FLAGS] |= PF_AUTORELOAD;
-	}
-	else
-	{
+	} else {
 		s = Info_ValueForKey( userinfo, "cg_autoReload" );
 		// Canabis, updated weapon reload settings
-		client->pers.autoReload = (s ? Q_atoi( s ) : 1);
-		if ( client->pers.autoReload < 0 ) 
+		client->pers.autoReload = ( s ? Q_atoi( s ) : 1 );
+		if ( client->pers.autoReload < 0 ) {
 			client->pers.autoReload = 0;
-		else if ( client->pers.autoReload > 3) 
+		} else if ( client->pers.autoReload > 3 ) {
 			client->pers.autoReload = 3;
+		}
 	}
 
 	// Golliwog: Check for 'init' flag if they're reinitializing
@@ -1122,10 +1133,11 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 
 	// send over a subset of the userinfo keys so other clients can
 	// print scoreboards, display models, and play custom sounds
-	s = va("n\\%s\\t\\%i\\cls\\%i\\g\\%i\\sc\\%i", client->pers.netname, client->sess.sessionTeam, client->ps.persistant[PERS_CURRCLASS], client->pers.gender, client->sess.shoutcaster );
+	s = va( "n\\%s\\t\\%i\\cls\\%i\\g\\%i\\sc\\%i", client->pers.netname, client->sess.sessionTeam,
+			client->ps.persistant[PERS_CURRCLASS], client->pers.gender, client->sess.shoutcaster );
 
-	trap_GetConfigstring( CS_PLAYERS+clientNum, oldname, sizeof(oldname) );
-	trap_SetConfigstring( CS_PLAYERS+clientNum, s );
+	trap_GetConfigstring( CS_PLAYERS + clientNum, oldname, sizeof( oldname ) );
+	trap_SetConfigstring( CS_PLAYERS + clientNum, s );
 
 	// not changed
 	if ( !Q_stricmp( oldname, s ) ) {
@@ -1135,7 +1147,7 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 #ifdef BUILD_LUA
 	// *LUA* API callbacks
 	// This only gets called when the ClientUserinfo is changed, replicating ETPro's behaviour.
-	G_LuaHook_ClientUserinfoChanged(clientNum, reason);
+	G_LuaHook_ClientUserinfoChanged( clientNum, reason );
 #endif
 
 	G_LogPrintf( "ClientUserinfoChanged (%s): %i %s\n", reason, clientNum, s );
@@ -1154,15 +1166,14 @@ Too bad for timed-out clients on a LAN, of course...
 
 static void G_Q3F_CheckClones( int clientNum, const char *ipStr ) {
 	gentity_t *ent;
-	for( ent = g_entities; ent < &g_entities[MAX_CLIENTS]; ent++ ) {
-		if ( ent->s.number == clientNum )
+	for ( ent = g_entities; ent < &g_entities[MAX_CLIENTS]; ent++ ) {
+		if ( ent->s.number == clientNum ) {
 			continue;
-		if( ent->client && ent->inuse && (!(ent->r.svFlags & SVF_BOT)) &&
-			(ent->client->ps.ping >= 999 || !ent->client->ps.ping) &&
-			ent->client->activityTime < (level.time - 3000) &&
-			*ent->client->pers.ipStr &&
-			ent->client->pers.connected == CON_CONNECTED &&
-			!strcmp( ent->client->pers.ipStr, ipStr ) ) {
+		}
+		if ( ent->client && ent->inuse && ( !( ent->r.svFlags & SVF_BOT ) ) &&
+			 ( ent->client->ps.ping >= 999 || !ent->client->ps.ping ) &&
+			 ent->client->activityTime < ( level.time - 3000 ) && *ent->client->pers.ipStr &&
+			 ent->client->pers.connected == CON_CONNECTED && !strcmp( ent->client->pers.ipStr, ipStr ) ) {
 			G_Q3F_DropClient( ent, "Suspected 'ghost' client." );
 		}
 	}
@@ -1180,26 +1191,25 @@ static void G_StripPort( const char *in, char *out, int destsize ) {
 	}
 
 	// Only IPv4 can contain dots
-	if (strchr(in, '.') != NULL) {
-		const char *colon = strrchr(in, ':');
-		if (colon) {
-			Q_strncpyz(out, in, (destsize < colon - in + 1 ? destsize : colon - in + 1));
+	if ( strchr( in, '.' ) != NULL ) {
+		const char *colon = strrchr( in, ':' );
+		if ( colon ) {
+			Q_strncpyz( out, in, ( destsize < colon - in + 1 ? destsize : colon - in + 1 ) );
 			return;
 		}
 	}
 
 	// IPv6 addresses are enclosed within [] if they have a port attached
-	if (in[0] == '[' && in[1] != '\0') {
-		const char* bracket = strrchr(in, ']');
-		if (bracket) {
-			Q_strncpyz(out, in+1, (destsize < bracket - in + 1 ? destsize : bracket - in + 1));
+	if ( in[0] == '[' && in[1] != '\0' ) {
+		const char *bracket = strrchr( in, ']' );
+		if ( bracket ) {
+			Q_strncpyz( out, in + 1, ( destsize < bracket - in + 1 ? destsize : bracket - in + 1 ) );
 			return;
 		}
 	}
 
-	Q_strncpyz(out, in, destsize);
+	Q_strncpyz( out, in, destsize );
 }
-
 
 /*
 ===========
@@ -1221,25 +1231,24 @@ to the server machine, but qfalse on map changes and tournement
 restarts.
 ============
 */
-const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
-{
-	char		*reason;
-	const char	*value, *name, *ip, *guid;
-	gclient_t	*client;
+const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
+	char	   *reason;
+	const char *value, *name, *ip, *guid;
+	gclient_t  *client;
 	char		userinfo[MAX_INFO_STRING];
 	char		cleanip[MAX_IP_LENGTH];
-	//char		guid_str[33] = { 0 };
+	// char		guid_str[33] = { 0 };
 #ifdef BUILD_LUA
-	char		lua_reason[MAX_STRING_CHARS] = "";
+	char lua_reason[MAX_STRING_CHARS] = "";
 #endif
-	gentity_t	*ent;
-	qboolean	isLocal;
+	gentity_t *ent;
+	qboolean   isLocal;
 
 	if ( clientNum >= level.maxclients ) {
- 		return "Bad connection slot.";
- 	}
+		return "Bad connection slot.";
+	}
 
-	ent = &g_entities[ clientNum ];
+	ent = &g_entities[clientNum];
 
 	// Golliwog: If this is a reconnection, destroy any existing buildings.
 	// Mystery of the day: Why does it just pick client zero again for the 'new'
@@ -1252,20 +1261,20 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	if ( firstTime ) {
 		// cleanup previous data manually
 		// because client may silently (re)connect without ClientDisconnect in case of crash for example
-		if ( level.clients[ clientNum ].pers.connected != CON_DISCONNECTED || ent->inuse ) {
+		if ( level.clients[clientNum].pers.connected != CON_DISCONNECTED || ent->inuse ) {
 			G_LogPrintf( "Forcing disconnect on active client: %i\n", clientNum );
 			ClientDisconnect( clientNum );
 		}
 		// remove old entity from the world
 		trap_UnlinkEntity( ent );
-		ent->r.contents = 0;
-		ent->s.eType = ET_INVISIBLE;
-		ent->s.solid = 0;
-		ent->s.eFlags = 0;
+		ent->r.contents	  = 0;
+		ent->s.eType	  = ET_INVISIBLE;
+		ent->s.solid	  = 0;
+		ent->s.eFlags	  = 0;
 		ent->s.modelindex = 0;
-		ent->s.clientNum = clientNum;
-		ent->s.number = clientNum;
-		ent->takedamage = qfalse;
+		ent->s.clientNum  = clientNum;
+		ent->s.number	  = clientNum;
+		ent->takedamage	  = qfalse;
 
 		/*if (ent->inuse)
 		{
@@ -1283,32 +1292,34 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	trap_GetUserinfo( clientNum, userinfo, sizeof( userinfo ) );
 
 	ip = Info_ValueForKey( userinfo, "ip" );
-	G_StripPort( ip, cleanip, sizeof(cleanip) );
+	G_StripPort( ip, cleanip, sizeof( cleanip ) );
 	name = Info_ValueForKey( userinfo, "name" );
 	guid = Info_ValueForKey( userinfo, "cl_guid" );
 
-	if ( !strcmp( ip, "localhost" ) && !isBot )
+	if ( !strcmp( ip, "localhost" ) && !isBot ) {
 		isLocal = qtrue;
-	else
+	} else {
 		isLocal = qfalse;
+	}
 
 	if ( ip[0] == '\0' || cleanip[0] == '\0' ) {
 		trap_SendServerCommand( -1, va( "print \"Banned player: %s^7, tried to connect.\"", name ) );
-		G_LogPrintf( "ClientConnect: [Connection Refused: q3unban exploit attempt] %i [%s] \"%s^7\"\n", clientNum, ip, name );
+		G_LogPrintf( "ClientConnect: [Connection Refused: q3unban exploit attempt] %i [%s] \"%s^7\"\n", clientNum, ip,
+					 name );
 		return "Banned: q3unban exploit attempt";
 	}
 
 	if ( isLocal && !isBot && G_FilterPacket( cleanip, &reason ) ) {
 		trap_SendServerCommand( -1, va( "print \"Banned player: %s^7, tried to connect.\"", name ) );
 		G_LogPrintf( "ClientConnect: [Connection Refused: IP Banned] %i [%s] \"%s^7\"\n", clientNum, cleanip, name );
-		return va("Banned: %s", reason);
+		return va( "Banned: %s", reason );
 	}
 
 #ifdef BUILD_LUA
 	// LUA API callbacks (check with Lua scripts)
 	if ( G_LuaHook_ClientConnect( clientNum, firstTime, isBot, lua_reason ) ) {
 		if ( !isBot ) {
-			return va("You are excluded from this server. %s\n", lua_reason);
+			return va( "You are excluded from this server. %s\n", lua_reason );
 		}
 	}
 #endif
@@ -1316,26 +1327,29 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	if ( !isBot && !isLocal ) {
 		// check for a password
 		value = Info_ValueForKey( userinfo, "password" );
-		if ( g_password.string[0] && Q_stricmp( g_password.string, "none" ) && strcmp( g_password.string, value) != 0) {
+		if ( g_password.string[0] && Q_stricmp( g_password.string, "none" ) &&
+			 strcmp( g_password.string, value ) != 0 ) {
 			char privpass[MAX_CVAR_VALUE_STRING];
-			trap_Cvar_VariableStringBuffer( "sv_privatepassword", privpass, sizeof(privpass) );
+			trap_Cvar_VariableStringBuffer( "sv_privatepassword", privpass, sizeof( privpass ) );
 
 			if ( privpass[0] ) {
-				if(strcmp( privpass, value) != 0)
+				if ( strcmp( privpass, value ) != 0 ) {
 					return "Invalid password";
-			}
-			else
+				}
+			} else {
 				return "Invalid password";
+			}
 		}
 	}
 
 	ent->client = level.clients + clientNum;
-	client = ent->client;
+	client		= ent->client;
 
 	memset( client, 0, sizeof( *client ) );
 
-	if ( !isBot && !isLocal )
-		G_Q3F_CheckClones( clientNum, cleanip );		// Golliwog: Kick any timed-out same-IP clients UNLESS I'M A BOT
+	if ( !isBot && !isLocal ) {
+		G_Q3F_CheckClones( clientNum, cleanip ); // Golliwog: Kick any timed-out same-IP clients UNLESS I'M A BOT
+	}
 
 	client->ps.clientNum = clientNum;
 
@@ -1344,24 +1358,25 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	}
 
 	if ( client->pers.ipStr[0] == '\0' || Q_stricmp( client->pers.ipStr, cleanip ) != 0 ) {
-		Q_strncpyz( client->pers.ipStr, cleanip, sizeof(client->pers.ipStr) );
+		Q_strncpyz( client->pers.ipStr, cleanip, sizeof( client->pers.ipStr ) );
 	}
 
 	// read or initialize the session data
 	if ( firstTime || level.newSession ) {
 		G_InitClientSessionData( client );
-	}
-	else
+	} else {
 		G_ReadClientSessionData( client );
+	}
 
-	if ( isBot )
-		Q_strncpyz( client->pers.guidStr, "BOT", sizeof(client->pers.guidStr));
-	else if ( guid[0] == '\0' || !Q_stricmp( guid, "unknown") )
-		Q_strncpyz( client->pers.guidStr, "NOGUID", sizeof(client->pers.guidStr));
-	else
-		Q_strncpyz( client->pers.guidStr, guid, sizeof(client->pers.guidStr) );
+	if ( isBot ) {
+		Q_strncpyz( client->pers.guidStr, "BOT", sizeof( client->pers.guidStr ) );
+	} else if ( guid[0] == '\0' || !Q_stricmp( guid, "unknown" ) ) {
+		Q_strncpyz( client->pers.guidStr, "NOGUID", sizeof( client->pers.guidStr ) );
+	} else {
+		Q_strncpyz( client->pers.guidStr, guid, sizeof( client->pers.guidStr ) );
+	}
 
-	if (isBot) {
+	if ( isBot ) {
 		ent->s.number = clientNum;
 		ent->r.svFlags |= SVF_BOT;
 		client->sess.versionOK = qtrue;
@@ -1375,25 +1390,26 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	Bot_Event_ClientConnected( ent, isBot );
 #endif
 #ifdef DREVIL_BOT_SUPPORT
-	if( isBot )
+	if ( isBot ) {
 		Bot_Interface_SendGlobalEvent( GAME_ID_BOTCONNECTED, clientNum, 0, 0 );
-	else
+	} else {
 		Bot_Interface_SendGlobalEvent( GAME_ID_CLIENTCONNECTED, clientNum, 0, 0 );
+	}
 #endif
 
-	client->pers.connected = CON_CONNECTING;
+	client->pers.connected	 = CON_CONNECTING;
 	client->pers.connectTime = level.time;
 
 	ClientUserinfoChanged( clientNum, "connect", qtrue );
 
 	// don't do the "xxx connected" messages if they were caried over from previous level
 	if ( firstTime ) {
-		trap_SendServerCommand( -1, va("print \"%s^7 connected\n\"", client->pers.netname) );
+		trap_SendServerCommand( -1, va( "print \"%s^7 connected\n\"", client->pers.netname ) );
 	}
 
-	client->sess.lives = -2;		// Golliwog: Magic 'set lives appropriately' flag for first connection
+	client->sess.lives = -2; // Golliwog: Magic 'set lives appropriately' flag for first connection
 
-	if ( g_teamAutoJoin.integer ) {	// RR2DO2
+	if ( g_teamAutoJoin.integer ) { // RR2DO2
 		if ( !firstTime ) {
 			client->sess.sessionTeam = PickAutoJoinTeam( clientNum );
 		}
@@ -1403,11 +1419,10 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot )
 	// count current clients and rank for scoreboard
 	CalculateRanks();
 
-	if (g_unlagged.integer) {
-		trap_SendServerCommand(clientNum, "print \"This server is Unlagged: full lag compensation is ON!\n\"");
-	}
-	else {
-		trap_SendServerCommand(clientNum, "print \"This server is Unlagged: full lag compensation is OFF!\n\"");
+	if ( g_unlagged.integer ) {
+		trap_SendServerCommand( clientNum, "print \"This server is Unlagged: full lag compensation is ON!\n\"" );
+	} else {
+		trap_SendServerCommand( clientNum, "print \"This server is Unlagged: full lag compensation is OFF!\n\"" );
 	}
 
 	return NULL;
@@ -1423,12 +1438,12 @@ and on transition between teams, but doesn't happen on respawns
 ============
 */
 void ClientBegin( int clientNum ) {
-	gentity_t	*ent;
-	gclient_t	*client;
-	gentity_t	*tent;
-	int			flags;
-	int i;	// RR2DO2
-	int spawn_count; // Ensiform, from ET so that CG_Respawn still happens
+	gentity_t *ent;
+	gclient_t *client;
+	gentity_t *tent;
+	int		   flags;
+	int		   i;			// RR2DO2
+	int		   spawn_count; // Ensiform, from ET so that CG_Respawn still happens
 
 #ifdef BUILD_LUA
 	// call LUA clientBegin only once when player connects
@@ -1449,15 +1464,16 @@ void ClientBegin( int clientNum ) {
 		trap_UnlinkEntity( ent );
 	}
 	G_InitGentity( ent );
-	ent->touch = 0;
-	ent->pain = 0;
+	ent->touch	= 0;
+	ent->pain	= 0;
 	ent->client = client;
 
-	if ( client->pers.connected == CON_DISCONNECTED )
+	if ( client->pers.connected == CON_DISCONNECTED ) {
 		return;
+	}
 
-	client->pers.connected = CON_CONNECTED;
-	client->pers.enterTime = level.time;
+	client->pers.connected		 = CON_CONNECTED;
+	client->pers.enterTime		 = level.time;
 	client->pers.teamState.state = TEAM_BEGIN;
 
 	// save eflags around this, because changing teams will
@@ -1486,13 +1502,14 @@ void ClientBegin( int clientNum ) {
 	ClientSpawn( ent );
 
 	// RR2DO2: no class is no play!
-	//if ( client->sess.sessionTeam != Q3F_TEAM_SPECTATOR && client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL && client->ps.persistant[PERS_NEXTCLASS] != Q3F_CLASS_NULL ) {
-	if ( !Q3F_IsSpectator(client) ) {
+	// if ( client->sess.sessionTeam != Q3F_TEAM_SPECTATOR && client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL &&
+	// client->ps.persistant[PERS_NEXTCLASS] != Q3F_CLASS_NULL ) {
+	if ( !Q3F_IsSpectator( client ) ) {
 		// send event
-		tent = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_IN );
+		tent			  = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_IN );
 		tent->s.clientNum = ent->s.clientNum;
 
-		trap_SendServerCommand( -1, va("print \"%s^7 entered the game\n\"", client->pers.netname) );
+		trap_SendServerCommand( -1, va( "print \"%s^7 entered the game\n\"", client->pers.netname ) );
 	}
 	G_LogPrintf( "ClientBegin: %i\n", clientNum );
 
@@ -1501,42 +1518,39 @@ void ClientBegin( int clientNum ) {
 
 #ifdef BUILD_LUA
 	// call LUA clientBegin only once
-	if (firsttime == qtrue)
-	{
+	if ( firsttime == qtrue ) {
 		// LUA API callbacks
-		G_LuaHook_ClientBegin(clientNum);
+		G_LuaHook_ClientBegin( clientNum );
 	}
 #endif
 }
 
 // Golliwog: Need a touch function to reveal enemy agents etc.
-void player_touch( gentity_t *ent, gentity_t *other, trace_t *trace )
-{
-	if( ent->client && ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT )
-	{
-		if( ent->client->agentdata && (ent->s.eFlags & (EF_Q3F_DISGUISE|EF_Q3F_INVISIBLE)) &&
-			(((ent->client->agentdata->s.modelindex2 & 1) && !(ent->client->agentdata->s.modelindex2 & 2)) ||
-			((ent->client->agentdata->s.modelindex2 & 4) && !(ent->client->agentdata->s.modelindex2 & 8))) &&
-			!G_Q3F_IsAllied( other, ent ) && other->health && !Q3F_IsSpectator( other->client ) &&
-			((other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT) || other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_RECON) )
-		{
-			trap_SendServerCommand( ent->s.number, va( "print \"%s ^7saw through your disguise!\n\"", other->client->pers.netname ) );
+void player_touch( gentity_t *ent, gentity_t *other, trace_t *trace ) {
+	if ( ent->client && ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) {
+		if ( ent->client->agentdata && ( ent->s.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) &&
+			 ( ( ( ent->client->agentdata->s.modelindex2 & 1 ) && !( ent->client->agentdata->s.modelindex2 & 2 ) ) ||
+			   ( ( ent->client->agentdata->s.modelindex2 & 4 ) && !( ent->client->agentdata->s.modelindex2 & 8 ) ) ) &&
+			 !G_Q3F_IsAllied( other, ent ) && other->health && !Q3F_IsSpectator( other->client ) &&
+			 ( ( other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) ||
+			   other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_RECON ) ) {
+			trap_SendServerCommand( ent->s.number,
+									va( "print \"%s ^7saw through your disguise!\n\"", other->client->pers.netname ) );
 			trap_SendServerCommand( other->s.number, "print \"Look out, an agent!\n\"" );
 			G_Q3F_StopAgentDisguise( ent );
 			G_Q3F_StopAgentInvisible( ent );
 		}
-	}
-	else if( other->client && other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT )
+	} else if ( other->client && other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) {
 		player_touch( other, ent, trace );
+	}
 }
 
-void G_RunTeleportTransition( gentity_t *ent )
-{
+void G_RunTeleportTransition( gentity_t *ent ) {
 	// Keep the ent following it's parent.
 
-	if( !ent->parent->inuse )
+	if ( !ent->parent->inuse ) {
 		G_FreeEntity( ent );
-	else {
+	} else {
 		VectorCopy( ent->parent->r.currentOrigin, ent->s.origin );
 		SnapVector( ent->s.origin );
 		VectorCopy( ent->s.origin, ent->r.currentOrigin );
@@ -1554,101 +1568,98 @@ after the first ClientBegin, and after each respawn
 Initializes all non-persistant parts of playerState
 ============
 */
-qboolean ClientSpawn(gentity_t *ent) {
-	int					index;
-	vec3_t				spawn_origin, spawn_angles;
+qboolean ClientSpawn( gentity_t *ent ) {
+	int					 index;
+	vec3_t				 spawn_origin, spawn_angles;
 	gclient_t			*client;
-	clientPersistant_t	saved;
-	clientSession_t		savedSess;
-	q3f_array_t			*savedchatchans;		// JT
-	int					persistant[MAX_PERSISTANT];
+	clientPersistant_t	 saved;
+	clientSession_t		 savedSess;
+	q3f_array_t			*savedchatchans; // JT
+	int					 persistant[MAX_PERSISTANT];
 	gentity_t			*spawnPoint, *chargeEntity, *sentry, *supplystation, *teleportTransitionEnt;
-	int					flags, savedPing, i;
-	g_q3f_playerclass_t	*cls;
-	qboolean			beginclass = qfalse;
-	int					oldclass = Q3F_CLASS_NULL;
+	int					 flags, savedPing, i;
+	g_q3f_playerclass_t *cls;
+	qboolean			 beginclass = qfalse;
+	int					 oldclass	= Q3F_CLASS_NULL;
 	g_q3f_location_t	*deathloc, *gren1loc, *gren2loc;
-	int					eventSequence;
-	char				userinfo[MAX_INFO_STRING];
+	int					 eventSequence;
+	char				 userinfo[MAX_INFO_STRING];
 
-	index	= ent - g_entities;
-	client	= ent->client;
-	cls		= G_Q3F_GetClass( &client->ps );
+	index  = ent - g_entities;
+	client = ent->client;
+	cls	   = G_Q3F_GetClass( &client->ps );
 
 	client->lastSupplystationTouchTime = 0;
 
 	// Golliwog: If class has changed, perform class term/init functions
-	if( client->ps.persistant[PERS_CURRCLASS] != client->sess.sessionClass )
-	{
+	if ( client->ps.persistant[PERS_CURRCLASS] != client->sess.sessionClass ) {
 		oldclass = client->ps.persistant[PERS_CURRCLASS];
 		// RR2DO2: check for classlimits
-		if( g_q3f_teamlist[ent->client->sess.sessionTeam].classmaximums[client->sess.sessionClass] == -1 ||
-			g_q3f_teamlist[ent->client->sess.sessionTeam].classmaximums[client->sess.sessionClass] > G_Q3F_ClassCount(ent->client->sess.sessionTeam, client->sess.sessionClass) ||
-			client->sess.sessionClass == Q3F_CLASS_MAX ) {
+		if ( g_q3f_teamlist[ent->client->sess.sessionTeam].classmaximums[client->sess.sessionClass] == -1 ||
+			 g_q3f_teamlist[ent->client->sess.sessionTeam].classmaximums[client->sess.sessionClass] >
+				 G_Q3F_ClassCount( ent->client->sess.sessionTeam, client->sess.sessionClass ) ||
+			 client->sess.sessionClass == Q3F_CLASS_MAX ) {
 			beginclass = qtrue;
-			if( client->sess.sessionClass == Q3F_CLASS_MAX )
+			if ( client->sess.sessionClass == Q3F_CLASS_MAX ) {
 				client->ps.persistant[PERS_CURRCLASS] = G_Q3F_SelectRandomClass( client->sess.sessionTeam, ent );
-			else client->ps.persistant[PERS_CURRCLASS] = client->sess.sessionClass;
+			} else {
+				client->ps.persistant[PERS_CURRCLASS] = client->sess.sessionClass;
+			}
 			ClientUserinfoChanged( client - level.clients, "spawn with new class", qtrue );
 		}
+	} else {
+		beginclass = qfalse;
 	}
-	else beginclass = qfalse;
 	// Golliwog.
 
 	// find a spawn point
 	// do it before setting health back up, so farthest
 	// ranging doesn't count this client
-	if( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ||
-		client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
-		spawnPoint = SelectSpectatorSpawnPoint ( 
-			spawn_origin, spawn_angles);
+	if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR || client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		spawnPoint = SelectSpectatorSpawnPoint( spawn_origin, spawn_angles );
 	} else {
 		spawnPoint = NULL;
-		if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL || client->sess.sessionClass == Q3F_CLASS_NULL )
-		{
+		if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL || client->sess.sessionClass == Q3F_CLASS_NULL ) {
 			// the first spawn should be at a good looking spot
 			spawnPoint = SelectInitialSpawnPoint( spawn_origin, spawn_angles, ent );
+		} else if ( ( g_q3f_allowedteams & ( 1 << client->sess.sessionTeam ) ) &&
+					( g_q3f_teamlist[client->sess.sessionTeam]
+						  .classmaximums[client->ps.persistant[PERS_CURRCLASS]] ) ) {
+			spawnPoint = SelectSpawnPoint( client->ps.origin, spawn_origin, spawn_angles, ent );
 		}
-		else if(	(g_q3f_allowedteams & (1 << client->sess.sessionTeam)) &&
-					(g_q3f_teamlist[client->sess.sessionTeam].classmaximums[client->ps.persistant[PERS_CURRCLASS]]) )
-		{
-			spawnPoint = SelectSpawnPoint(	client->ps.origin,
-												spawn_origin, spawn_angles,
-												ent );
-		}
-		if( !spawnPoint )
-		{
+		if ( !spawnPoint ) {
 			// Golliwog: Delay respawn if there's no free points
 
-			client->respawnTime = level.time + 1000;
+			client->respawnTime	 = level.time + 1000;
 			client->respawnForce = qtrue;
 			ent->client->ps.eFlags |= EF_Q3F_NOSPAWN;
 			BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
-			return( qfalse );
+			return ( qfalse );
 		}
 	}
 
 	// Golliwog: If class has changed, perform class term/init functions
-	if( beginclass )
-	{
-		if( cls->EndClass )
-			cls->EndClass( ent );		// End current class
-		ent->s.otherEntityNum2 = client->ps.persistant[PERS_CURRCLASS];						// JT - Set so that the cgame can know.
-		cls = G_Q3F_GetClass( &client->ps );	// Get new class pointer
+	if ( beginclass ) {
+		if ( cls->EndClass ) {
+			cls->EndClass( ent ); // End current class
+		}
+		ent->s.otherEntityNum2 = client->ps.persistant[PERS_CURRCLASS]; // JT - Set so that the cgame can know.
+		cls					   = G_Q3F_GetClass( &client->ps );			// Get new class pointer
 	}
 	// Golliwog
 
 	client->pers.teamState.state = TEAM_ACTIVE;
 
 	// Golliwog: Send a menu command
-	if( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR )
+	if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {
 		G_Q3F_SendTeamMenu( ent, qfalse );
-	else if( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL )
+	} else if ( client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
 		G_Q3F_SendClassMenu( ent, 0 );
+	}
 
 	// toggle the teleport bit so the client knows to not lerp
 	// and never clear the voted flag
-	flags = ent->client->ps.eFlags & (EF_TELEPORT_BIT | EF_VOTED | EF_TEAMVOTED);
+	flags = ent->client->ps.eFlags & ( EF_TELEPORT_BIT | EF_VOTED | EF_TEAMVOTED );
 	flags ^= EF_TELEPORT_BIT;
 
 	// Reset historical data
@@ -1658,40 +1669,40 @@ qboolean ClientSpawn(gentity_t *ent) {
 
 	// clear everything but the persistant data
 
-	saved = client->pers;
-	savedchatchans = client->chatchannels;		// JT
-	savedSess = client->sess;
-	savedPing = client->ps.ping;
-	deathloc = client->deathLoc;
-	gren1loc = client->gren1Loc;
-	gren2loc = client->gren2Loc;
-	chargeEntity = client->chargeEntity;
-	sentry = client->sentry;
-	supplystation = client->supplystation;
+	saved				  = client->pers;
+	savedchatchans		  = client->chatchannels; // JT
+	savedSess			  = client->sess;
+	savedPing			  = client->ps.ping;
+	deathloc			  = client->deathLoc;
+	gren1loc			  = client->gren1Loc;
+	gren2loc			  = client->gren2Loc;
+	chargeEntity		  = client->chargeEntity;
+	sentry				  = client->sentry;
+	supplystation		  = client->supplystation;
 	teleportTransitionEnt = client->teleportTransitionEnt;
 
-	for ( i = 0 ; i < MAX_PERSISTANT ; i++ ) {
+	for ( i = 0; i < MAX_PERSISTANT; i++ ) {
 		persistant[i] = client->ps.persistant[i];
 	}
 
 	eventSequence = client->ps.eventSequence;
 
-	memset (client, 0, sizeof(*client));
+	memset( client, 0, sizeof( *client ) );
 
-	client->pers = saved;
-	client->chatchannels = savedchatchans;		// JT
-	client->sess = savedSess;	
-	client->ps.ping = savedPing;
-	client->deathLoc = deathloc;
-	client->gren1Loc = gren1loc;
-	client->gren2Loc = gren2loc;
-	client->chargeEntity = chargeEntity;
-	client->sentry = sentry;
-	client->supplystation = supplystation;
+	client->pers				  = saved;
+	client->chatchannels		  = savedchatchans; // JT
+	client->sess				  = savedSess;
+	client->ps.ping				  = savedPing;
+	client->deathLoc			  = deathloc;
+	client->gren1Loc			  = gren1loc;
+	client->gren2Loc			  = gren2loc;
+	client->chargeEntity		  = chargeEntity;
+	client->sentry				  = sentry;
+	client->supplystation		  = supplystation;
 	client->teleportTransitionEnt = teleportTransitionEnt;
-	client->lastkilled_client = -1;
+	client->lastkilled_client	  = -1;
 
-	for ( i = 0 ; i < MAX_PERSISTANT ; i++ ) {
+	for ( i = 0; i < MAX_PERSISTANT; i++ ) {
 		client->ps.persistant[i] = persistant[i];
 	}
 
@@ -1703,35 +1714,35 @@ qboolean ClientSpawn(gentity_t *ent) {
 
 	client->airOutTime = level.time + HOLDBREATHTIME;
 
-	trap_GetUserinfo( index, userinfo, sizeof(userinfo) );
+	trap_GetUserinfo( index, userinfo, sizeof( userinfo ) );
 
 	// clear entity values
 	client->ps.eFlags = flags;
 
 	client->ps.groundEntityNum = ent->s.groundEntityNum = ENTITYNUM_NONE;
-	ent->client = &level.clients[index];
-	ent->takedamage = qtrue;
-	ent->inuse = qtrue;
-	ent->classname = "player";
-	ent->r.contents = CONTENTS_BODY;
-	ent->clipmask = MASK_PLAYERSOLID;
-	ent->die = player_die;
-	ent->touch = player_touch;		// Golliwog: Reveal enemy agents if recon/agent
-	ent->pain = 0;
-	ent->waterlevel = 0;
-	ent->watertype = 0;
-	ent->flags = 0;
-	client->ps.clientNum = index;
+	ent->client											= &level.clients[index];
+	ent->takedamage										= qtrue;
+	ent->inuse											= qtrue;
+	ent->classname										= "player";
+	ent->r.contents										= CONTENTS_BODY;
+	ent->clipmask										= MASK_PLAYERSOLID;
+	ent->die											= player_die;
+	ent->touch											= player_touch; // Golliwog: Reveal enemy agents if recon/agent
+	ent->pain											= 0;
+	ent->waterlevel										= 0;
+	ent->watertype										= 0;
+	ent->flags											= 0;
+	client->ps.clientNum								= index;
 
 	client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_AXE );
 
-	Q3F_SetupClass(ent);
+	Q3F_SetupClass( ent );
 
 	G_SetOrigin( ent, spawn_origin );
 	VectorCopy( spawn_origin, client->ps.origin );
 
 #ifdef DREVIL_BOT_SUPPORT
-	Bot_Interface_SendEvent(MESSAGE_SPAWN, ent->s.clientNum, 0, 0, 0);
+	Bot_Interface_SendEvent( MESSAGE_SPAWN, ent->s.clientNum, 0, 0, 0 );
 #endif
 
 	// the respawned flag will be cleared after the attack and jump keys come up
@@ -1740,14 +1751,15 @@ qboolean ClientSpawn(gentity_t *ent) {
 	trap_GetUsercmd( client - level.clients, &ent->client->pers.cmd );
 	SetClientViewAngle( ent, spawn_angles );
 
-	//if ( ent->client->sess.sessionTeam == Q3F_TEAM_SPECTATOR || client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL || client->ps.persistant[PERS_NEXTCLASS] == Q3F_CLASS_NULL) {
-	if (Q3F_IsSpectator(ent->client)) {	// RR2DO2
+	// if ( ent->client->sess.sessionTeam == Q3F_TEAM_SPECTATOR || client->ps.persistant[PERS_CURRCLASS] ==
+	// Q3F_CLASS_NULL || client->ps.persistant[PERS_NEXTCLASS] == Q3F_CLASS_NULL) {
+	if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 	} else {
 		G_KillBox( ent );
-		trap_LinkEntity (ent);
+		trap_LinkEntity( ent );
 
 		// force the base weapon up
-		client->ps.weapon = BG_Q3F_GetClass(&(ent->client->ps))->defweapon;
+		client->ps.weapon	   = BG_Q3F_GetClass( &( ent->client->ps ) )->defweapon;
 		client->ps.weaponstate = WEAPON_READY;
 	}
 
@@ -1755,51 +1767,54 @@ qboolean ClientSpawn(gentity_t *ent) {
 	client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 	client->ps.pm_time = 100;
 
-	client->respawnTime = level.time;
+	client->respawnTime	   = level.time;
 	client->inactivityTime = level.time + g_inactivity.integer * 1000;
 
 	// set default animations
 	client->ps.torsoAnim = PM_GetIdleAnim( client->ps.weapon, client->ps.persistant[PERS_CURRCLASS] );
-	client->ps.legsAnim = ANI_MOVE_IDLESTAND;
+	client->ps.legsAnim	 = ANI_MOVE_IDLESTAND;
 
 	if ( level.intermissiontime ) {
 		MoveClientToIntermission( ent );
 	}
 	// Golliwog: Trigger spawn point if required.
-	else if( spawnPoint && !Q3F_IsSpectator( client ) )
+	else if ( spawnPoint && !Q3F_IsSpectator( client ) ) {
 		G_Q3F_TriggerEntity( spawnPoint, ent, Q3F_STATE_ACTIVE, NULL, qfalse );
+	}
 
 #ifdef BUILD_LUA
 	// *LUA* API callbacks
 	// FIXME should only call if real class maybe?
 	// IE: Skip the team-but-no-class initial spawn
 	// And what about no room to spawn cases?
-	G_LuaHook_ClientSpawn(ent - g_entities);
+	G_LuaHook_ClientSpawn( ent - g_entities );
 #endif
 
-	if (!Q3F_IsSpectator(client)) {
-		G_EventLog_PlayerStart(ent);
-		if (beginclass) {
+	if ( !Q3F_IsSpectator( client ) ) {
+		G_EventLog_PlayerStart( ent );
+		if ( beginclass ) {
 			int timeplayed = client->pers.class_time > 0 ? level.time - client->pers.class_time : 0;
-			G_EventLog_ChangeClass(ent, oldclass, client->ps.persistant[PERS_CURRCLASS], timeplayed);
+			G_EventLog_ChangeClass( ent, oldclass, client->ps.persistant[PERS_CURRCLASS], timeplayed );
 			client->pers.class_time = level.time;
 		}
 	}
 
 	// run a client frame to drop exactly to the floor,
 	// initialize animations and other things
-	client->ps.commandTime = level.time - 100;
+	client->ps.commandTime			 = level.time - 100;
 	ent->client->pers.cmd.serverTime = level.time;
-	ClientThink( ent-g_entities );
+	ClientThink( ent - g_entities );
 
 	// Golliwog: Perform class init
-	if( beginclass && cls->BeginClass )
+	if ( beginclass && cls->BeginClass ) {
 		cls->BeginClass( ent );
+	}
 	// Golliwog.
 
 	// positively link the client, even if the command times are weird
-	//if ( ent->client->sess.sessionTeam != Q3F_TEAM_SPECTATOR && client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL ) {
-	if ( !Q3F_IsSpectator(ent->client) ) {	// RR2DO2
+	// if ( ent->client->sess.sessionTeam != Q3F_TEAM_SPECTATOR && client->ps.persistant[PERS_CURRCLASS] !=
+	// Q3F_CLASS_NULL ) {
+	if ( !Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 		BG_PlayerStateToEntityState( &client->ps, &ent->s, qtrue );
 		VectorCopy( ent->client->ps.origin, ent->r.currentOrigin );
 		trap_LinkEntity( ent );
@@ -1812,8 +1827,9 @@ qboolean ClientSpawn(gentity_t *ent) {
 	BG_PlayerStateToEntityState( &client->ps, &ent->s, qtrue );
 
 	// Golliwog: Cancel any inappropriate menus that may be up (well, ANY menus).
-	if( !Q3F_IsSpectator( ent->client ) )
+	if ( !Q3F_IsSpectator( ent->client ) ) {
 		trap_SendServerCommand( ent->s.number, "menu cancel" );
+	}
 
 	// Set speed from any goalitems carried over after death
 	ent->client->speedscale = G_Q3F_CalculateGoalItemSpeedScale( ent );
@@ -1824,9 +1840,8 @@ qboolean ClientSpawn(gentity_t *ent) {
 	// Canabis: Slightly delay first time you can shoot a weapon
 	ent->client->ps.weaponTime = 500;
 
-	return( qtrue );
+	return ( qtrue );
 }
-
 
 /*
 ===========
@@ -1841,9 +1856,9 @@ server system housekeeping.
 ============
 */
 void ClientDisconnect( int clientNum ) {
-	gentity_t	*ent;
-	gentity_t	*tent;
-	int			i;
+	gentity_t			*ent;
+	gentity_t			*tent;
+	int					 i;
 	g_q3f_playerclass_t *cls;
 
 	ent = g_entities + clientNum;
@@ -1854,78 +1869,81 @@ void ClientDisconnect( int clientNum ) {
 
 #ifdef BUILD_LUA
 	// LUA API callbacks
-	G_LuaHook_ClientDisconnect(clientNum);
+	G_LuaHook_ClientDisconnect( clientNum );
 #endif
 
 #ifdef BUILD_BOTS
 	Bot_Event_ClientDisConnected( ent );
 #endif
 
-	if(ent->client->pers.netname[0]) {
-		trap_SendServerCommand( -1, va("print \"%s ^1has disconnected.\n\"", ent->client->pers.netname ) );
+	if ( ent->client->pers.netname[0] ) {
+		trap_SendServerCommand( -1, va( "print \"%s ^1has disconnected.\n\"", ent->client->pers.netname ) );
 	}
 
 	// Slothy - used to zero out kill stats
-	tent = G_TempEntity( ent->client->ps.origin, EV_DISCONNECT );
+	tent			  = G_TempEntity( ent->client->ps.origin, EV_DISCONNECT );
 	tent->s.clientNum = ent->s.clientNum;
 
 	// stop any following clients
 	// Ensiform: try to follow next client
-	for ( i = 0 ; i < level.maxclients ; i++ ) {
-		if ( level.clients[i].sess.sessionTeam == Q3F_TEAM_SPECTATOR
-			&& ( level.clients[i].sess.spectatorState == SPECTATOR_FOLLOW || level.clients[i].sess.spectatorState == SPECTATOR_CHASE )
-			&& level.clients[i].sess.spectatorClient == clientNum ) {
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( level.clients[i].sess.sessionTeam == Q3F_TEAM_SPECTATOR &&
+			 ( level.clients[i].sess.spectatorState == SPECTATOR_FOLLOW ||
+			   level.clients[i].sess.spectatorState == SPECTATOR_CHASE ) &&
+			 level.clients[i].sess.spectatorClient == clientNum ) {
 			Cmd_FollowCycle_f( &g_entities[i], 1, level.clients[i].sess.spectatorState );
-			//StopFollowing( &g_entities[i] );
+			// StopFollowing( &g_entities[i] );
 		}
 	}
 
 	G_LogPrintf( "ClientDisconnect: %i\n", clientNum );
 
 #ifdef DREVIL_BOT_SUPPORT
-	Bot_Interface_SendGlobalEvent(GAME_ID_CLIENTDISCONNECTED, clientNum, 0,0);
+	Bot_Interface_SendGlobalEvent( GAME_ID_CLIENTDISCONNECTED, clientNum, 0, 0 );
 #endif
 	// send effect if they were completely connected
-	if ( ent->client->pers.connected == CON_CONNECTED
-		&& !Q3F_IsSpectator(ent->client) ) {	// RR2DO2
+	if ( ent->client->pers.connected == CON_CONNECTED && !Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 
-		if( ent->health > 0 )		// Kill them first :)
+		if ( ent->health > 0 ) { // Kill them first :)
 			G_Damage( ent, NULL, ent, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_DISCONNECT );
+		}
 
 		// RR2DO2: we dont like this (well, "we" is a factor that can be discussed about ;)
-		//tent = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_OUT );
-		//tent->s.clientNum = ent->s.clientNum;
+		// tent = G_TempEntity( ent->client->ps.origin, EV_PLAYER_TELEPORT_OUT );
+		// tent->s.clientNum = ent->s.clientNum;
 
 		// They don't get to take powerups with them!
 		// Especially important for stuff like CTF flags
-		ent->client->pers.connected = CON_DISCONNECTED;	// Golliwog: Stop infinite loops with target_cycle
+		ent->client->pers.connected = CON_DISCONNECTED; // Golliwog: Stop infinite loops with target_cycle
 		G_Q3F_DropAllFlags( ent, qtrue, qtrue );		// Golliwog: Drop any flags carried.
 
 		// Golliwog: Do any per-class cleanup
 		cls = G_Q3F_GetClass( &ent->client->ps );
-		if( cls->DeathCleanup )
+		if ( cls->DeathCleanup ) {
 			cls->DeathCleanup( ent );
-		if( cls->EndClass )
+		}
+		if ( cls->EndClass ) {
 			cls->EndClass( ent );
+		}
 		// Golliwog;
 	}
 
-	trap_UnlinkEntity (ent);
-	ent->r.contents = 0;
- 	ent->s.eType = ET_INVISIBLE;
- 	ent->s.solid = 0;
- 	ent->s.eFlags = 0;
-	ent->s.modelindex = 0;
-	ent->inuse = qfalse;
-	ent->classname = "disconnected";
-	ent->client->pers.connected = CON_DISCONNECTED;
-	ent->client->ps.persistant[PERS_TEAM] = Q3F_TEAM_FREE;
+	trap_UnlinkEntity( ent );
+	ent->r.contents							   = 0;
+	ent->s.eType							   = ET_INVISIBLE;
+	ent->s.solid							   = 0;
+	ent->s.eFlags							   = 0;
+	ent->s.modelindex						   = 0;
+	ent->inuse								   = qfalse;
+	ent->classname							   = "disconnected";
+	ent->client->pers.connected				   = CON_DISCONNECTED;
+	ent->client->ps.persistant[PERS_TEAM]	   = Q3F_TEAM_FREE;
 	ent->client->ps.persistant[PERS_CURRCLASS] = Q3F_CLASS_NULL;
-	ent->client->sess.sessionClass = Q3F_CLASS_NULL;
-	ent->client->sess.sessionTeam = Q3F_TEAM_FREE;
-	ent->takedamage = qfalse;
+	ent->client->sess.sessionClass			   = Q3F_CLASS_NULL;
+	ent->client->sess.sessionTeam			   = Q3F_TEAM_FREE;
+	ent->takedamage							   = qfalse;
 
-	trap_SetConfigstring( CS_PLAYERS + clientNum, "");
+	trap_SetConfigstring( CS_PLAYERS + clientNum, "" );
 
 	CalculateRanks();
 

@@ -23,24 +23,27 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
 #ifndef __CG_PUBLIC_H__
-#define	__CG_PUBLIC_H__
+#define __CG_PUBLIC_H__
 
-#define	CMD_BACKUP			64	
-#define	CMD_MASK			(CMD_BACKUP - 1)
+#define CMD_BACKUP 64
+#define CMD_MASK   ( CMD_BACKUP - 1 )
 // allow a lot of command backups for very fast systems
 // multiple commands may be combined into a single packet, so this
 // needs to be larger than PACKET_BACKUP
 
-
-#define	MAX_ENTITIES_IN_SNAPSHOT	512
+#define MAX_ENTITIES_IN_SNAPSHOT 512
 
 // snapshots are a view of the server at a given time
 
@@ -48,20 +51,20 @@ If you have questions concerning this license or the applicable additional terms
 // but they may not be sent if a client's rate level is exceeded, or
 // they may be dropped by the network.
 typedef struct {
-	int				snapFlags;			// SNAPFLAG_RATE_DELAYED, etc
-	int				ping;
+	int snapFlags; // SNAPFLAG_RATE_DELAYED, etc
+	int ping;
 
-	int				serverTime;		// server time the message is valid for (in msec)
+	int serverTime; // server time the message is valid for (in msec)
 
-	byte			areamask[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
+	byte areamask[MAX_MAP_AREA_BYTES]; // portalarea visibility bits
 
-	playerState_t	ps;						// complete information about the current player at this time
+	playerState_t ps; // complete information about the current player at this time
 
-	int				numEntities;			// all of the entities that need to be presented
-	entityState_t	entities[MAX_ENTITIES_IN_SNAPSHOT];	// at the time of this snapshot
+	int			  numEntities;						  // all of the entities that need to be presented
+	entityState_t entities[MAX_ENTITIES_IN_SNAPSHOT]; // at the time of this snapshot
 
-	int				numServerCommands;		// text based server commands to execute when this
-	int				serverCommandSequence;	// snapshot becomes current
+	int numServerCommands;	   // text based server commands to execute when this
+	int serverCommandSequence; // snapshot becomes current
 } snapshot_t;
 
 /*
@@ -76,14 +79,14 @@ typedef enum cgameEvent_e {
 */
 // Arnout : Q3F Port
 enum {
-  CGAME_EVENT_NONE = 0,
-//  CGAME_EVENT_TEAMMENU,
-//  CGAME_EVENT_SCOREBOARD,
-  CGAME_EVENT_EDITHUD,
-  CGAME_EVENT_MESSAGEMODE,
-  CGAME_EVENT_MENUMODE,
-  CGAME_EVENT_CUSTOMMENU,
-  CGAME_EVENT_DEMO
+	CGAME_EVENT_NONE = 0,
+	//  CGAME_EVENT_TEAMMENU,
+	//  CGAME_EVENT_SCOREBOARD,
+	CGAME_EVENT_EDITHUD,
+	CGAME_EVENT_MESSAGEMODE,
+	CGAME_EVENT_MENUMODE,
+	CGAME_EVENT_CUSTOMMENU,
+	CGAME_EVENT_DEMO
 };
 
 /*
@@ -94,7 +97,7 @@ functions imported from the main executable
 ==================================================================
 */
 
-#define	CGAME_IMPORT_API_VERSION	3
+#define CGAME_IMPORT_API_VERSION 3
 
 typedef enum {
 	CG_PRINT = 0,
@@ -127,48 +130,49 @@ typedef enum {
 	CG_CM_TRANSFORMEDPOINTCONTENTS,
 	CG_CM_BOXTRACE,
 	CG_CM_TRANSFORMEDBOXTRACE,
-// MrE:
+	// MrE:
 	CG_CM_CAPSULETRACE,
 	CG_CM_TRANSFORMEDCAPSULETRACE,
 	CG_CM_TEMPCAPSULEMODEL,
-// done.
+	// done.
 	CG_CM_MARKFRAGMENTS,
-	CG_R_PROJECTDECAL,			// ydnar: projects a decal onto brush models
-	CG_R_CLEARDECALS,			// ydnar: clears world/entity decals
+	CG_R_PROJECTDECAL, // ydnar: projects a decal onto brush models
+	CG_R_CLEARDECALS,  // ydnar: clears world/entity decals
 	CG_S_STARTSOUND,
-	CG_S_STARTSOUNDEX,	//----(SA)	added
+	CG_S_STARTSOUNDEX, //----(SA)	added
 	CG_S_STARTLOCALSOUND,
 	CG_S_CLEARLOOPINGSOUNDS,
 	CG_S_CLEARSOUNDS,
 	CG_S_ADDLOOPINGSOUND,
 	CG_S_UPDATEENTITYPOSITION,
-// Ridah, talking animations
+	// Ridah, talking animations
 	CG_S_GETVOICEAMPLITUDE,
-// done.
+	// done.
 	CG_S_RESPATIALIZE,
 	CG_S_REGISTERSOUND,
 	CG_S_STARTBACKGROUNDTRACK,
-	CG_S_FADESTREAMINGSOUND,	//----(SA)	modified
-	CG_S_FADEALLSOUNDS,			//----(SA)	added for fading out everything
+	CG_S_FADESTREAMINGSOUND, //----(SA)	modified
+	CG_S_FADEALLSOUNDS,		 //----(SA)	added for fading out everything
 	CG_S_STARTSTREAMINGSOUND,
-	CG_S_GETSOUNDLENGTH,		// xkan - get the length (in milliseconds) of the sound
+	CG_S_GETSOUNDLENGTH, // xkan - get the length (in milliseconds) of the sound
 	CG_S_GETCURRENTSOUNDTIME,
 	CG_R_LOADWORLDMAP,
 	CG_R_REGISTERMODEL,
 	CG_R_REGISTERSKIN,
 	CG_R_REGISTERSHADER,
 
- 	CG_R_GETSKINMODEL,			// client allowed to view what the .skin loaded so they can set their model appropriately
-	CG_R_GETMODELSHADER,		// client allowed the shader handle for given model/surface (for things like debris inheriting shader from explosive)
+	CG_R_GETSKINMODEL,	 // client allowed to view what the .skin loaded so they can set their model appropriately
+	CG_R_GETMODELSHADER, // client allowed the shader handle for given model/surface (for things like debris inheriting
+						 // shader from explosive)
 
 	CG_R_REGISTERFONT,
 	CG_R_CLEARSCENE,
 	CG_R_ADDREFENTITYTOSCENE,
 	CG_GET_ENTITY_TOKEN,
 	CG_R_ADDPOLYTOSCENE,
-// Ridah
+	// Ridah
 	CG_R_ADDPOLYSTOSCENE,
-// done.
+	// done.
 	CG_R_ADDPOLYBUFFERTOSCENE,
 	CG_R_ADDLIGHTTOSCENE,
 
@@ -181,7 +185,7 @@ typedef enum {
 	CG_R_RESTOREVIEWPARMS,
 	CG_R_SETCOLOR,
 	CG_R_DRAWSTRETCHPIC,
-	CG_R_DRAWSTRETCHPIC_GRADIENT,	//----(SA)	added
+	CG_R_DRAWSTRETCHPIC_GRADIENT, //----(SA)	added
 	CG_R_MODELBOUNDS,
 	CG_R_LERPTAG,
 	CG_GETGLCONFIG,
@@ -192,7 +196,7 @@ typedef enum {
 	CG_GETCURRENTCMDNUMBER,
 	CG_GETUSERCMD,
 	CG_SETUSERCMDVALUE,
-	CG_SETCLIENTLERPORIGIN,			// DHM - Nerve
+	CG_SETCLIENTLERPORIGIN, // DHM - Nerve
 	CG_R_REGISTERSHADERNOMIP,
 	CG_MEMORY_REMAINING,
 
@@ -203,7 +207,7 @@ typedef enum {
 	CG_KEY_GETOVERSTRIKEMODE,
 	CG_KEY_SETOVERSTRIKEMODE,
 
- 	CG_PC_ADD_GLOBAL_DEFINE,
+	CG_PC_ADD_GLOBAL_DEFINE,
 	CG_PC_LOAD_SOURCE,
 	CG_PC_FREE_SOURCE,
 	CG_PC_READ_TOKEN,
@@ -223,7 +227,7 @@ typedef enum {
 	CG_CIN_SETEXTENTS,
 	CG_R_REMAP_SHADER,
 	CG_S_ADDREALLOOPINGSOUND,
-	CG_S_STOPSTREAMINGSOUND,	//----(SA)	added
+	CG_S_STOPSTREAMINGSOUND, //----(SA)	added
 
 	CG_LOADCAMERA,
 	CG_STARTCAMERA,
@@ -244,7 +248,7 @@ typedef enum {
 	CG_TESTPRINTFLOAT,
 	CG_ACOS,*/
 
-	CG_INGAME_POPUP = 162,		//----(SA)	added
+	CG_INGAME_POPUP = 162, //----(SA)	added
 
 	// NERVE - SMF
 	CG_INGAME_CLOSEPOPUP,
@@ -285,7 +289,6 @@ typedef enum {
 	// -bani
 } cgameImport_t;
 
-
 /*
 ==================================================================
 
@@ -296,7 +299,7 @@ functions exported to the main executable
 
 typedef enum {
 	CG_INIT = 0,
-//	void CG_Init( int serverMessageNum, int serverCommandSequence )
+	//	void CG_Init( int serverMessageNum, int serverCommandSequence )
 	// called when the level loads or when the renderer is restarted
 	// all media should be registered at this time
 	// cgame will display loading status by calling SCR_Update, which
@@ -305,37 +308,37 @@ typedef enum {
 	// demos, tourney restarts, or vid_restarts
 
 	CG_SHUTDOWN,
-//	void (*CG_Shutdown)( void );
+	//	void (*CG_Shutdown)( void );
 	// oportunity to flush and close any open files
 
 	CG_CONSOLE_COMMAND,
-//	qboolean (*CG_ConsoleCommand)( void );
+	//	qboolean (*CG_ConsoleCommand)( void );
 	// a console command has been issued locally that is not recognized by the
 	// main game system.
 	// use Cmd_Argc() / Cmd_Argv() to read the command, return qfalse if the
 	// command is not known to the game
 
 	CG_DRAW_ACTIVE_FRAME,
-//	void (*CG_DrawActiveFrame)( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback );
+	//	void (*CG_DrawActiveFrame)( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback );
 	// Generates and draws a game scene and status information at the given time.
 	// If demoPlayback is set, local movement prediction will not be enabled
 
 	CG_CROSSHAIR_PLAYER,
-//	int (*CG_CrosshairPlayer)( void );
+	//	int (*CG_CrosshairPlayer)( void );
 
 	CG_LAST_ATTACKER,
-//	int (*CG_LastAttacker)( void );
+	//	int (*CG_LastAttacker)( void );
 
-	CG_KEY_EVENT, 
-//	void	(*CG_KeyEvent)( int key, qboolean down );
+	CG_KEY_EVENT,
+	//	void	(*CG_KeyEvent)( int key, qboolean down );
 
 	CG_MOUSE_EVENT,
-//	void	(*CG_MouseEvent)( int dx, int dy );
+	//	void	(*CG_MouseEvent)( int dx, int dy );
 	CG_EVENT_HANDLING,
-//	void (*CG_EventHandling)(int type, qboolean fForced);
+	//	void (*CG_EventHandling)(int type, qboolean fForced);
 
 	CG_GET_TAG,
-//	qboolean CG_GetTag( int clientNum, char *tagname, orientation_t *or );
+	//	qboolean CG_GetTag( int clientNum, char *tagname, orientation_t *or );
 
 	CG_CHECKEXECKEY,
 
@@ -343,7 +346,7 @@ typedef enum {
 
 	// zinx
 	CG_MESSAGERECEIVED,
-//	void (*CG_MessageReceived)( const char *buf, int buflen, int serverTime );
+	//	void (*CG_MessageReceived)( const char *buf, int buflen, int serverTime );
 	// -zinx
 
 	CG_EXPORT_LAST,
@@ -352,4 +355,4 @@ typedef enum {
 
 //----------------------------------------------
 
-#endif	// __CG_PUBLIC_H
+#endif // __CG_PUBLIC_H

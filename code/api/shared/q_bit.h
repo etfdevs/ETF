@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -35,23 +39,23 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "q_primitives.h"
 
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 extern "C" {
 #endif
 
 #ifndef BIT
-	#define BIT( num )				( 1U << ( num ) )
+#define BIT( num ) ( 1U << ( num ) )
 #endif
 
 #ifndef BIT64
-	#define BIT64( num )			( 1ULL << ( num ) )
+#define BIT64( num ) ( 1ULL << ( num ) )
 #endif
 
 qboolean COM_BitCheck( const int array[], unsigned int bitNum );
-void COM_BitSet( int array[], unsigned int bitNum );
-void COM_BitClear( int array[], unsigned int bitNum );
+void	 COM_BitSet( int array[], unsigned int bitNum );
+void	 COM_BitClear( int array[], unsigned int bitNum );
 
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 } // extern "C"
 #endif
 

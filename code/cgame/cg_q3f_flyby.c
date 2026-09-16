@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -40,16 +44,19 @@ If you have questions concerning this license or the applicable additional terms
 
 // Debug:
 void CG_Q3F_DrawCamPaths( void ) {
-	int segmentindex, splineindex, pathindex;
+	int	   segmentindex, splineindex, pathindex;
 	vec3_t vec_lookat;
-	
+
 	for ( pathindex = 0; pathindex < cgs.camNumPaths; pathindex++ ) {
 		for ( splineindex = 0; splineindex < cgs.campaths[pathindex].numsplines; splineindex++ ) {
-			for ( segmentindex=0; segmentindex<cgs.campaths[pathindex].splines[splineindex].nSegments; segmentindex++ )
-				CG_SpawnSmokeSprite(cgs.campaths[pathindex].splines[splineindex].SegmentVtx[segmentindex], 1, colorRed, 8, 8);
+			for ( segmentindex = 0; segmentindex < cgs.campaths[pathindex].splines[splineindex].nSegments;
+				  segmentindex++ ) {
+				CG_SpawnSmokeSprite( cgs.campaths[pathindex].splines[splineindex].SegmentVtx[segmentindex], 1, colorRed,
+									 8, 8 );
+			}
 			VectorSet( vec_lookat, 200000, 200000, 200000 );
-			if( !VectorCompare( cgs.campaths[pathindex].camsplines[splineindex].lookat, vec_lookat ) ) {
-				CG_SpawnSmokeSprite(cgs.campaths[pathindex].camsplines[splineindex].lookat, 1, colorWhite, 8, 8);
+			if ( !VectorCompare( cgs.campaths[pathindex].camsplines[splineindex].lookat, vec_lookat ) ) {
+				CG_SpawnSmokeSprite( cgs.campaths[pathindex].camsplines[splineindex].lookat, 1, colorWhite, 8, 8 );
 			}
 		}
 	}

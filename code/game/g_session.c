@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -34,7 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_q3f_playerclass.h" /* Ensiform - For Spectator Check and Q3F_CLASS_NULL */
 
 #include <cJSON.h>
-
 
 /*
 =======================================================================
@@ -51,7 +54,7 @@ static void Q_FSWriteJSON( cJSON *object, fileHandle_t f ) {
 	char *serialised = NULL;
 
 	serialised = cJSON_Print( object );
-	trap_FS_Write( serialised, (int)strlen( serialised ), f );
+	trap_FS_Write( serialised, ( int )strlen( serialised ), f );
 	trap_FS_FCloseFile( f );
 
 	cJSON_free( serialised );
@@ -67,23 +70,23 @@ Called on game shutdown
 */
 static void G_WriteClientSessionData( const gclient_t *client ) {
 	const clientSession_t *sess = &client->sess;
-	cJSON *root, *array;
-	fileHandle_t f;
-	char fileName[MAX_QPATH] = {0};
+	cJSON				  *root, *array;
+	fileHandle_t		   f;
+	char				   fileName[MAX_QPATH] = { 0 };
 
-	Com_sprintf( fileName, sizeof(fileName), "session/client%02i.json", (int)(client - level.clients) );
+	Com_sprintf( fileName, sizeof( fileName ), "session/client%02i.json", ( int )( client - level.clients ) );
 	Com_Printf( "Writing session file %s\n", fileName );
 
 	root = cJSON_CreateObject();
 
-	if (!root) {
-		G_Error("Could not allocate memory for session data");
+	if ( !root ) {
+		G_Error( "Could not allocate memory for session data" );
 	}
 
 	cJSON_AddNumberToObject( root, "spectatorState", sess->spectatorState );
 	cJSON_AddNumberToObject( root, "spectatorClient", sess->spectatorClient );
 	cJSON_AddNumberToObject( root, "sessionClass", sess->sessionClass );
-	cJSON_AddNumberToObject( root, "sessionTeam", (int)sess->sessionTeam );
+	cJSON_AddNumberToObject( root, "sessionTeam", ( int )sess->sessionTeam );
 	cJSON_AddNumberToObject( root, "adminLevel", sess->adminLevel );
 	cJSON_AddBoolToObject( root, "muted", !!sess->muted );
 	cJSON_AddBoolToObject( root, "shoutcaster", !!sess->shoutcaster );
@@ -104,23 +107,24 @@ Called on a reconnect
 */
 void G_ReadClientSessionData( gclient_t *client ) {
 	clientSession_t *sess = &client->sess;
-	cJSON *root = NULL, *object = NULL, *elem = NULL;
-	char fileName[MAX_QPATH] = {0};
-	char *buffer = NULL;
-	fileHandle_t f = NULL_FILE;
-	int len = 0;
+	cJSON			*root = NULL, *object = NULL, *elem = NULL;
+	char			 fileName[MAX_QPATH] = { 0 };
+	char			*buffer				 = NULL;
+	fileHandle_t	 f					 = NULL_FILE;
+	int				 len				 = 0;
 
-	Com_sprintf( fileName, sizeof(fileName), "session/client%02i.json", (int)(client - level.clients) );
+	Com_sprintf( fileName, sizeof( fileName ), "session/client%02i.json", ( int )( client - level.clients ) );
 	len = trap_FS_FOpenFile( fileName, &f, FS_READ );
 
 	// no file
 	if ( !f || len <= 0 ) {
-		if ( f )
+		if ( f ) {
 			trap_FS_FCloseFile( f );
+		}
 		return;
 	}
 
-	buffer = (char *)cJSON_malloc( (size_t)len + 1 );
+	buffer = ( char * )cJSON_malloc( ( size_t )len + 1 );
 	if ( !buffer ) {
 		return;
 	}
@@ -134,75 +138,76 @@ void G_ReadClientSessionData( gclient_t *client ) {
 	cJSON_free( buffer );
 
 	if ( !root ) {
-		Com_Printf( "G_ReadSessionData(%02i): could not parse session data\n", (int)(client - level.clients) );
+		Com_Printf( "G_ReadSessionData(%02i): could not parse session data\n", ( int )( client - level.clients ) );
 		return;
 	}
 
 	object = cJSON_GetObjectItem( root, "spectatorState" );
-	if ( cJSON_IsNumber(object) ) {
-		sess->spectatorState = (spectatorState_t)object->valueint;
-	}
-	else
+	if ( cJSON_IsNumber( object ) ) {
+		sess->spectatorState = ( spectatorState_t )object->valueint;
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "spectatorClient" );
-	if ( cJSON_IsNumber(object) ) {
+	if ( cJSON_IsNumber( object ) ) {
 		sess->spectatorClient = object->valueint;
-	}
-	else
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "sessionClass" );
-	if ( cJSON_IsNumber(object) ) {
+	if ( cJSON_IsNumber( object ) ) {
 		sess->sessionClass = object->valueint;
-	}
-	else
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "sessionTeam" );
-	if ( cJSON_IsNumber(object) ) {
+	if ( cJSON_IsNumber( object ) ) {
 		sess->sessionTeam = object->valueint;
-	}
-	else
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "adminLevel" );
-	if ( cJSON_IsNumber(object) ) {
+	if ( cJSON_IsNumber( object ) ) {
 		sess->adminLevel = object->valueint;
-	}
-	else
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "muted" );
-	if ( cJSON_IsBool(object) ) {
-		sess->muted = cJSON_IsTrue(object) ? qtrue : qfalse;
-	}
-	else
+	if ( cJSON_IsBool( object ) ) {
+		sess->muted = cJSON_IsTrue( object ) ? qtrue : qfalse;
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "shoutcaster" );
-	if ( cJSON_IsBool(object) ) {
-		sess->shoutcaster = cJSON_IsTrue(object) ? qtrue : qfalse;
-	}
-	else
+	if ( cJSON_IsBool( object ) ) {
+		sess->shoutcaster = cJSON_IsTrue( object ) ? qtrue : qfalse;
+	} else {
 		goto failed;
+	}
 	object = cJSON_GetObjectItem( root, "ignoreClients" );
-	if (cJSON_IsArray(object)) {
-		int count = cJSON_GetArraySize(object);
-		int i = 0;
+	if ( cJSON_IsArray( object ) ) {
+		int count = cJSON_GetArraySize( object );
+		int i	  = 0;
 
 		if ( count == 2 ) {
 			cJSON_ArrayForEach( elem, object ) {
-				if ( cJSON_IsNumber(elem) ) {
+				if ( cJSON_IsNumber( elem ) ) {
 					sess->ignoreClients[i] = elem->valueint;
-				}
-				else
+				} else {
 					goto failed;
+				}
 				i++;
 			}
-		}
-		else
+		} else {
 			goto failed;
-	}
-	else
+		}
+	} else {
 		goto failed;
+	}
 
-	if ( g_matchState.integer == MATCH_STATE_NORMAL )
+	if ( g_matchState.integer == MATCH_STATE_NORMAL ) {
 		sess->sessionTeam = Q3F_TEAM_SPECTATOR;
+	}
 
 #if 0
 	if ( Q3F_IsSpectator( client ) )
@@ -235,7 +240,7 @@ Called on a first-time connect
 ================
 */
 void G_InitClientSessionData( gclient_t *client ) {
-	clientSession_t	*sess = &client->sess;
+	clientSession_t *sess = &client->sess;
 
 	// initial team determination
 	if ( g_teamAutoJoin.integer ) {
@@ -246,15 +251,14 @@ void G_InitClientSessionData( gclient_t *client ) {
 		sess->sessionTeam = Q3F_TEAM_SPECTATOR;
 	}
 
-	if ( Q3F_IsSpectator( client ) )
-	{
+	if ( Q3F_IsSpectator( client ) ) {
 		/* Ensiform - Nuke the class if we're spectator */
 		client->ps.persistant[PERS_CURRCLASS] = Q3F_CLASS_NULL;
-		sess->sessionClass = Q3F_CLASS_NULL;
-		sess->spectatorState = SPECTATOR_FREE;
-	}
-	else
+		sess->sessionClass					  = Q3F_CLASS_NULL;
+		sess->spectatorState				  = SPECTATOR_FREE;
+	} else {
 		sess->spectatorState = SPECTATOR_NOT;
+	}
 
 	sess->spectatorClient = -1;
 
@@ -273,10 +277,10 @@ G_InitWorldSession
 ==================
 */
 void G_ReadSessionData( void ) {
-	char *buffer = NULL;
-	fileHandle_t f = NULL_FILE;
-	int len = 0;
-	cJSON *root = NULL, *object = NULL;
+	char		*buffer = NULL;
+	fileHandle_t f		= NULL_FILE;
+	int			 len	= 0;
+	cJSON		*root = NULL, *object = NULL;
 
 	Com_Printf( "G_ReadSessionData: reading %s...", metaFileName );
 	len = trap_FS_FOpenFile( metaFileName, &f, FS_READ );
@@ -285,17 +289,19 @@ void G_ReadSessionData( void ) {
 	if ( !f || len <= 0 ) {
 		Com_Printf( "failed to open file, clearing session data...\n" );
 		level.newSession = qtrue;
-		if( f )
+		if ( f ) {
 			trap_FS_FCloseFile( f );
+		}
 		return;
 	}
 
-	buffer = (char *)cJSON_malloc( (size_t)len + 1 );
+	buffer = ( char * )cJSON_malloc( ( size_t )len + 1 );
 	if ( !buffer ) {
 		Com_Printf( "failed to allocate buffer, clearing session data...\n" );
 		level.newSession = qtrue;
-		if( f )
+		if ( f ) {
 			trap_FS_FCloseFile( f );
+		}
 		return;
 	}
 
@@ -313,7 +319,7 @@ void G_ReadSessionData( void ) {
 	}
 
 	object = cJSON_GetObjectItem( root, "gameindex" );
-	if ( !cJSON_IsNumber(object) || g_gameindex.integer != object->valueint ) {
+	if ( !cJSON_IsNumber( object ) || g_gameindex.integer != object->valueint ) {
 		level.newSession = qtrue;
 		Com_Printf( "gameindex changed, clearing session data..." );
 	}
@@ -330,13 +336,13 @@ G_WriteSessionData
 ==================
 */
 void G_WriteSessionData( void ) {
-	int i;
-	fileHandle_t f = NULL_FILE;
+	int				 i;
+	fileHandle_t	 f		= NULL_FILE;
 	const gclient_t *client = NULL;
-	cJSON *root = cJSON_CreateObject();
+	cJSON			*root	= cJSON_CreateObject();
 
-	if (!root) {
-		G_Error("Could not allocate memory for session meta data");
+	if ( !root ) {
+		G_Error( "Could not allocate memory for session meta data" );
 	}
 
 	cJSON_AddNumberToObject( root, "gameindex", g_gameindex.integer );

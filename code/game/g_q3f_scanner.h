@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,18 +40,17 @@ If you have questions concerning this license or the applicable additional terms
 **	Server side functions for scanner handling
 */
 
-#ifndef	__G_Q3F_SCANNER_H
-#define	__G_Q3F_SCANNER_H
+#ifndef __G_Q3F_SCANNER_H
+#define __G_Q3F_SCANNER_H
 
 #include "g_local.h"
 
-#define Q3F_SCANNER_CELL_TIME				600		// 1.5 cells a second
-#define Q3F_SCANNER_UPDATE_INTERVAL			100
-#define Q3F_SCANNER_RANGE_DIVISOR			10
+#define Q3F_SCANNER_CELL_TIME		600 // 1.5 cells a second
+#define Q3F_SCANNER_UPDATE_INTERVAL 100
+#define Q3F_SCANNER_RANGE_DIVISOR	10
 
-void G_Q3F_Check_Scanner(struct gentity_s *ent);
-void G_Q3F_Pack_Scanner_Update(struct gentity_s *ent, int clientNum);
-int G_Q3F_FindNextMovingClient(struct gentity_s *ent, int lastnum, struct gclient_s *ignore);
+void G_Q3F_Check_Scanner( struct gentity_s *ent );
+void G_Q3F_Pack_Scanner_Update( struct gentity_s *ent, int clientNum );
+int	 G_Q3F_FindNextMovingClient( struct gentity_s *ent, int lastnum, struct gclient_s *ignore );
 
 #endif //__G_Q3F_SCANNER_H
-

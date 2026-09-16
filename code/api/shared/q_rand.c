@@ -28,32 +28,32 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
 
 #include "q_rand.h"
 
-int		Q_rand( int *seed ) {
-	*seed = (69069 * *seed + 1);
+int Q_rand( int *seed ) {
+	*seed = ( 69069 * *seed + 1 );
 	return *seed;
 }
 
-float	Q_random( int *seed ) {
-	return ( Q_rand( seed ) & 0xffff ) / (float)0x10000;
-}
+float Q_random( int *seed ) { return ( Q_rand( seed ) & 0xffff ) / ( float )0x10000; }
 
-#if defined(_MSC_VER)
+#if defined( _MSC_VER )
 // disable conversionn from double to float warning to avoid any possible changes
-#pragma warning (push)
-#pragma warning (disable : 4244)
+#pragma warning( push )
+#pragma warning( disable : 4244 )
 #endif
-float	Q_crandom( int *seed ) {
-	return 2.0 * ( Q_random( seed ) - 0.5 );
-}
-#if defined(_MSC_VER)
-#pragma warning (pop)
+float Q_crandom( int *seed ) { return 2.0 * ( Q_random( seed ) - 0.5 ); }
+#if defined( _MSC_VER )
+#pragma warning( pop )
 #endif

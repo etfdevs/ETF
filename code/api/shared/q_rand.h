@@ -28,9 +28,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -40,20 +44,20 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <stdlib.h>
 
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 extern "C" {
 #endif
 
 #define QUAKE_RAND_MAX 0x7FFF
 
-int		Q_rand( int *seed );
-float	Q_random( int *seed );
-float	Q_crandom( int *seed );
+int	  Q_rand( int *seed );
+float Q_random( int *seed );
+float Q_crandom( int *seed );
 
-#define ETF_random()	((rand () & QUAKE_RAND_MAX) / ((float)QUAKE_RAND_MAX))
-#define ETF_crandom()	(2.0 * (ETF_random() - 0.5))
+#define ETF_random()  ( ( rand() & QUAKE_RAND_MAX ) / ( ( float )QUAKE_RAND_MAX ) )
+#define ETF_crandom() ( 2.0 * ( ETF_random() - 0.5 ) )
 
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 } // extern "C"
 #endif
 

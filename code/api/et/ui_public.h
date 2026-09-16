@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -33,15 +37,15 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __UI_PUBLIC_H__
 #define __UI_PUBLIC_H__
 
-#define UI_API_VERSION	4
+#define UI_API_VERSION 4
 
 typedef struct {
-	connstate_t		connState;
-	int				connectPacketCount;
-	int				clientNum;
-	char			servername[MAX_STRING_CHARS];
-	char			updateInfoString[MAX_STRING_CHARS];
-	char			messageString[MAX_STRING_CHARS];
+	connstate_t connState;
+	int			connectPacketCount;
+	int			clientNum;
+	char		servername[MAX_STRING_CHARS];
+	char		updateInfoString[MAX_STRING_CHARS];
+	char		messageString[MAX_STRING_CHARS];
 } uiClientState_t;
 
 typedef enum {
@@ -77,7 +81,7 @@ typedef enum {
 	// JOSEPH 12-6-99
 	UI_R_ADDLIGHTTOSCENE,
 	// END JOSEPH
-	//----(SA)	
+	//----(SA)
 	UI_R_ADDCORONATOSCENE,
 	//----(SA)
 	UI_R_RENDERSCENE,
@@ -85,13 +89,13 @@ typedef enum {
 	UI_R_DRAW2DPOLYS,
 	UI_R_DRAWSTRETCHPIC,
 	UI_R_DRAWROTATEDPIC,
-	UI_UPDATESCREEN,		// 30
+	UI_UPDATESCREEN, // 30
 	UI_CM_LERPTAG,
 	UI_CM_LOADMODEL,
 	UI_S_REGISTERSOUND,
 	UI_S_STARTLOCALSOUND,
-	UI_S_FADESTREAMINGSOUND,	//----(SA)	added
-	UI_S_FADEALLSOUNDS,			//----(SA)	added
+	UI_S_FADESTREAMINGSOUND, //----(SA)	added
+	UI_S_FADEALLSOUNDS,		 //----(SA)	added
 	UI_KEY_KEYNUMTOSTRINGBUF,
 	UI_KEY_GETBINDINGBUF,
 	UI_KEY_SETBINDING,
@@ -108,7 +112,7 @@ typedef enum {
 	UI_GETCONFIGSTRING,
 	UI_LAN_GETLOCALSERVERCOUNT,
 	UI_LAN_GETLOCALSERVERADDRESSSTRING,
-	UI_LAN_GETGLOBALSERVERCOUNT,		// 50
+	UI_LAN_GETGLOBALSERVERCOUNT, // 50
 	UI_LAN_GETGLOBALSERVERADDRESSSTRING,
 	UI_LAN_GETPINGQUEUECOUNT,
 	UI_LAN_CLEARPING,
@@ -154,13 +158,13 @@ typedef enum {
 	UI_LAN_SERVERISVISIBLE,
 	UI_LAN_COMPARESERVERS,
 	UI_LAN_SERVERISINFAVORITELIST,
-	UI_CL_GETLIMBOSTRING,			// NERVE - SMF
-	UI_SET_PBCLSTATUS,				// DHM - Nerve
-	UI_CHECKAUTOUPDATE,				// DHM - Nerve
-	UI_GET_AUTOUPDATE,				// DHM - Nerve
+	UI_CL_GETLIMBOSTRING, // NERVE - SMF
+	UI_SET_PBCLSTATUS,	  // DHM - Nerve
+	UI_CHECKAUTOUPDATE,	  // DHM - Nerve
+	UI_GET_AUTOUPDATE,	  // DHM - Nerve
 	UI_CL_TRANSLATE_STRING,
 	UI_OPENURL,
-	UI_SET_PBSVSTATUS,				// TTimo
+	UI_SET_PBSVSTATUS, // TTimo
 
 	/*UI_MEMSET = 200,
 	UI_MEMCPY,
@@ -183,8 +187,8 @@ typedef enum {
 	UIMENU_BAD_CD_KEY,
 	UIMENU_TEAM,
 	UIMENU_POSTGAME,
-	UIMENU_CUSTOM,		// Arnout: Q3F Port: inserted
-	UIMENU_ENDGAME,		// Arnout: Q3F Port: inserted
+	UIMENU_CUSTOM,	// Arnout: Q3F Port: inserted
+	UIMENU_ENDGAME, // Arnout: Q3F Port: inserted
 	UIMENU_HELP,
 
 	UIMENU_WM_QUICKMESSAGE,
@@ -202,55 +206,55 @@ typedef enum {
 	UIMENU_INGAME_MESSAGEMODE,
 } uiMenuCommand_t;
 
-#define SORT_HOST			0
-#define SORT_MAP			1
-#define SORT_CLIENTS		2
-#define SORT_PING			3
-#define SORT_FILTERS		4
-#define SORT_FAVOURITES		5
-#define SORT_PURE			6
-#define SORT_PASSWORDED		7
-#define SORT_NUMBOTS		8
-#define SORT_PUNKBUSTER		9
-#define SORT_VERSION		10
+#define SORT_HOST		0
+#define SORT_MAP		1
+#define SORT_CLIENTS	2
+#define SORT_PING		3
+#define SORT_FILTERS	4
+#define SORT_FAVOURITES 5
+#define SORT_PURE		6
+#define SORT_PASSWORDED 7
+#define SORT_NUMBOTS	8
+#define SORT_PUNKBUSTER 9
+#define SORT_VERSION	10
 
 typedef enum {
-	UI_GETAPIVERSION = 0,	// system reserved
+	UI_GETAPIVERSION = 0, // system reserved
 
 	UI_INIT,
-//	void	UI_Init( void );
+	//	void	UI_Init( void );
 
 	UI_SHUTDOWN,
-//	void	UI_Shutdown( void );
+	//	void	UI_Shutdown( void );
 
 	UI_KEY_EVENT,
-//	void	UI_KeyEvent( int key );
+	//	void	UI_KeyEvent( int key );
 
 	UI_MOUSE_EVENT,
-//	void	UI_MouseEvent( int dx, int dy );
+	//	void	UI_MouseEvent( int dx, int dy );
 
 	UI_REFRESH,
-//	void	UI_Refresh( int time );
+	//	void	UI_Refresh( int time );
 
 	UI_IS_FULLSCREEN,
-//	qboolean UI_IsFullscreen( void );
+	//	qboolean UI_IsFullscreen( void );
 
 	UI_SET_ACTIVE_MENU,
-//	void	UI_SetActiveMenu( uiMenuCommand_t menu );
+	//	void	UI_SetActiveMenu( uiMenuCommand_t menu );
 
 	UI_GET_ACTIVE_MENU,
-//	void	UI_GetActiveMenu( void );
+	//	void	UI_GetActiveMenu( void );
 
 	UI_CONSOLE_COMMAND,
-//	qboolean UI_ConsoleCommand( void );
+	//	qboolean UI_ConsoleCommand( void );
 
 	UI_DRAW_CONNECT_SCREEN,
-//	void	UI_DrawConnectScreen( qboolean overlay );
+	//	void	UI_DrawConnectScreen( qboolean overlay );
 	UI_HASUNIQUECDKEY,
-// if !overlay, the background will be drawn, otherwise it will be
-// overlayed over whatever the cgame has drawn.
-// a GetClientState syscall will be made to get the current strings
-	UI_CHECKEXECKEY,		// NERVE - SMF
+	// if !overlay, the background will be drawn, otherwise it will be
+	// overlayed over whatever the cgame has drawn.
+	// a GetClientState syscall will be made to get the current strings
+	UI_CHECKEXECKEY, // NERVE - SMF
 
 	UI_WANTSBINDKEYS,
 

@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -41,9 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "cg_local.h"
 
-
-typedef struct scannerdata_s
-{
+typedef struct scannerdata_s {
 	int x;
 	int y;
 	int z;
@@ -52,13 +54,13 @@ typedef struct scannerdata_s
 	int last_updated;
 } scannerdata_t;
 
-//void CG_Q3F_ScannerDraw(void);
-void CG_Q3F_CheckForScannerData(struct centity_s *cent);
+// void CG_Q3F_ScannerDraw(void);
+void CG_Q3F_CheckForScannerData( struct centity_s *cent );
 /* void CG_UpdateScanner(struct centity_s *cent); */
-void CG_Q3F_ColorForTeam(vec4_t hcolor, int teamnum);
+void CG_Q3F_ColorForTeam( vec4_t hcolor, int teamnum );
 void CG_DrawScanner( rectDef_t *rect );
 
-#define Q3F_SCANNER_RANGE_DIVISOR			10		// Must be same as in g_q3f_scanner.h
-#define Q3F_SCANNER_BLIP_FADEOUT			1000	// How long does an un-updated blip live?
+#define Q3F_SCANNER_RANGE_DIVISOR 10   // Must be same as in g_q3f_scanner.h
+#define Q3F_SCANNER_BLIP_FADEOUT  1000 // How long does an un-updated blip live?
 
-#endif	//__CG_Q3F_SCANNER_H
+#endif //__CG_Q3F_SCANNER_H
