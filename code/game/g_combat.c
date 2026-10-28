@@ -628,10 +628,13 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 		return;
 	}
 
-	// Prematch: players can shoot, but nothing may take damage or die. This
-	// also keeps breakable map entities intact for the round reset.
+	// Prematch: player-vs-player combat is allowed for fun, but world/hazard
+	// damage and damage to map entities stays disabled. Scoring is already
+	// blocked by the match-state guards.
 	if ( G_Q3F_MatchInPrematch() ) {
-		return;
+		if ( !targ->client || !attacker || !attacker->client ) {
+			return;
+		}
 	}
 
 	if ( targ->s.eType == ET_INVISIBLE ) {

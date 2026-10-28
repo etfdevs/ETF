@@ -90,10 +90,18 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 	}
 
 	if ( ent->s.eType == ET_Q3F_GOAL ) {
+		// A map can explicitly opt a goalinfo (e.g. an ammo backpack) in.
+		if ( ent->mapdata && ent->mapdata->prematch &&
+			 !( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) ) {
+			return qtrue;
+		}
 		return qfalse;
 	}
 	if ( ent->mapdata && ( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) ) {
 		return qfalse;
+	}
+	if ( ent->mapdata && ent->mapdata->prematch ) {
+		return qtrue;
 	}
 
 	if ( ent->classname ) {
@@ -180,6 +188,7 @@ static qboolean G_Q3F_QuadValidate( void ) {
 	int		  t, count = 0, allowedMask = 0, spawnMask = 0;
 	int		  teams[2]	= { Q3F_TEAM_FREE, Q3F_TEAM_FREE };
 	int		  flagCount = 0, hudCount = 0, flagIndex = 0, hudIndex = 0;
+	int		  goalCount = 0, goalIndex = 0;
 	int		  resetCount = 0, resetIndex = 0;
 	char	  names[128] = "";
 
@@ -220,6 +229,8 @@ static qboolean G_Q3F_QuadValidate( void ) {
 
 		if ( ent->mapdata && ent->s.eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
 			flagCount++;
+		} else if ( ent->mapdata && ent->s.eType == ET_Q3F_GOAL ) {
+			goalCount++;
 		} else if ( ent->s.eType == ET_Q3F_HUD ) {
 			hudCount++;
 		}
@@ -265,6 +276,7 @@ static qboolean G_Q3F_QuadValidate( void ) {
 
 	level.quadFlags = flagCount ? G_Alloc( sizeof( gentity_t * ) * flagCount ) : NULL;
 	level.quadHuds  = hudCount ? G_Alloc( sizeof( gentity_t * ) * hudCount ) : NULL;
+	level.quadGoals = goalCount ? G_Alloc( sizeof( gentity_t * ) * goalCount ) : NULL;
 	level.quadResetEnts = resetCount ? G_Alloc( sizeof( gentity_t * ) * resetCount ) : NULL;
 
 	// Second scan fills the cached objective lists and their owners once.
@@ -277,6 +289,10 @@ static qboolean G_Q3F_QuadValidate( void ) {
 			ent->mapdata->quadOwnerTeam = G_Q3F_QuadFlagOwnerTeam( ent );
 			if ( flagIndex < flagCount ) {
 				level.quadFlags[flagIndex++] = ent;
+			}
+		} else if ( ent->mapdata && ent->s.eType == ET_Q3F_GOAL ) {
+			if ( goalIndex < goalCount ) {
+				level.quadGoals[goalIndex++] = ent;
 			}
 		} else if ( ent->mapdata && ent->s.eType == ET_Q3F_HUD ) {
 			ent->mapdata->quadOwnerTeam = G_Q3F_QuadHudOwnerTeam( ent );
@@ -295,12 +311,14 @@ static qboolean G_Q3F_QuadValidate( void ) {
 
 	level.quadFlagCount	 = flagIndex;
 	level.quadHudCount	 = hudIndex;
+	level.quadGoalCount	 = goalIndex;
 	level.quadResetCount = resetIndex;
 	level.quadValidated	 = qtrue;
 	level.quadDisabled	 = qfalse;
 
-	G_Printf( "Quad mode: teams %s vs %s, %i flags, %i HUD icons, %i map resets.\n", g_q3f_teamlist[teams[0]].name,
-			  g_q3f_teamlist[teams[1]].name, level.quadFlagCount, level.quadHudCount, level.quadResetCount );
+	G_Printf( "Quad mode: teams %s vs %s, %i flags, %i goals, %i HUD icons, %i map resets.\n",
+			  g_q3f_teamlist[teams[0]].name, g_q3f_teamlist[teams[1]].name, level.quadFlagCount, level.quadGoalCount,
+			  level.quadHudCount, level.quadResetCount );
 
 	return qtrue;
 }
@@ -536,6 +554,20 @@ static void G_Q3F_QuadResetObjectives( void ) {
 			continue;
 		}
 		ent->mapdata->quadHidden = qfalse;
+	}
+
+	// Goalinfos (backpacks, objective triggers) are reset by state only; no
+	// entity recreation is needed for them.
+	for ( i = 0; i < level.quadGoalCount; i++ ) {
+		gentity_t *ent = level.quadGoals[i];
+
+		if ( !ent || !ent->inuse || !ent->mapdata ) {
+			continue;
+		}
+		if ( ent->mapdata->state == Q3F_STATE_INACTIVE ) {
+			continue;
+		}
+		G_Q3F_QuadForceState( ent, Q3F_STATE_INACTIVE );
 	}
 }
 

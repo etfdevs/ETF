@@ -583,6 +583,8 @@ typedef struct {
 	gentity_t  **quadFlags;
 	int			quadHudCount;
 	gentity_t  **quadHuds;
+	int			quadGoalCount;
+	gentity_t  **quadGoals;				// non-carryable goalinfos reset by state, not recreation
 	int			quadResetCount;
 	gentity_t  **quadResetEnts;			// doors/buttons/breakables snapshotted for round reset
 	int			quadHalftimeEnd;		// level.time when round 2 starts
