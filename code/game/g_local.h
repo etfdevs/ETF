@@ -577,9 +577,11 @@ typedef struct {
 	int			quadRound;				// 0 = inactive, 1 = first half, 2 = second half
 	int			quadAttacker;			// Q3F_TEAM_* currently attacking
 	int			quadDefender;			// Q3F_TEAM_* currently defending
+	int			quadTeams[2];			// the two teams enabled by the map/gameindex
 	int			quadHalftimeEnd;		// level.time when round 2 starts
 	int			quadFirstHalfScore;		// first half attacker's score when round 1 ended
 	qboolean	quadHalftime;			// halftime intermission is running
+	qboolean	quadDisabled;			// map does not have exactly two teams
 	qboolean	quadMatchOver;			// match result has been decided
 	int			lastTeamLocationTime;		// last time of client team location update
 

@@ -1065,8 +1065,15 @@ and team change.
 */
 void CalculateRanks( void ) {
 	int			i;
+	int			teamA = Q3F_TEAM_RED, teamB = Q3F_TEAM_BLUE;
 	gclient_t	*cl;
 	//char		buff[512];
+
+	// Quad mode can run on any two-team map, not just red/blue.
+	if ( G_Q3F_QuadEnabled() && level.quadRound ) {
+		teamA = level.quadTeams[0];
+		teamB = level.quadTeams[1];
+	}
 
 	level.numConnectedClients = 0;
 	level.numNonSpectatorClients = 0;
@@ -1094,9 +1101,9 @@ void CalculateRanks( void ) {
 	// set the rank value for all teams that are connected
 	for ( i = 0;  i < level.numConnectedClients; i++ ) {
 		cl = &level.clients[ level.sortedClients[i] ];
-		if ( level.teamScores[Q3F_TEAM_RED] == level.teamScores[Q3F_TEAM_BLUE] ) {
+		if ( level.teamScores[teamA] == level.teamScores[teamB] ) {
 			cl->ps.persistant[PERS_RANK] = 2;
-		} else if ( level.teamScores[Q3F_TEAM_RED] > level.teamScores[Q3F_TEAM_BLUE] ) {
+		} else if ( level.teamScores[teamA] > level.teamScores[teamB] ) {
 			cl->ps.persistant[PERS_RANK] = 0;
 		} else {
 			cl->ps.persistant[PERS_RANK] = 1;
@@ -1685,7 +1692,7 @@ void CheckExitRules( void ) {
 			trap_Cvar_Set( "timelimit", "999" );
 		}
 		if ( level.time - level.startTime >= g_timelimit.integer*60000 ) {
-			if ( g_quadMode.integer && g_matchState.integer == MATCH_STATE_PLAYING && level.quadRound ) {
+			if ( G_Q3F_QuadEnabled() && g_matchState.integer == MATCH_STATE_PLAYING && level.quadRound ) {
 				G_Q3F_QuadRoundTimeUp();
 				return;
 			}
@@ -1701,8 +1708,7 @@ void CheckExitRules( void ) {
 	}
 #endif
 
-	if ( g_capturelimit.integer && g_matchState.integer <= MATCH_STATE_PLAYING &&
-		 !( g_quadMode.integer && g_matchState.integer ) ) {
+	if ( g_capturelimit.integer && g_matchState.integer <= MATCH_STATE_PLAYING && !G_Q3F_QuadEnabled() ) {
 
 		if ( level.teamScores[Q3F_TEAM_RED] >= g_capturelimit.integer ) {
 			trap_SendServerCommand( -1, "print \"Red hit the capturelimit.\n\"" );

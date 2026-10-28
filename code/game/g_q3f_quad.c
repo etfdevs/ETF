@@ -41,6 +41,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **
 **	Round 1: the configured team attacks, the other team defends. Only the
 **	defending team's flag and HUD icons are active.
+**	The team pair is detected from usable spawn points for the current
+**	map/gameindex; quad mode disables itself unless exactly two teams exist.
 **	At halftime the attack and defence roles swap (no player team changes),
 **	the flag being attacked switches to the other team and scores carry over.
 **	Round 2 can end early once the new attackers have beaten the first half
@@ -54,32 +56,146 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_team.h"
 
 qboolean G_Q3F_QuadEnabled( void ) {
-	return ( g_quadMode.integer && g_matchState.integer ) ? qtrue : qfalse;
+	return ( g_quadMode.integer && g_matchState.integer && !level.quadDisabled ) ? qtrue : qfalse;
 }
 
-static int G_Q3F_QuadOtherTeam( int team ) {
-	if ( team == Q3F_TEAM_RED ) {
-		return Q3F_TEAM_BLUE;
+static int G_Q3F_QuadEntityTeam( gentity_t *ent );
+
+static int G_Q3F_QuadCountTeams( int mask ) {
+	int t, count = 0;
+
+	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
+		if ( mask & ( 1 << t ) ) {
+			count++;
+		}
 	}
-	if ( team == Q3F_TEAM_BLUE ) {
-		return Q3F_TEAM_RED;
+	return count;
+}
+
+/*
+================
+G_Q3F_QuadValidate
+
+Quad mode needs exactly two teams with usable spawn points in the current
+map/gameindex. Teams are derived from the spawn entities themselves so maps
+that use yellow/green (or non-red/blue) sides work, and so gameindex-specific
+spawn state is respected.
+================
+*/
+static qboolean G_Q3F_QuadValidate( void ) {
+	gentity_t *ent;
+	int		  t, count = 0, allowedMask = 0, spawnMask = 0;
+	int		  teams[2] = { Q3F_TEAM_FREE, Q3F_TEAM_FREE };
+	char	  names[128] = "";
+
+	// Teams the map/gameindex allows players to join.
+	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
+		if ( g_q3f_allowedteams & ( 1 << t ) ) {
+			allowedMask |= ( 1 << t );
+		}
 	}
+
+	// Teams that actually have a usable spawn point for this gameindex.
+	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
+		if ( !ent->inuse || !ent->classname ) {
+			continue;
+		}
+		if ( !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
+			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
+			if ( !ent->mapdata || ent->mapdata->state != Q3F_STATE_INACTIVE ) {
+				continue;
+			}
+			t = G_Q3F_QuadEntityTeam( ent );
+		} else if ( !Q_stricmp( ent->classname, "team_CTF_redspawn" ) ) {
+			t = Q3F_TEAM_RED;
+		} else if ( !Q_stricmp( ent->classname, "team_CTF_bluespawn" ) ) {
+			t = Q3F_TEAM_BLUE;
+		} else {
+			continue;
+		}
+
+		if ( t != Q3F_TEAM_FREE ) {
+			spawnMask |= ( 1 << t );
+		}
+	}
+
+	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
+		if ( !( allowedMask & ( 1 << t ) ) ) {
+			continue;
+		}
+		if ( count < 2 ) {
+			teams[count] = t;
+		}
+		if ( names[0] ) {
+			Q_strcat( names, sizeof( names ), ", " );
+		}
+		Q_strcat( names, sizeof( names ), g_q3f_teamlist[t].name );
+		count++;
+	}
+
+	// Quad mode is only meaningful for exactly two teams, and both teams
+	// must actually have spawn points in the current gameindex.
+	if ( count != 2 || allowedMask != spawnMask ) {
+		level.quadDisabled = qtrue;
+		level.quadRound	  = 0;
+		G_Printf( "Quad mode disabled: map/gameindex allows %i team(s) (%s) and %i have usable spawns; "
+				  "exactly 2 matching teams are required.\n",
+				  count, names[0] ? names : "none", G_Q3F_QuadCountTeams( spawnMask ) );
+		trap_SendServerCommand(
+			-1, va( "print \"Quad mode disabled: this map/gameindex does not have exactly 2 active teams.\n\"" ) );
+		G_LogPrintf( "Quad: disabled, %i allowed team(s) (%s), spawn mask %i.\n", count, names[0] ? names : "none",
+					 spawnMask );
+		return qfalse;
+	}
+
+	level.quadTeams[0] = teams[0];
+	level.quadTeams[1] = teams[1];
+	level.quadDisabled = qfalse;
+	return qtrue;
+}
+
+/*
+================
+G_Q3F_QuadRequestedAttacker
+
+Returns the team requested by g_quadAttackFirst, or Q3F_TEAM_FREE for auto.
+Accepts team names, 1-4, or 0/auto.
+================
+*/
+static int G_Q3F_QuadRequestedAttacker( void ) {
+	const char *s = g_quadAttackFirst.string;
+	int			t;
+
+	if ( !s || !*s || !Q_stricmp( s, "auto" ) ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
+		if ( !Q_stricmp( s, g_q3f_teamlist[t].name ) ) {
+			return t;
+		}
+	}
+
+	t = Q_atoi( s );
+	if ( t > Q3F_TEAM_FREE && t < Q3F_TEAM_SPECTATOR ) {
+		return t;
+	}
+
 	return Q3F_TEAM_FREE;
 }
 
 static int G_Q3F_QuadEntityTeam( gentity_t *ent ) {
-	int mask;
+	int mask, team;
 
 	if ( !ent->mapdata ) {
 		return Q3F_TEAM_FREE;
 	}
 
 	mask = ent->mapdata->team;
-	if ( mask == ( 1 << Q3F_TEAM_RED ) ) {
-		return Q3F_TEAM_RED;
-	}
-	if ( mask == ( 1 << Q3F_TEAM_BLUE ) ) {
-		return Q3F_TEAM_BLUE;
+	for ( team = Q3F_TEAM_RED; team < Q3F_TEAM_SPECTATOR; team++ ) {
+		if ( mask == ( 1 << team ) ) {
+			return team;
+		}
 	}
 	return Q3F_TEAM_FREE;
 }
@@ -241,21 +357,26 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 static void G_Q3F_QuadSetRound( int round ) {
 	int i;
 	int previousAttacker;
+	int requested;
 
 	if ( round == 1 ) {
-		level.quadAttacker		  = g_quadAttackFirst.integer;
-		if ( level.quadAttacker != Q3F_TEAM_RED && level.quadAttacker != Q3F_TEAM_BLUE ) {
-			level.quadAttacker = Q3F_TEAM_BLUE;
+		requested = G_Q3F_QuadRequestedAttacker();
+		if ( requested == level.quadTeams[0] || requested == level.quadTeams[1] ) {
+			level.quadAttacker = requested;
+		} else {
+			if ( requested != Q3F_TEAM_FREE ) {
+				G_Printf( "Quad mode: g_quadAttackFirst '%s' is not enabled on this map; using auto.\n",
+						  g_quadAttackFirst.string );
+			}
+			// Auto: the higher-numbered enabled team attacks the lower one.
+			// On red/blue maps this keeps the historical blue-attacks-red default.
+			level.quadAttacker = level.quadTeams[1];
 		}
-		level.quadDefender		  = G_Q3F_QuadOtherTeam( level.quadAttacker );
-		level.quadFirstHalfScore  = 0;
-		level.quadMatchOver		  = qfalse;
-		level.teamScores[Q3F_TEAM_RED]  = 0;
-		level.teamScores[Q3F_TEAM_BLUE] = 0;
-
-		if ( g_q3f_allowedteams & ( ( 1 << Q3F_TEAM_YELLOW ) | ( 1 << Q3F_TEAM_GREEN ) ) ) {
-			G_Printf( "Quad mode: only red and blue teams are supported.\n" );
-		}
+		level.quadDefender = ( level.quadAttacker == level.quadTeams[0] ) ? level.quadTeams[1] : level.quadTeams[0];
+		level.quadFirstHalfScore = 0;
+		level.quadMatchOver		 = qfalse;
+		level.teamScores[level.quadTeams[0]] = 0;
+		level.teamScores[level.quadTeams[1]] = 0;
 
 		if ( g_timelimit.integer <= 0 ) {
 			trap_Cvar_Set( "timelimit", "10" );
@@ -263,9 +384,9 @@ static void G_Q3F_QuadSetRound( int round ) {
 			trap_SendServerCommand( -1, "print \"Quad mode: timelimit was 0, using 10 minutes per round.\n\"" );
 		}
 	} else {
-		previousAttacker		  = level.quadAttacker;
-		level.quadAttacker		  = level.quadDefender;
-		level.quadDefender		  = previousAttacker;
+		previousAttacker = level.quadAttacker;
+		level.quadAttacker = level.quadDefender;
+		level.quadDefender = previousAttacker;
 	}
 
 	level.quadRound		 = round;
@@ -329,18 +450,18 @@ void G_Q3F_QuadHalftime( void ) {
 	trap_SetConfigstring( CS_WARMUP, va( "%i", level.quadHalftimeEnd ) );
 
 	trap_SendServerCommand( -1, va( "cp \"HALFTIME\n%s^7 %i - %i %s^7\nRound 2 in %i seconds\n\"",
-									g_q3f_teamlist[Q3F_TEAM_RED].name, level.teamScores[Q3F_TEAM_RED],
-									level.teamScores[Q3F_TEAM_BLUE], g_q3f_teamlist[Q3F_TEAM_BLUE].name,
+									g_q3f_teamlist[level.quadAttacker].name, level.teamScores[level.quadAttacker],
+									level.teamScores[level.quadDefender], g_q3f_teamlist[level.quadDefender].name,
 									( g_quadHalftime.integer > 0 ? g_quadHalftime.integer : 1 ) ) );
-	G_LogPrintf( "Quad: halftime. %s %i - %i %s. Round 2 attackers: %s.\n", g_q3f_teamlist[Q3F_TEAM_RED].name,
-				 level.teamScores[Q3F_TEAM_RED], level.teamScores[Q3F_TEAM_BLUE], g_q3f_teamlist[Q3F_TEAM_BLUE].name,
-				 g_q3f_teamlist[level.quadDefender].name );
+	G_LogPrintf( "Quad: halftime. %s %i - %i %s. Round 2 attackers: %s.\n", g_q3f_teamlist[level.quadAttacker].name,
+				 level.teamScores[level.quadAttacker], level.teamScores[level.quadDefender],
+				 g_q3f_teamlist[level.quadDefender].name, g_q3f_teamlist[level.quadDefender].name );
 }
 
 void G_Q3F_QuadEndMatch( const char *reason ) {
 	char result[256];
-	int	 red  = level.teamScores[Q3F_TEAM_RED];
-	int	 blue = level.teamScores[Q3F_TEAM_BLUE];
+	int	 attackScore = level.teamScores[level.quadAttacker];
+	int	 defendScore = level.teamScores[level.quadDefender];
 
 	if ( !G_Q3F_QuadEnabled() || level.quadMatchOver ) {
 		return;
@@ -348,14 +469,14 @@ void G_Q3F_QuadEndMatch( const char *reason ) {
 
 	level.quadMatchOver = qtrue;
 
-	if ( red > blue ) {
-		Com_sprintf( result, sizeof( result ), "%s^7 win the quad match %i - %i", g_q3f_teamlist[Q3F_TEAM_RED].name, red,
-					 blue );
-	} else if ( blue > red ) {
-		Com_sprintf( result, sizeof( result ), "%s^7 win the quad match %i - %i", g_q3f_teamlist[Q3F_TEAM_BLUE].name, blue,
-					 red );
+	if ( attackScore > defendScore ) {
+		Com_sprintf( result, sizeof( result ), "%s^7 win the quad match %i - %i",
+					 g_q3f_teamlist[level.quadAttacker].name, attackScore, defendScore );
+	} else if ( defendScore > attackScore ) {
+		Com_sprintf( result, sizeof( result ), "%s^7 win the quad match %i - %i",
+					 g_q3f_teamlist[level.quadDefender].name, defendScore, attackScore );
 	} else {
-		Com_sprintf( result, sizeof( result ), "The quad match is a draw at %i - %i", red, blue );
+		Com_sprintf( result, sizeof( result ), "The quad match is a draw at %i - %i", attackScore, defendScore );
 	}
 
 	trap_SendServerCommand( -1, va( "cp \"%s\n\"", result ) );
@@ -396,6 +517,10 @@ void G_Q3F_QuadThink( void ) {
 	if ( level.quadRound == 0 ) {
 		// Wait for the map_restart that follows the warmup countdown.
 		if ( g_restarted.integer ) {
+			return;
+		}
+		// Refuse to start rounds on maps that do not enable exactly two teams.
+		if ( !G_Q3F_QuadValidate() ) {
 			return;
 		}
 		G_Q3F_QuadSetRound( 1 );
