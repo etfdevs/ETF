@@ -236,6 +236,118 @@ static qboolean G_Q3F_QuadIsObjective( gentity_t *ent ) {
 	}
 	return qfalse;
 }
+
+/*
+================
+G_Q3F_QuadTeamFromName
+
+Matches a leading team name, e.g. groupname "redflag" or "blue_flag".
+================
+*/
+static int G_Q3F_QuadTeamFromName( const char *name ) {
+	int t;
+
+	if ( !name || !*name ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
+		const char *teamname = g_q3f_teamlist[t].name;
+		int			len		 = strlen( teamname );
+
+		if ( len && !Q_stricmpn( name, teamname, len ) ) {
+			return t;
+		}
+	}
+	return Q3F_TEAM_FREE;
+}
+
+static int G_Q3F_QuadTeamFromGroupName( const q3f_array_t *groupname ) {
+	intptr_t	index = -1;
+	q3f_data_t *data;
+
+	if ( !groupname ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	while ( ( data = G_Q3F_ArrayTraverse( groupname, &index ) ) != NULL ) {
+		int team;
+
+		if ( data->type != Q3F_TYPE_STRING || !data->d.strdata ) {
+			continue;
+		}
+		team = G_Q3F_QuadTeamFromName( data->d.strdata );
+		if ( team != Q3F_TEAM_FREE ) {
+			return team;
+		}
+	}
+	return Q3F_TEAM_FREE;
+}
+
+static int G_Q3F_QuadTeamFromModel( const char *model ) {
+	if ( !model || !*model ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	if ( strstr( model, "r_flag" ) || strstr( model, "flag_red" ) || strstr( model, "red_flag" ) ) {
+		return Q3F_TEAM_RED;
+	}
+	if ( strstr( model, "b_flag" ) || strstr( model, "flag_blue" ) || strstr( model, "blue_flag" ) ) {
+		return Q3F_TEAM_BLUE;
+	}
+	if ( strstr( model, "y_flag" ) || strstr( model, "flag_yellow" ) || strstr( model, "yellow_flag" ) ) {
+		return Q3F_TEAM_YELLOW;
+	}
+	if ( strstr( model, "g_flag" ) || strstr( model, "flag_green" ) || strstr( model, "green_flag" ) ) {
+		return Q3F_TEAM_GREEN;
+	}
+	return Q3F_TEAM_FREE;
+}
+
+/*
+================
+G_Q3F_QuadFlagOwnerTeam
+
+In ETF, a flag's mapdata->team is the team allowed to pick it up (the
+attacker), not the flag's owner. Derive the owner from the groupname/model,
+or by inverting the picker team within the detected quad pair.
+================
+*/
+static int G_Q3F_QuadFlagOwnerTeam( gentity_t *ent ) {
+	int owner, picker;
+
+	if ( !ent->mapdata ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	owner = G_Q3F_QuadTeamFromGroupName( ent->mapdata->groupname );
+	if ( owner == Q3F_TEAM_FREE ) {
+		owner = G_Q3F_QuadTeamFromModel( ent->model );
+	}
+	if ( owner == Q3F_TEAM_FREE ) {
+		picker = G_Q3F_QuadEntityTeam( ent );
+		if ( picker == level.quadTeams[0] ) {
+			owner = level.quadTeams[1];
+		} else if ( picker == level.quadTeams[1] ) {
+			owner = level.quadTeams[0];
+		}
+	}
+	return owner;
+}
+
+static int G_Q3F_QuadHudOwnerTeam( gentity_t *ent ) {
+	int owner;
+
+	if ( !ent->mapdata ) {
+		return Q3F_TEAM_FREE;
+	}
+
+	owner = G_Q3F_QuadTeamFromGroupName( ent->mapdata->groupname );
+	if ( owner == Q3F_TEAM_FREE ) {
+		owner = G_Q3F_QuadEntityTeam( ent );
+	}
+	return owner;
+}
 /*
 ================
 G_Q3F_QuadForceState
@@ -316,7 +428,6 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 	G_Q3F_QuadResetObjectives();
 
 	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		int		 team;
 		qboolean isFlag;
 
 		if ( !G_Q3F_QuadIsObjective( ent ) ) {
@@ -324,22 +435,25 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 		}
 
 		isFlag = G_Q3F_QuadIsFlag( ent );
-		team   = G_Q3F_QuadEntityTeam( ent );
 
 		if ( isFlag ) {
-			// Only the defending team's flag is part of this round.
-			G_Q3F_QuadSetVisible( ent, ( team == defender ) ? qtrue : qfalse );
-		} else if ( team == attacker ) {
-			G_Q3F_QuadSetVisible( ent, qfalse );
-		} else if ( team == defender ) {
-			G_Q3F_QuadSetVisible( ent, qtrue );
+			// mapdata->team on a flag is the allowed picker, not its owner.
+			int owner = G_Q3F_QuadFlagOwnerTeam( ent );
+			G_Q3F_QuadSetVisible( ent, ( owner == defender ) ? qtrue : qfalse );
+		} else {
+			int owner = G_Q3F_QuadHudOwnerTeam( ent );
+			if ( owner == attacker ) {
+				G_Q3F_QuadSetVisible( ent, qfalse );
+			} else if ( owner == defender ) {
+				G_Q3F_QuadSetVisible( ent, qtrue );
+			}
 		}
 	}
 
 	// A flag's HUD icon is not guaranteed to carry the team mask itself, so
-	// follow the linked hud_ent as well.
+	// follow the linked hud_ent as well and drive it from the flag's owner.
 	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		int team;
+		int owner;
 
 		if ( !ent->inuse || !ent->mapdata || !ent->hud_ent || !ent->hud_ent->inuse ) {
 			continue;
@@ -347,8 +461,8 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 		if ( !( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
 			continue;
 		}
-		team = G_Q3F_QuadEntityTeam( ent );
-		G_Q3F_QuadSetVisible( ent->hud_ent, ( team == defender ) ? qtrue : qfalse );
+		owner = G_Q3F_QuadFlagOwnerTeam( ent );
+		G_Q3F_QuadSetVisible( ent->hud_ent, ( owner == defender ) ? qtrue : qfalse );
 	}
 
 	G_Q3F_UpdateHUDIcons();
