@@ -75,13 +75,66 @@ qboolean G_Q3F_MatchInPrematch( void ) {
 
 /*
 ================
+G_Q3F_QuadHasMapKey
+================
+*/
+static qboolean G_Q3F_QuadHasMapKey( q3f_keypairarray_t *other, const char *key ) {
+	q3f_keypair_t *kp;
+	intptr_t	   index = -1;
+
+	if ( !other || !key ) {
+		return qfalse;
+	}
+
+	while ( ( kp = G_Q3F_KeyPairArrayTraverse( other, &index ) ) != NULL ) {
+		if ( kp->key && !Q_stricmp( kp->key, key ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
+================
+G_Q3F_QuadIsPrematchGoalInfo
+
+Non-carryable ET_Q3F_GOAL entities are either backpacks/ammo drops or capture
+goalinfos. Only the backpack-ish ones are safe to use during prematch:
+  - has a give action, or uses the standard backpack model
+  - has no team-score keys
+  - does not carry flag/capture metadata
+================
+*/
+static qboolean G_Q3F_QuadIsPrematchGoalInfo( gentity_t *ent ) {
+	if ( !ent || !ent->mapdata || ent->s.eType != ET_Q3F_GOAL ) {
+		return qfalse;
+	}
+	if ( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) {
+		return qfalse;
+	}
+	if ( G_Q3F_QuadHasMapKey( ent->mapdata->other, "teamscore" ) ||
+		 G_Q3F_QuadHasMapKey( ent->mapdata->other, "useteamscore" ) ||
+		 G_Q3F_QuadHasMapKey( ent->mapdata->other, "pulseteamscore" ) ) {
+		return qfalse;
+	}
+	if ( ent->mapdata->give ) {
+		return qtrue;
+	}
+	if ( ent->model && strstr( ent->model, "backpack" ) ) {
+		return qtrue;
+	}
+	return qfalse;
+}
+
+/*
+================
 G_Q3F_PrematchTriggerAllowed
 
 Low-risk prematch policy: normal doors and their generated door_trigger touch
-entities stay usable, and non-carryable goalinfos (ammo backpacks, etc.) are
-allowed by default. Flags/carryables, buttons, and scoring actions stay
-blocked. Target chains spawned by a goalinfo may still be gated unless those
-targets are themselves doors/spawn points.
+entities stay usable, and backpack-style goalinfos are allowed. Flags/carryables,
+capture goalinfos, buttons and scoring actions stay blocked. Target chains
+spawned by a backpack may still be gated unless those targets are themselves
+doors/spawn points/target_* entities.
 This cannot distinguish a security button disguised as a door; maps that do
 that need a dedicated flag/key convention later.
 ================
@@ -95,9 +148,8 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 		return qfalse;
 	}
 
-	// Backpacks/goalinfos are usable by default; scoring is blocked separately.
 	if ( ent->s.eType == ET_Q3F_GOAL ) {
-		return qtrue;
+		return G_Q3F_QuadIsPrematchGoalInfo( ent );
 	}
 
 	if ( ent->classname ) {
