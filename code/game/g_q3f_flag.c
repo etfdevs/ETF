@@ -101,6 +101,10 @@ void G_Q3F_FlagInfo( gentity_t *queryent )
 		{
 			int entState = ent->mapdata->state;
 
+			// Quad mode hides the objectives that are not being attacked this round.
+			if( ent->mapdata->quadHidden )
+				continue;
+
 			if( g_mapentDebug.integer )
 				G_Printf(	"Flaginfo for %d: %s (%d %d %d).\n",
 							ent->s.number, q3f_statestrings[entState],

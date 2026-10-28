@@ -829,6 +829,7 @@ typedef struct {
 
 #define MATCH_STATE_NORMAL		0
 #define MATCH_STATE_PLAYING		1
+#define MATCH_STATE_HALFTIME	2	// Quad mode: between round 1 and round 2
 
 #define MATCH_STATE_WAITING		5
 #define MATCH_STATE_READYUP		6

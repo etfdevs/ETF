@@ -888,6 +888,7 @@ void SP_worldspawn( void ) {
 	case MATCH_STATE_WAITING:
 	case MATCH_STATE_WARMUP:
 	case MATCH_STATE_READYUP:
+	case MATCH_STATE_HALFTIME:
 		G_SetMatchState( MATCH_STATE_PLAYING );
 		break;
 	case MATCH_STATE_NORMAL:

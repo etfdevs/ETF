@@ -572,6 +572,15 @@ typedef struct {
 
 	int			teamScores[Q3F_TEAM_NUM_TEAMS];
 	int			teamFrags[Q3F_TEAM_NUM_TEAMS];
+
+	// Quad mode (round-based attack/defend)
+	int			quadRound;				// 0 = inactive, 1 = first half, 2 = second half
+	int			quadAttacker;			// Q3F_TEAM_* currently attacking
+	int			quadDefender;			// Q3F_TEAM_* currently defending
+	int			quadHalftimeEnd;		// level.time when round 2 starts
+	int			quadFirstHalfScore;		// first half attacker's score when round 1 ended
+	qboolean	quadHalftime;			// halftime intermission is running
+	qboolean	quadMatchOver;			// match result has been decided
 	int			lastTeamLocationTime;		// last time of client team location update
 
 	qboolean	newSession;				// don't use any old session data, because

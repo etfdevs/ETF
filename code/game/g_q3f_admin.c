@@ -692,6 +692,9 @@ static void G_Q3F_AdminMatch( gentity_t *admin )
 		}
 		// Start a match in warmup mode.
 		G_SetMatchState( MATCH_STATE_PREPARE );
+		if ( g_quadMode.integer ) {
+			G_Q3F_AdminPrint( admin, "Quad mode is enabled: two timed attack/defend rounds.\n" );
+		}
 		mode = 0;
 		for (i=3; i<=trap_Argc(); i++) {
 			trap_Argv( i, cmdbuff, sizeof(cmdbuff) );

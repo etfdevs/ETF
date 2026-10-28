@@ -118,6 +118,8 @@ typedef struct q3f_mapent_s {
 	int waittime, origetype;
 	int team, ownerteam, flags, classes, gameindex;
 
+	qboolean quadHidden;		// Quad mode hid this objective for the current round
+
 	gentity_t *lastTriggerer;
 
 	q3f_array_t *groupname, *holding, *notholding;

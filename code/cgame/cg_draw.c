@@ -1300,6 +1300,7 @@ static void CG_DrawWarmup( void ) {
 		CG_LowPriority_Printf(BOX_PRINT_MODE_CENTER, "Waiting for players to ready up");
 		return;
 	case MATCH_STATE_WARMUP:
+	case MATCH_STATE_HALFTIME:
 		break;
 	default:
 		return;
@@ -1311,7 +1312,11 @@ static void CG_DrawWarmup( void ) {
 		cg.warmup = 0;
 		sec = 0;
 	}
-	s = va(GAME_NAME_CAP" in: %i seconds", sec + 1 );
+	if ( cg.matchState == MATCH_STATE_HALFTIME ) {
+		s = va( "HALFTIME - Round 2 in: %i seconds", sec + 1 );
+	} else {
+		s = va(GAME_NAME_CAP" in: %i seconds", sec + 1 );
+	}
 	if ( sec > 10 )
 		CG_LowPriority_Printf(BOX_PRINT_MODE_CENTER, s);
 	else {

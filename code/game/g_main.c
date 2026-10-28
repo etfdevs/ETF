@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_q3f_admin.h"
 #include "g_q3f_mapselect.h"
 #include "g_q3f_eventlog.h"
+#include "g_q3f_quad.h"
 
 #include "g_bot_interface.h"
 
@@ -378,6 +379,13 @@ void G_SetMatchState(int state) {
 	trap_Cvar_Update( &g_matchState );
 	trap_SetConfigstring( CS_MATCH_STATE, s );
 
+	if ( state == MATCH_STATE_NORMAL ) {
+		// Leaving the match clears any round/halftime state.
+		level.quadRound		  = 0;
+		level.quadHalftime	  = qfalse;
+		level.quadHalftimeEnd = 0;
+		level.quadMatchOver	  = qtrue;
+	}
 }
 
 /*
@@ -1603,6 +1611,12 @@ wait 10 seconds before going on.
 =================
 */
 void CheckIntermissionExit( void ) {
+	// Quad halftime uses the intermission presentation but is ended by the
+	// round system, not by the normal ready-to-exit countdown.
+	if ( level.quadHalftime && g_quadMode.integer && g_matchState.integer == MATCH_STATE_HALFTIME ) {
+		return;
+	}
+
 	// Golliwog: Check the nextmap hasn't been screwed
 	if( level.nextMapTime && level.nextMapTime <= level.time )
 	{
@@ -1671,6 +1685,10 @@ void CheckExitRules( void ) {
 			trap_Cvar_Set( "timelimit", "999" );
 		}
 		if ( level.time - level.startTime >= g_timelimit.integer*60000 ) {
+			if ( g_quadMode.integer && g_matchState.integer == MATCH_STATE_PLAYING && level.quadRound ) {
+				G_Q3F_QuadRoundTimeUp();
+				return;
+			}
 			trap_SendServerCommand( -1, "print \"Timelimit hit.\n\"");
 			LogExit( "Timelimit hit." );
 			return;
@@ -1683,7 +1701,8 @@ void CheckExitRules( void ) {
 	}
 #endif
 
-	if ( g_capturelimit.integer && g_matchState.integer <= MATCH_STATE_PLAYING ) {
+	if ( g_capturelimit.integer && g_matchState.integer <= MATCH_STATE_PLAYING &&
+		 !( g_quadMode.integer && g_matchState.integer ) ) {
 
 		if ( level.teamScores[Q3F_TEAM_RED] >= g_capturelimit.integer ) {
 			trap_SendServerCommand( -1, "print \"Red hit the capturelimit.\n\"" );
@@ -1768,6 +1787,12 @@ static void CheckMatches( void ) {
 	if ( !g_matchState.integer )
 		return;
 
+	// A quad halftime must be able to finish even if everyone disconnected.
+	if ( level.quadHalftime ) {
+		G_Q3F_QuadThink();
+		return;
+	}
+
 	if ( !level.numPlayingClients )
 		return;
 
@@ -1814,6 +1839,8 @@ static void CheckMatches( void ) {
 			G_Q3F_RestartMap();
 		}
 	}
+
+	G_Q3F_QuadThink();
 }
 
 static void G_Q3F_ExecuteVotestring( void ) {

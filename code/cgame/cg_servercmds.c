@@ -241,6 +241,8 @@ static void CG_ParseMatchState( void ) {
 	} else if (cg.matchState == MATCH_STATE_PLAYING) {
 		trap_S_StartLocalSound( cgs.media.countFightSound, CHAN_ANNOUNCER );
 		CG_LowPriority_Printf( BOX_PRINT_MODE_CENTER, "FIGHT!" );
+	} else if (cg.matchState == MATCH_STATE_HALFTIME) {
+		trap_S_StartLocalSound( cgs.media.countPrepareSound, CHAN_ANNOUNCER );
 	}
 }
 

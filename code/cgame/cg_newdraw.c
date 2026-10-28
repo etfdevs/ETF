@@ -893,6 +893,11 @@ static void CG_DrawTimer( rectDef_t *rect, float scale, vec4_t color, int textSt
 		Com_sprintf( num, sizeof(num), "WU: %i", msec + 1 );
 		if (msec < 10 && msec & 1)
 			VectorCopy4(colorRed, color);
+	} else if (cg.matchState == MATCH_STATE_HALFTIME && cg.warmup > 0 ) {
+		msec = (cg.warmup - cg.time) / 1000;
+		if ( msec < 0 )
+			msec = 0;
+		Com_sprintf( num, sizeof(num), "HT: %i", msec + 1 );
 	} else {
 		if( cg.matchState > MATCH_STATE_PLAYING || cg_drawTimer.integer > 1 || !cgs.timelimit )
 			msec = cg.time - cgs.levelStartTime;

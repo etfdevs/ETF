@@ -188,6 +188,11 @@ G_CVAR( g_matchMode,				"g_matchMode",					"0",		0, qfalse )
 G_CVAR( g_matchPlayers,				"g_matchPlayers",				"2",		CVAR_ARCHIVE, qtrue )
 G_CVAR( g_warmup,					"g_warmup",						"120",		CVAR_ARCHIVE, qtrue )
 
+	// Quad mode: two-round attack/defend match
+G_CVAR( g_quadMode,					"g_quadMode",					"0",		CVAR_ARCHIVE, qfalse )
+G_CVAR( g_quadAttackFirst,			"g_quadAttackFirst",			"2",		CVAR_ARCHIVE, qfalse )	// 1 = red, 2 = blue
+G_CVAR( g_quadHalftime,				"g_quadHalftime",				"30",		CVAR_ARCHIVE, qfalse )	// seconds
+
 G_CVAR( g_mapVote,					"g_mapVote", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_execMapConfigs,			"g_execMapConfigs", "0", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_banRules, "g_banRules", "3", CVAR_ARCHIVE | CVAR_SERVERINFO, qfalse )

@@ -77,6 +77,8 @@ add_library(qagame MODULE
 	"g_q3f_panel.c"
 	"g_q3f_playerclass.c"
 	"g_q3f_playerclass.h"
+	"g_q3f_quad.c"
+	"g_q3f_quad.h"
 	"g_q3f_ready.c"
 	"g_q3f_scanner.c"
 	"g_q3f_serverconfig.c"
