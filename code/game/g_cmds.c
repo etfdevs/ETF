@@ -3829,6 +3829,20 @@ void ClientCommand( int clientNum ) {
 		return;
 	}
 
+	// Quad halftime: let players choose their second-half class while the
+	// intermission scoreboard is up. The choice is applied by the round 2
+	// respawn. Players without a class yet wait until round 2 starts.
+	if ( level.quadHalftime ) {
+		if ( Q_stricmp( cmd, "changeclass" ) == 0 ) {
+			G_Q3F_SendClassMenu( ent, 0 );
+			return;
+		}
+		if ( ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL &&
+			 G_Q3F_ChangeClassCommand( ent, cmd ) ) {
+			return;
+		}
+	}
+
 	// ignore all other commands when at intermission
 	if (level.intermissiontime) {
 		return;
