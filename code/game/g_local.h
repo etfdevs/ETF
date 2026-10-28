@@ -578,6 +578,11 @@ typedef struct {
 	int			quadAttacker;			// Q3F_TEAM_* currently attacking
 	int			quadDefender;			// Q3F_TEAM_* currently defending
 	int			quadTeams[2];			// the two teams enabled by the map/gameindex
+	qboolean	quadValidated;			// team/objective caches below are valid for this map
+	int			quadFlagCount;
+	gentity_t  **quadFlags;
+	int			quadHudCount;
+	gentity_t  **quadHuds;
 	int			quadHalftimeEnd;		// level.time when round 2 starts
 	int			quadFirstHalfScore;		// first half attacker's score when round 1 ended
 	qboolean	quadHalftime;			// halftime intermission is running

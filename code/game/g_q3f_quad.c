@@ -60,6 +60,8 @@ qboolean G_Q3F_QuadEnabled( void ) {
 }
 
 static int G_Q3F_QuadEntityTeam( gentity_t *ent );
+static int G_Q3F_QuadFlagOwnerTeam( gentity_t *ent );
+static int G_Q3F_QuadHudOwnerTeam( gentity_t *ent );
 
 static int G_Q3F_QuadCountTeams( int mask ) {
 	int t, count = 0;
@@ -85,8 +87,13 @@ spawn state is respected.
 static qboolean G_Q3F_QuadValidate( void ) {
 	gentity_t *ent;
 	int		  t, count = 0, allowedMask = 0, spawnMask = 0;
-	int		  teams[2] = { Q3F_TEAM_FREE, Q3F_TEAM_FREE };
+	int		  teams[2]	= { Q3F_TEAM_FREE, Q3F_TEAM_FREE };
+	int		  flagCount = 0, hudCount = 0, flagIndex = 0, hudIndex = 0;
 	char	  names[128] = "";
+
+	if ( level.quadValidated ) {
+		return level.quadDisabled ? qfalse : qtrue;
+	}
 
 	// Teams the map/gameindex allows players to join.
 	for ( t = Q3F_TEAM_RED; t < Q3F_TEAM_SPECTATOR; t++ ) {
@@ -95,27 +102,32 @@ static qboolean G_Q3F_QuadValidate( void ) {
 		}
 	}
 
-	// Teams that actually have a usable spawn point for this gameindex.
+	// Single scan: usable spawn teams plus the objective entity counts.
 	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		if ( !ent->inuse || !ent->classname ) {
-			continue;
-		}
-		if ( !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
-			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
-			if ( !ent->mapdata || ent->mapdata->state != Q3F_STATE_INACTIVE ) {
-				continue;
-			}
-			t = G_Q3F_QuadEntityTeam( ent );
-		} else if ( !Q_stricmp( ent->classname, "team_CTF_redspawn" ) ) {
-			t = Q3F_TEAM_RED;
-		} else if ( !Q_stricmp( ent->classname, "team_CTF_bluespawn" ) ) {
-			t = Q3F_TEAM_BLUE;
-		} else {
+		if ( !ent->inuse ) {
 			continue;
 		}
 
-		if ( t != Q3F_TEAM_FREE ) {
-			spawnMask |= ( 1 << t );
+		if ( ent->classname ) {
+			if ( !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
+				 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
+				if ( ent->mapdata && ent->mapdata->state == Q3F_STATE_INACTIVE ) {
+					t = G_Q3F_QuadEntityTeam( ent );
+					if ( t != Q3F_TEAM_FREE ) {
+						spawnMask |= ( 1 << t );
+					}
+				}
+			} else if ( !Q_stricmp( ent->classname, "team_CTF_redspawn" ) ) {
+				spawnMask |= ( 1 << Q3F_TEAM_RED );
+			} else if ( !Q_stricmp( ent->classname, "team_CTF_bluespawn" ) ) {
+				spawnMask |= ( 1 << Q3F_TEAM_BLUE );
+			}
+		}
+
+		if ( ent->mapdata && ent->s.eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
+			flagCount++;
+		} else if ( ent->s.eType == ET_Q3F_HUD ) {
+			hudCount++;
 		}
 	}
 
@@ -136,8 +148,9 @@ static qboolean G_Q3F_QuadValidate( void ) {
 	// Quad mode is only meaningful for exactly two teams, and both teams
 	// must actually have spawn points in the current gameindex.
 	if ( count != 2 || allowedMask != spawnMask ) {
-		level.quadDisabled = qtrue;
-		level.quadRound	  = 0;
+		level.quadValidated = qtrue;
+		level.quadDisabled  = qtrue;
+		level.quadRound		= 0;
 		G_Printf( "Quad mode disabled: map/gameindex allows %i team(s) (%s) and %i have usable spawns; "
 				  "exactly 2 matching teams are required.\n",
 				  count, names[0] ? names : "none", G_Q3F_QuadCountTeams( spawnMask ) );
@@ -150,7 +163,37 @@ static qboolean G_Q3F_QuadValidate( void ) {
 
 	level.quadTeams[0] = teams[0];
 	level.quadTeams[1] = teams[1];
-	level.quadDisabled = qfalse;
+
+	level.quadFlags = flagCount ? G_Alloc( sizeof( gentity_t * ) * flagCount ) : NULL;
+	level.quadHuds  = hudCount ? G_Alloc( sizeof( gentity_t * ) * hudCount ) : NULL;
+
+	// Second scan fills the cached objective lists and their owners once.
+	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
+		if ( !ent->inuse || !ent->mapdata ) {
+			continue;
+		}
+
+		if ( ent->s.eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
+			ent->mapdata->quadOwnerTeam = G_Q3F_QuadFlagOwnerTeam( ent );
+			if ( flagIndex < flagCount ) {
+				level.quadFlags[flagIndex++] = ent;
+			}
+		} else if ( ent->s.eType == ET_Q3F_HUD ) {
+			ent->mapdata->quadOwnerTeam = G_Q3F_QuadHudOwnerTeam( ent );
+			if ( hudIndex < hudCount ) {
+				level.quadHuds[hudIndex++] = ent;
+			}
+		}
+	}
+
+	level.quadFlagCount = flagIndex;
+	level.quadHudCount	= hudIndex;
+	level.quadValidated = qtrue;
+	level.quadDisabled	= qfalse;
+
+	G_Printf( "Quad mode: teams %s vs %s, %i flags, %i HUD icons.\n", g_q3f_teamlist[teams[0]].name,
+			  g_q3f_teamlist[teams[1]].name, level.quadFlagCount, level.quadHudCount );
+
 	return qtrue;
 }
 
@@ -200,42 +243,6 @@ static int G_Q3F_QuadEntityTeam( gentity_t *ent ) {
 	return Q3F_TEAM_FREE;
 }
 
-static qboolean G_Q3F_QuadIsFlag( gentity_t *ent ) {
-	int eType;
-
-	if ( !ent->inuse || !ent->mapdata ) {
-		return qfalse;
-	}
-	eType = ent->s.eType;
-	if ( ent->mapdata->quadHidden && ent->mapdata->origetype != -1 ) {
-		eType = ent->mapdata->origetype;
-	}
-	return ( eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) ? qtrue : qfalse;
-}
-
-static qboolean G_Q3F_QuadIsObjective( gentity_t *ent ) {
-	int eType;
-
-	if ( !ent->inuse || !ent->mapdata ) {
-		return qfalse;
-	}
-
-	eType = ent->s.eType;
-	if ( ent->mapdata->quadHidden && ent->mapdata->origetype != -1 ) {
-		eType = ent->mapdata->origetype;
-	}
-
-	// Only the carryable flags and their HUD icons belong to a round's
-	// objective set. Goalinfos/capture points stay untouched so the active
-	// flag can still be scored.
-	if ( eType == ET_Q3F_HUD ) {
-		return qtrue;
-	}
-	if ( eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
-		return qtrue;
-	}
-	return qfalse;
-}
 
 /*
 ================
@@ -405,10 +412,12 @@ before the next round's objective set is made visible.
 ================
 */
 static void G_Q3F_QuadResetObjectives( void ) {
-	gentity_t *ent;
+	int i;
 
-	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		if ( !G_Q3F_QuadIsFlag( ent ) ) {
+	for ( i = 0; i < level.quadFlagCount; i++ ) {
+		gentity_t *ent = level.quadFlags[i];
+
+		if ( !ent || !ent->inuse || !ent->mapdata || !( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
 			continue;
 		}
 		if ( ent->mapdata->state == Q3F_STATE_INACTIVE && !ent->mapdata->quadHidden ) {
@@ -423,46 +432,42 @@ static void G_Q3F_QuadResetObjectives( void ) {
 }
 
 static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
+	int		  i;
 	gentity_t *ent;
 
 	G_Q3F_QuadResetObjectives();
 
-	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		qboolean isFlag;
-
-		if ( !G_Q3F_QuadIsObjective( ent ) ) {
+	// Flags: mapdata->team is the allowed picker; visibility follows the
+	// cached owner team from validation.
+	for ( i = 0; i < level.quadFlagCount; i++ ) {
+		ent = level.quadFlags[i];
+		if ( !ent || !ent->inuse || !ent->mapdata || !( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
 			continue;
 		}
+		G_Q3F_QuadSetVisible( ent, ( ent->mapdata->quadOwnerTeam == defender ) ? qtrue : qfalse );
+	}
 
-		isFlag = G_Q3F_QuadIsFlag( ent );
-
-		if ( isFlag ) {
-			// mapdata->team on a flag is the allowed picker, not its owner.
-			int owner = G_Q3F_QuadFlagOwnerTeam( ent );
-			G_Q3F_QuadSetVisible( ent, ( owner == defender ) ? qtrue : qfalse );
-		} else {
-			int owner = G_Q3F_QuadHudOwnerTeam( ent );
-			if ( owner == attacker ) {
-				G_Q3F_QuadSetVisible( ent, qfalse );
-			} else if ( owner == defender ) {
-				G_Q3F_QuadSetVisible( ent, qtrue );
-			}
+	for ( i = 0; i < level.quadHudCount; i++ ) {
+		ent = level.quadHuds[i];
+		if ( !ent || !ent->inuse || !ent->mapdata ) {
+			continue;
+		}
+		if ( ent->mapdata->quadOwnerTeam == attacker ) {
+			G_Q3F_QuadSetVisible( ent, qfalse );
+		} else if ( ent->mapdata->quadOwnerTeam == defender ) {
+			G_Q3F_QuadSetVisible( ent, qtrue );
 		}
 	}
 
 	// A flag's HUD icon is not guaranteed to carry the team mask itself, so
-	// follow the linked hud_ent as well and drive it from the flag's owner.
-	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		int owner;
-
-		if ( !ent->inuse || !ent->mapdata || !ent->hud_ent || !ent->hud_ent->inuse ) {
+	// drive the linked hud_ent from the flag's cached owner.
+	for ( i = 0; i < level.quadFlagCount; i++ ) {
+		ent = level.quadFlags[i];
+		if ( !ent || !ent->inuse || !ent->mapdata || !( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ||
+			 !ent->hud_ent || !ent->hud_ent->inuse ) {
 			continue;
 		}
-		if ( !( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
-			continue;
-		}
-		owner = G_Q3F_QuadFlagOwnerTeam( ent );
-		G_Q3F_QuadSetVisible( ent->hud_ent, ( owner == defender ) ? qtrue : qfalse );
+		G_Q3F_QuadSetVisible( ent->hud_ent, ( ent->mapdata->quadOwnerTeam == defender ) ? qtrue : qfalse );
 	}
 
 	G_Q3F_UpdateHUDIcons();
@@ -634,7 +639,8 @@ void G_Q3F_QuadThink( void ) {
 			return;
 		}
 		// Refuse to start rounds on maps that do not enable exactly two teams.
-		if ( !G_Q3F_QuadValidate() ) {
+		// Validation also caches the objective lists, so only do it once.
+		if ( !level.quadValidated && !G_Q3F_QuadValidate() ) {
 			return;
 		}
 		G_Q3F_QuadSetRound( 1 );

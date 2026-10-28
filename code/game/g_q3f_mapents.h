@@ -119,6 +119,7 @@ typedef struct q3f_mapent_s {
 	int team, ownerteam, flags, classes, gameindex;
 
 	qboolean quadHidden;		// Quad mode hid this objective for the current round
+	int		 quadOwnerTeam;		// owning team cached by quad round validation
 
 	gentity_t *lastTriggerer;
 
