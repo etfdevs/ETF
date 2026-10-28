@@ -163,6 +163,12 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 		if ( !Q_stricmpn( ent->classname, "target_", 7 ) ) {
 			return qtrue;
 		}
+		// Conditional/navigation triggers (allowteams, enemy-agent criteria,
+		// trigger_multiple doors, teleports, pushes). Scoring is still blocked
+		// and the resulting entity state is reset at round start.
+		if ( !Q_stricmpn( ent->classname, "trigger_", 8 ) ) {
+			return qtrue;
+		}
 	}
 
 	return qfalse;
