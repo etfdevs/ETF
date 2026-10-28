@@ -583,9 +583,12 @@ typedef struct {
 	gentity_t  **quadFlags;
 	int			quadHudCount;
 	gentity_t  **quadHuds;
+	int			quadResetCount;
+	gentity_t  **quadResetEnts;			// doors/buttons/breakables snapshotted for round reset
 	int			quadHalftimeEnd;		// level.time when round 2 starts
 	int			quadFirstHalfScore;		// first half attacker's score when round 1 ended
 	qboolean	quadHalftime;			// halftime intermission is running
+	qboolean	quadStarting;			// round setup is running (prematch rules still apply)
 	qboolean	quadDisabled;			// map does not have exactly two teams
 	qboolean	quadMatchOver;			// match result has been decided
 	int			lastTeamLocationTime;		// last time of client team location update
@@ -815,6 +818,7 @@ gentity_t *G_TempEntity( const vec3_t origin, int event );
 void	G_Sound( gentity_t *ent, int channel, int soundIndex );
 void	G_FreeEntity( gentity_t *e );
 qboolean	G_EntitiesFree( void );
+void	MatchTeam( gentity_t *teamLeader, int moverState, int time );
 
 void	G_TouchTriggers (gentity_t *ent);
 //void	G_TouchSolids (gentity_t *ent); //djbob: not implemented ????

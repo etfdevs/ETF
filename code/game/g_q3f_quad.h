@@ -40,6 +40,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_local.h"
 
 qboolean G_Q3F_QuadEnabled( void );
+qboolean G_Q3F_MatchInPrematch( void );
+qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent );
+qboolean G_Q3F_QuadIsResetableMapEnt( gentity_t *ent );
+qboolean G_Q3F_QuadIsMoverResetable( gentity_t *ent );
+void	 G_Q3F_QuadStartMatch( void );
 void	 G_Q3F_QuadThink( void );
 void	 G_Q3F_QuadRoundTimeUp( void );
 void	 G_Q3F_QuadHalftime( void );

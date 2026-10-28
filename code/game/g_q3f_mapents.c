@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_local.h"
 #include "g_q3f_mapdata.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_quad.h"
 //#include "bg_q3f_playerclass.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_flag.h"
@@ -766,6 +767,10 @@ qboolean G_Q3F_UseEntity( gentity_t *ent, gentity_t *other, gentity_t *attacker 
 	if( !attacker->client || Q3F_IsSpectator( attacker->client ) || attacker->health <= 0 )
 		return( qfalse );		// Dead players can't use triggers.
 
+	if ( G_Q3F_MatchInPrematch() && !G_Q3F_PrematchTriggerAllowed( ent ) ) {
+		return( qfalse );
+	}
+
 	//Entities without mapdata just check for ceasefire and else will run their use function
 	if( !ent->mapdata )
 	{
@@ -822,6 +827,10 @@ qboolean G_Q3F_TouchEntity( gentity_t *ent, gentity_t *other, trace_t *trace )
 			other->touch( other, ent, trace );
 			return( qtrue );
 		}
+	}
+
+	if ( G_Q3F_MatchInPrematch() && !G_Q3F_PrematchTriggerAllowed( other ) ) {
+		return( qfalse );
 	}
 
 	mapdata = other->mapdata;
@@ -947,6 +956,10 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 	{
 		activator = g_entities + ENTITYNUM_NONE;
 		actname = "ENTITYNUM_NONE";
+	}
+
+	if ( G_Q3F_MatchInPrematch() && !force && activator->client && !G_Q3F_PrematchTriggerAllowed( ent ) ) {
+		return( qfalse );
 	}
 	
 	//if( g_mapentDebug.integer )

@@ -192,6 +192,7 @@ G_CVAR( g_warmup,					"g_warmup",						"120",		CVAR_ARCHIVE, qtrue )
 G_CVAR( g_quadMode,					"g_quadMode",					"0",		CVAR_ARCHIVE, qfalse )
 G_CVAR( g_quadAttackFirst,			"g_quadAttackFirst",			"auto",		CVAR_ARCHIVE, qfalse )	// auto, red, blue, yellow, green or 1-4
 G_CVAR( g_quadHalftime,				"g_quadHalftime",				"30",		CVAR_ARCHIVE, qfalse )	// seconds
+G_CVAR( g_quadMapReset,				"g_quadMapReset",				"1",		CVAR_ARCHIVE, qfalse )	// reset doors/breakables at round start
 
 G_CVAR( g_mapVote,					"g_mapVote", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_execMapConfigs,			"g_execMapConfigs", "0", CVAR_ARCHIVE, qfalse )

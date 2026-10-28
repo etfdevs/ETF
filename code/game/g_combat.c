@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_local.h"
 #include "bg_local.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_quad.h"
 #include "g_q3f_flag.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_weapon.h"
@@ -624,6 +625,12 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 #endif
 
 	if (!targ->takedamage) {
+		return;
+	}
+
+	// Prematch: players can shoot, but nothing may take damage or die. This
+	// also keeps breakable map entities intact for the round reset.
+	if ( G_Q3F_MatchInPrematch() ) {
 		return;
 	}
 

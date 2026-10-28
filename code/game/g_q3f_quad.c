@@ -54,10 +54,101 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_playerclass.h"
 #include "g_q3f_quad.h"
 #include "g_q3f_team.h"
+#include "g_q3f_flag.h"
 
 qboolean G_Q3F_QuadEnabled( void ) {
 	return ( g_quadMode.integer && g_matchState.integer && !level.quadDisabled ) ? qtrue : qfalse;
 }
+
+/*
+================
+G_Q3F_MatchInPrematch
+
+Ready-up / warmup / prepare states. Players are spawned but the map must not
+be changed by objectives, buttons or player damage.
+================
+*/
+qboolean G_Q3F_MatchInPrematch( void ) {
+	return ( g_quadMode.integer && ( g_matchState.integer > MATCH_STATE_PLAYING || level.quadStarting ) ) ? qtrue
+																										 : qfalse;
+}
+
+/*
+================
+G_Q3F_PrematchTriggerAllowed
+
+Low-risk prematch policy: normal doors and their generated door_trigger touch
+entities stay usable. Spawn points are allowed for respawns. Everything else
+that a player can touch/use is treated as objective or security-related and
+blocked. This cannot distinguish a security button disguised as a door; maps
+that do that need a dedicated flag/key convention later.
+================
+*/
+qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
+	if ( !ent ) {
+		return qfalse;
+	}
+
+	if ( ent->s.eType == ET_Q3F_GOAL ) {
+		return qfalse;
+	}
+	if ( ent->mapdata && ( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) ) {
+		return qfalse;
+	}
+
+	if ( ent->classname ) {
+		if ( !Q_stricmp( ent->classname, "func_door" ) || !Q_stricmp( ent->classname, "func_door_rotating" ) ||
+			 !Q_stricmp( ent->classname, "door_trigger" ) ||
+			 !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
+			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/*
+================
+G_Q3F_QuadIsMoverResetable
+
+Doors/rotating doors/buttons can be snapped back to their initial mover state
+with MatchTeam(), which is much safer than recreating their trigger entities.
+================
+*/
+qboolean G_Q3F_QuadIsMoverResetable( gentity_t *ent ) {
+	if ( !ent || !ent->inuse || ent->s.eType != ET_MOVER || !ent->classname ) {
+		return qfalse;
+	}
+
+	return ( !Q_stricmp( ent->classname, "func_door" ) || !Q_stricmp( ent->classname, "func_door_rotating" ) ||
+			 !Q_stricmp( ent->classname, "func_button" ) )
+			   ? qtrue
+			   : qfalse;
+}
+
+/*
+================
+G_Q3F_QuadIsResetableMapEnt
+
+Breakable map entities that are snapshotted so they can be recreated at round
+start. Requires the entity's spawn vars to have been captured in
+G_SpawnGEntityFromSpawnVars().
+================
+*/
+qboolean G_Q3F_QuadIsResetableMapEnt( gentity_t *ent ) {
+	if ( !ent || !ent->inuse || !ent->mapdata || ent->client ) {
+		return qfalse;
+	}
+
+	if ( ent->takedamage || ent->health > 0 || ( ent->mapdata->flags & Q3F_FLAG_SHOOTABLE ) ) {
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+static void G_Q3F_QuadSetRound( int round );
 
 static int G_Q3F_QuadEntityTeam( gentity_t *ent );
 static int G_Q3F_QuadFlagOwnerTeam( gentity_t *ent );
@@ -89,6 +180,7 @@ static qboolean G_Q3F_QuadValidate( void ) {
 	int		  t, count = 0, allowedMask = 0, spawnMask = 0;
 	int		  teams[2]	= { Q3F_TEAM_FREE, Q3F_TEAM_FREE };
 	int		  flagCount = 0, hudCount = 0, flagIndex = 0, hudIndex = 0;
+	int		  resetCount = 0, resetIndex = 0;
 	char	  names[128] = "";
 
 	if ( level.quadValidated ) {
@@ -111,11 +203,13 @@ static qboolean G_Q3F_QuadValidate( void ) {
 		if ( ent->classname ) {
 			if ( !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
 				 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
-				if ( ent->mapdata && ent->mapdata->state == Q3F_STATE_INACTIVE ) {
-					t = G_Q3F_QuadEntityTeam( ent );
-					if ( t != Q3F_TEAM_FREE ) {
-						spawnMask |= ( 1 << t );
-					}
+				if ( ( ent->flags & FL_WARMUP_ONLY ) || !ent->mapdata ||
+					 ent->mapdata->state != Q3F_STATE_INACTIVE ) {
+					continue;
+				}
+				t = G_Q3F_QuadEntityTeam( ent );
+				if ( t != Q3F_TEAM_FREE ) {
+					spawnMask |= ( 1 << t );
 				}
 			} else if ( !Q_stricmp( ent->classname, "team_CTF_redspawn" ) ) {
 				spawnMask |= ( 1 << Q3F_TEAM_RED );
@@ -128,6 +222,11 @@ static qboolean G_Q3F_QuadValidate( void ) {
 			flagCount++;
 		} else if ( ent->s.eType == ET_Q3F_HUD ) {
 			hudCount++;
+		}
+
+		if ( G_Q3F_QuadIsMoverResetable( ent ) ||
+			 ( ent->mapdata && ent->mapdata->spawVars && G_Q3F_QuadIsResetableMapEnt( ent ) ) ) {
+			resetCount++;
 		}
 	}
 
@@ -166,33 +265,42 @@ static qboolean G_Q3F_QuadValidate( void ) {
 
 	level.quadFlags = flagCount ? G_Alloc( sizeof( gentity_t * ) * flagCount ) : NULL;
 	level.quadHuds  = hudCount ? G_Alloc( sizeof( gentity_t * ) * hudCount ) : NULL;
+	level.quadResetEnts = resetCount ? G_Alloc( sizeof( gentity_t * ) * resetCount ) : NULL;
 
 	// Second scan fills the cached objective lists and their owners once.
 	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-		if ( !ent->inuse || !ent->mapdata ) {
+		if ( !ent->inuse ) {
 			continue;
 		}
 
-		if ( ent->s.eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
+		if ( ent->mapdata && ent->s.eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
 			ent->mapdata->quadOwnerTeam = G_Q3F_QuadFlagOwnerTeam( ent );
 			if ( flagIndex < flagCount ) {
 				level.quadFlags[flagIndex++] = ent;
 			}
-		} else if ( ent->s.eType == ET_Q3F_HUD ) {
+		} else if ( ent->mapdata && ent->s.eType == ET_Q3F_HUD ) {
 			ent->mapdata->quadOwnerTeam = G_Q3F_QuadHudOwnerTeam( ent );
 			if ( hudIndex < hudCount ) {
 				level.quadHuds[hudIndex++] = ent;
 			}
 		}
+
+		if ( G_Q3F_QuadIsMoverResetable( ent ) ||
+			 ( ent->mapdata && ent->mapdata->spawVars && G_Q3F_QuadIsResetableMapEnt( ent ) ) ) {
+			if ( resetIndex < resetCount ) {
+				level.quadResetEnts[resetIndex++] = ent;
+			}
+		}
 	}
 
-	level.quadFlagCount = flagIndex;
-	level.quadHudCount	= hudIndex;
-	level.quadValidated = qtrue;
-	level.quadDisabled	= qfalse;
+	level.quadFlagCount	 = flagIndex;
+	level.quadHudCount	 = hudIndex;
+	level.quadResetCount = resetIndex;
+	level.quadValidated	 = qtrue;
+	level.quadDisabled	 = qfalse;
 
-	G_Printf( "Quad mode: teams %s vs %s, %i flags, %i HUD icons.\n", g_q3f_teamlist[teams[0]].name,
-			  g_q3f_teamlist[teams[1]].name, level.quadFlagCount, level.quadHudCount );
+	G_Printf( "Quad mode: teams %s vs %s, %i flags, %i HUD icons, %i map resets.\n", g_q3f_teamlist[teams[0]].name,
+			  g_q3f_teamlist[teams[1]].name, level.quadFlagCount, level.quadHudCount, level.quadResetCount );
 
 	return qtrue;
 }
@@ -473,10 +581,136 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 	G_Q3F_UpdateHUDIcons();
 }
 
+static void G_Q3F_QuadResetClientStats( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		memset( &ent->client->pers.stats, 0, sizeof( ent->client->pers.stats ) );
+		ent->client->ps.persistant[PERS_SCORE] = 0;
+		ent->client->pers.goal_time		  = 0;
+	}
+}
+
+/*
+================
+G_Q3F_QuadCleanupClients
+
+Use the existing per-class cleanup paths so buildables, charges and
+projectiles do not leak from prematch into round 1.
+================
+*/
+static void G_Q3F_QuadCleanupClients( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t		   *ent = &g_entities[i];
+		g_q3f_playerclass_t *cls;
+
+		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+
+		G_Q3F_DropAllFlags( ent, qtrue, qtrue );
+
+		cls = G_Q3F_GetClass( &ent->client->ps );
+		if ( cls ) {
+			if ( cls->DeathCleanup ) {
+				cls->DeathCleanup( ent );
+			}
+			if ( cls->EndClass ) {
+				cls->EndClass( ent );
+			}
+		}
+		G_Q3F_GenericEndCleanup( ent );
+	}
+}
+
+/*
+================
+G_Q3F_QuadResetMapEntities
+
+Recreate doors/buttons/breakables from their captured spawn vars. This is the
+same path target_reset uses. Best effort: only entities snapshotted at spawn
+and only while g_quadMapReset is enabled.
+================
+*/
+static void G_Q3F_QuadResetMapEntities( void ) {
+	int i;
+
+	if ( !g_quadMapReset.integer ) {
+		return;
+	}
+
+	for ( i = 0; i < level.quadResetCount; i++ ) {
+		gentity_t	  *ent = level.quadResetEnts[i];
+		q3f_keypair_t *kp;
+		intptr_t	   index = -1;
+		qboolean	   hasResetable = qfalse;
+
+		if ( !ent || !ent->inuse ) {
+			continue;
+		}
+
+		// Doors/buttons: snap the whole mover team back to its initial state.
+		if ( G_Q3F_QuadIsMoverResetable( ent ) ) {
+			gentity_t *slave;
+
+			MatchTeam( ent, MOVER_POS1, level.time );
+			for ( slave = ent; slave; slave = slave->teamchain ) {
+				slave->nextthink	= 0; // drop any pending open/close think
+				slave->s.loopSound	= 0;
+			}
+			continue;
+		}
+
+		if ( !ent->mapdata || !ent->mapdata->spawVars || !G_Q3F_QuadIsResetableMapEnt( ent ) ) {
+			continue;
+		}
+
+		while ( ( kp = G_Q3F_KeyPairArrayTraverse( ent->mapdata->spawVars, &index ) ) != NULL ) {
+			if ( kp->key && !Q_stricmp( kp->key, "resetable" ) ) {
+				hasResetable = qtrue;
+				break;
+			}
+		}
+
+		// Recreated entities must keep the resetable marker so their spawn
+		// vars are captured again for the next round.
+		if ( !hasResetable ) {
+			G_Q3F_KeyPairArrayAdd( ent->mapdata->spawVars, "resetable", Q3F_TYPE_STRING, 0, ( intptr_t )"1" );
+		}
+
+		G_Q3F_KillAndRecreateEntity( ent );
+	}
+}
+
+static void G_Q3F_QuadFreeWarmupSpawns( void ) {
+	int i;
+
+	for ( i = 0; i < level.num_entities; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !( ent->flags & FL_WARMUP_ONLY ) || !ent->classname ) {
+			continue;
+		}
+		if ( !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
+			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
+			G_FreeEntity( ent );
+		}
+	}
+}
+
 static void G_Q3F_QuadSetRound( int round ) {
 	int i;
 	int previousAttacker;
 	int requested;
+
+	level.quadStarting = qtrue;
 
 	if ( round == 1 ) {
 		requested = G_Q3F_QuadRequestedAttacker();
@@ -496,6 +730,8 @@ static void G_Q3F_QuadSetRound( int round ) {
 		level.quadMatchOver		 = qfalse;
 		level.teamScores[level.quadTeams[0]] = 0;
 		level.teamScores[level.quadTeams[1]] = 0;
+		level.teamFrags[level.quadTeams[0]]	 = 0;
+		level.teamFrags[level.quadTeams[1]]	 = 0;
 
 		if ( g_timelimit.integer <= 0 ) {
 			trap_Cvar_Set( "timelimit", "10" );
@@ -507,6 +743,15 @@ static void G_Q3F_QuadSetRound( int round ) {
 		level.quadAttacker = level.quadDefender;
 		level.quadDefender = previousAttacker;
 	}
+
+	// Prematch cleanup happens before switching the state to PLAYING so the
+	// prematch damage guard covers any cleanup explosions.
+	if ( round == 1 ) {
+		G_Q3F_QuadCleanupClients();
+		G_Q3F_QuadResetClientStats();
+		G_Q3F_QuadFreeWarmupSpawns();
+	}
+	G_Q3F_QuadResetMapEntities();
 
 	level.quadRound		 = round;
 	level.quadHalftime	 = qfalse;
@@ -520,30 +765,26 @@ static void G_Q3F_QuadSetRound( int round ) {
 	level.exitTime		   = 0;
 	trap_SetConfigstring( CS_INTERMISSION, "0" );
 
+	level.quadStarting = qfalse;
 	G_SetMatchState( MATCH_STATE_PLAYING );
 
 	level.startTime = level.time;
 	trap_SetConfigstring( CS_LEVEL_START_TIME, va( "%i", level.startTime ) );
 
-	if ( round == 1 ) {
-		CalculateRanks();
-	}
+	// Fresh spawns for the round: prematch positions are not carried over.
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t *ent = &g_entities[i];
 
-	if ( round == 2 ) {
-		for ( i = 0; i < level.maxclients; i++ ) {
-			gentity_t *ent = &g_entities[i];
-
-			if ( !ent->inuse || !ent->client ) {
-				continue;
-			}
-			if ( ent->client->pers.connected != CON_CONNECTED ) {
-				continue;
-			}
-			// Halftime put everyone into the intermission state, so respawn
-			// both teams and spectators fresh for the second half.
-			ClientSpawn( ent );
+		if ( !ent->inuse || !ent->client ) {
+			continue;
 		}
+		if ( ent->client->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		ClientSpawn( ent );
 	}
+
+	CalculateRanks();
 
 	G_Q3F_QuadApplyObjectives( level.quadAttacker, level.quadDefender );
 
@@ -552,6 +793,21 @@ static void G_Q3F_QuadSetRound( int round ) {
 									g_q3f_teamlist[level.quadDefender].name ) );
 	G_LogPrintf( "Quad: round %i started, %s attacks %s.\n", round, g_q3f_teamlist[level.quadAttacker].name,
 				 g_q3f_teamlist[level.quadDefender].name );
+}
+
+void G_Q3F_QuadStartMatch( void ) {
+	if ( !g_quadMode.integer || level.quadRound ) {
+		return;
+	}
+
+	// Validate first; if this map has no usable two-team setup, fall through
+	// to a normal match instead of trying to run rounds.
+	if ( !G_Q3F_QuadValidate() ) {
+		G_SetMatchState( MATCH_STATE_PLAYING );
+		return;
+	}
+
+	G_Q3F_QuadSetRound( 1 );
 }
 
 void G_Q3F_QuadHalftime( void ) {

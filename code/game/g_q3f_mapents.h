@@ -211,6 +211,7 @@ void SP_Q3F_func_objectiveicon( gentity_t *ent );
 void SP_Q3F_target_command( gentity_t *ent );
 	// Spawn a target_reset
 void SP_Q3F_target_reset( gentity_t *ent );
+void G_Q3F_KillAndRecreateEntity( gentity_t *ent );
 
 	// Update HUD icons on change
 void G_Q3F_UpdateHUDIcons(void);

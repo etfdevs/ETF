@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "bg_q3f_util.h"
 #include "g_q3f_mapselect.h"
 #include "g_q3f_eventlog.h"
+#include "g_q3f_quad.h"
 
 #include "g_bot_interface.h"
 #ifdef BUILD_LUA
@@ -3839,6 +3840,18 @@ void ClientCommand( int clientNum ) {
 		}
 		if ( ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL &&
 			 G_Q3F_ChangeClassCommand( ent, cmd ) ) {
+			return;
+		}
+	}
+
+	// Prematch: keep players spawned and able to move/shoot, but block
+	// map-altering actions until the round starts.
+	if ( G_Q3F_MatchInPrematch() ) {
+		if ( !Q_stricmp( cmd, "build" ) || !Q_stricmp( cmd, "destroy" ) || !Q_stricmp( cmd, "charge" ) ||
+			 !Q_stricmp( cmd, "togglecharge" ) || !Q_stricmp( cmd, "togglesentry" ) ||
+			 !Q_stricmp( cmd, "togglesupply" ) || !Q_stricmp( cmd, "supply" ) || !Q_stricmp( cmd, "special" ) ||
+			 !Q_stricmp( cmd, "dropflag" ) || !Q_stricmp( cmd, "useflag" ) || !Q_stricmp( cmd, "discard_etf" ) ||
+			 !Q_stricmp( cmd, "dropammo" ) || !Q_stricmp( cmd, "dropammoto" ) ) {
 			return;
 		}
 	}

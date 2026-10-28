@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_flag.h"
+#include "g_q3f_quad.h"
 #include "g_q3f_team.h"
 
 #ifdef BUILD_LUA
@@ -732,7 +733,14 @@ void G_SpawnGEntityFromSpawnVars( qboolean fromBSP, gentity_t *usethisent ) {
 	G_Q3F_AddEntityToTargetArray( ent );	// Map all the target/groupnames
 
 	// RR2DO2, if resettable we need to backup level.spawnVars
-	if( ent->mapdata && ent->mapdata->flags & Q3F_FLAG_RESETABLE ) {
+	if ( ent->mapdata && !( ent->mapdata->flags & Q3F_FLAG_RESETABLE ) &&
+		 ( g_quadMode.integer || g_matchMode.integer || g_matchState.integer ) &&
+		 G_Q3F_QuadIsResetableMapEnt( ent ) && !G_Q3F_QuadIsMoverResetable( ent ) ) {
+		// Snapshot breakables so quad rounds can recreate them.
+		ent->mapdata->flags |= Q3F_FLAG_RESETABLE;
+	}
+
+	if ( ent->mapdata && ent->mapdata->flags & Q3F_FLAG_RESETABLE ) {
 		ent->mapdata->spawVars = G_Q3F_KeyPairArrayCreate();
 
 		for ( i = 0 ; i < level.numSpawnVars ; i++ ) {

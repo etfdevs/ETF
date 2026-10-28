@@ -1841,8 +1841,13 @@ static void CheckMatches( void ) {
 		if ( level.time >= level.warmupTime ) {
 			level.warmupTime = 0;
 			trap_SetConfigstring( CS_WARMUP, "" );
-			G_SetMatchState( MATCH_STATE_PLAYING );
-			G_Q3F_RestartMap();
+			if ( g_quadMode.integer ) {
+				// Start quad rounds in place; no map_restart after warmup.
+				G_Q3F_QuadStartMatch();
+			} else {
+				G_SetMatchState( MATCH_STATE_PLAYING );
+				G_Q3F_RestartMap();
+			}
 		}
 	}
 
