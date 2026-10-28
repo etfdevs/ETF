@@ -78,10 +78,12 @@ qboolean G_Q3F_MatchInPrematch( void ) {
 G_Q3F_PrematchTriggerAllowed
 
 Low-risk prematch policy: normal doors and their generated door_trigger touch
-entities stay usable. Spawn points are allowed for respawns. Everything else
-that a player can touch/use is treated as objective or security-related and
-blocked. This cannot distinguish a security button disguised as a door; maps
-that do that need a dedicated flag/key convention later.
+entities stay usable, and non-carryable goalinfos (ammo backpacks, etc.) are
+allowed by default. Flags/carryables, buttons, and scoring actions stay
+blocked. Target chains spawned by a goalinfo may still be gated unless those
+targets are themselves doors/spawn points.
+This cannot distinguish a security button disguised as a door; maps that do
+that need a dedicated flag/key convention later.
 ================
 */
 qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
@@ -89,18 +91,12 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 		return qfalse;
 	}
 
+	if ( ent->mapdata && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
+		return qfalse;
+	}
+
+	// Backpacks/goalinfos are usable by default; scoring is blocked separately.
 	if ( ent->s.eType == ET_Q3F_GOAL ) {
-		// A map can explicitly opt a goalinfo (e.g. an ammo backpack) in.
-		if ( ent->mapdata && ent->mapdata->prematch &&
-			 !( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) ) {
-			return qtrue;
-		}
-		return qfalse;
-	}
-	if ( ent->mapdata && ( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) ) {
-		return qfalse;
-	}
-	if ( ent->mapdata && ent->mapdata->prematch ) {
 		return qtrue;
 	}
 
@@ -109,6 +105,10 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 			 !Q_stricmp( ent->classname, "door_trigger" ) ||
 			 !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
 			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
+			return qtrue;
+		}
+		// Goalinfo/backpack target chains (relays, commands, give targets).
+		if ( !Q_stricmpn( ent->classname, "target_", 7 ) ) {
 			return qtrue;
 		}
 	}
@@ -618,6 +618,7 @@ static void G_Q3F_QuadResetClientStats( void ) {
 
 	for ( i = 0; i < level.maxclients; i++ ) {
 		gentity_t *ent = &g_entities[i];
+		int		   team;
 
 		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
 			continue;
@@ -625,6 +626,17 @@ static void G_Q3F_QuadResetClientStats( void ) {
 		memset( &ent->client->pers.stats, 0, sizeof( ent->client->pers.stats ) );
 		ent->client->ps.persistant[PERS_SCORE] = 0;
 		ent->client->pers.goal_time		  = 0;
+
+		ent->client->sess.teamKillHeat	   = 0;
+		ent->client->sess.lastTeamKillTime = 0;
+		ent->client->sess.allyKill		   = 0;
+		ent->client->sess.enemyKill		   = 0;
+
+		team = ent->client->sess.sessionTeam;
+		if ( team > Q3F_TEAM_FREE && team < Q3F_TEAM_SPECTATOR ) {
+			ent->client->sess.lives =
+				( g_q3f_teamlist[team].maxlives >= 0 ) ? g_q3f_teamlist[team].maxlives : -1;
+		}
 	}
 }
 

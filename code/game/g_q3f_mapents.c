@@ -640,9 +640,6 @@ void G_Q3F_ProcessMapField( const char *key, const char *value, gentity_t *ent )
 	else if( !Q_stricmp( "clientstats", key ) )
 		ent->mapdata->clientstats = G_Q3F_ProcessClientStatsString( value );
 
-	else if( !Q_stricmp( key, "prematch" ) )
-		ent->mapdata->prematch = Q_atoi( value ) ? qtrue : qfalse;
-
 	else {
 		// It's not one of these, just store it raw.
 

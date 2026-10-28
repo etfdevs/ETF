@@ -186,6 +186,11 @@ void body_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int d
 void G_Q3F_RegisterTeamKill( gentity_t *attacker, gentity_t *obituary ) {
 	int			i;
 
+	// Prematch kills are for fun; never accumulate TK heat or bans for them.
+	if ( G_Q3F_MatchInPrematch() ) {
+		return;
+	}
+
 	i = attacker->client->sess.allyKill - attacker->client->sess.enemyKill;
 	i = (i > 0) ? i * Q3F_ADMIN_TEAMKILL_BIAS : 0;
 	attacker->client->sess.teamKillHeat -= (level.time - attacker->client->sess.lastTeamKillTime) / 1000;
