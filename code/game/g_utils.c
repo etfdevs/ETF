@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "g_local.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_quad.h"
 
 #ifdef BUILD_BOTS
 void Bot_Queue_EntityCreated(gentity_t * pEnt);
@@ -384,6 +385,7 @@ float vectoyaw( const vec3_t vec ) {
 
 void G_InitGentity( gentity_t *e ) {
 	e->inuse = qtrue;
+	e->spawnIndex = -1;
 	e->classname = "noclass";
 	e->s.number = e - g_entities;
 	e->r.ownerNum = ENTITYNUM_NONE;
@@ -494,6 +496,8 @@ void G_FreeEntity( gentity_t *ed ) {
 	#ifdef BUILD_BOTS
 	Bot_Event_EntityDeleted( ed );
 	#endif
+
+	G_Q3F_PrematchJournalFree( ed );
 
 	if(ed->free)
 		ed->free( ed );

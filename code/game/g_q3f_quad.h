@@ -41,7 +41,16 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 qboolean G_Q3F_QuadEnabled( void );
 qboolean G_Q3F_MatchInPrematch( void );
+qboolean G_Q3F_MatchInBreak( void );
 qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent );
+
+void	 G_Q3F_PrematchJournalRecord( gentity_t *ent );
+void	 G_Q3F_PrematchJournalFree( gentity_t *ent );
+qboolean G_Q3F_PrematchJournalRestore( void );
+
+struct q3f_keypairarray_s;
+qboolean G_Q3F_PrematchRecreateFromSpawnVars( gentity_t *ent, struct q3f_keypairarray_s *spawnVars, int spawnIndex );
+
 qboolean G_Q3F_QuadIsResetableMapEnt( gentity_t *ent );
 qboolean G_Q3F_QuadIsMoverResetable( gentity_t *ent );
 void	 G_Q3F_QuadStartMatch( void );

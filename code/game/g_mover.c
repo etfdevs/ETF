@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_local.h"
 #include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
+#include "g_q3f_quad.h"
 #include "g_bot_interface.h"
 
 /*
@@ -513,6 +514,8 @@ void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
 	vec3_t			delta;
 	float			f;
 	trajectory_t	*trajectory;
+
+	G_Q3F_PrematchJournalRecord( ent );
 
 	ent->moverState = moverState;
 	trajectory = ent->watertype ? &ent->s.apos : &ent->s.pos;

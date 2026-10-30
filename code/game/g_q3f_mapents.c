@@ -771,6 +771,8 @@ qboolean G_Q3F_UseEntity( gentity_t *ent, gentity_t *other, gentity_t *attacker 
 		return( qfalse );
 	}
 
+	G_Q3F_PrematchJournalRecord( ent );
+
 	//Entities without mapdata just check for ceasefire and else will run their use function
 	if( !ent->mapdata )
 	{
@@ -832,6 +834,8 @@ qboolean G_Q3F_TouchEntity( gentity_t *ent, gentity_t *other, trace_t *trace )
 	if ( G_Q3F_MatchInPrematch() && !G_Q3F_PrematchTriggerAllowed( other ) ) {
 		return( qfalse );
 	}
+
+	G_Q3F_PrematchJournalRecord( other );
 
 	mapdata = other->mapdata;
 	if( mapdata )
@@ -1070,6 +1074,8 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 	}
 
 	oldstate = mapdata->state;
+
+	G_Q3F_PrematchJournalRecord( ent );
 
 	if( mapdata->statethink )
 	{

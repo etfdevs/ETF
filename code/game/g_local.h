@@ -593,6 +593,9 @@ typedef struct {
 	qboolean	quadStarting;			// round setup is running (prematch rules still apply)
 	qboolean	quadDisabled;			// map does not have exactly two teams
 	qboolean	quadMatchOver;			// match result has been decided
+	qboolean	prematchRestoring;		// journal rollback/round setup is running
+	qboolean	prematchDirty;			// journal could not fully restore an entity
+	struct prematchSnapshot_s *prematchJournal;
 	int			lastTeamLocationTime;		// last time of client team location update
 
 	qboolean	newSession;				// don't use any old session data, because

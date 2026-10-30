@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "g_q3f_playerclass.h"
 #include "g_q3f_team.h"
 #include "g_q3f_flag.h"
+#include "g_q3f_quad.h"
 #include "g_q3f_mapselect.h"
 #include "g_q3f_weapon.h"
 
@@ -1289,6 +1290,11 @@ void G_Q3F_TargetCommandTouch( gentity_t *ent, gentity_t *other, trace_t *trace 
 	char databuff[MAX_STRING_CHARS] = { 0 };
 	char *ptr, *endptr;
 	int index, spaceindex;
+
+	if ( G_Q3F_MatchInPrematch() || level.quadHalftime ) {
+		G_Printf( "target_command blocked during prematch/halftime.\n" );
+		return;
+	}
 
 	for( ptr = ent->message; *ptr; )
 	{

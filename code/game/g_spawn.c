@@ -773,6 +773,51 @@ char *G_AddSpawnVarToken( const char *string ) {
 
 /*
 ====================
+G_Q3F_PrematchRecreateFromSpawnVars
+
+Recreate a map entity that was freed during prematch/halftime, using the spawn
+vars captured by the prematch journal.
+====================
+*/
+qboolean G_Q3F_PrematchRecreateFromSpawnVars( gentity_t *ent, struct q3f_keypairarray_s *spawnVars,
+											  int spawnIndex ) {
+	int			   savedSpawnIndex = level.spawnIndex;
+	intptr_t	   i;
+	q3f_keypair_t *kp;
+
+	if ( !ent || ent->inuse || !spawnVars ) {
+		return qfalse;
+	}
+
+	level.numSpawnVars	   = 0;
+	level.numSpawnVarChars = 0;
+
+	for ( i = -1; ( kp = G_Q3F_KeyPairArrayTraverse( spawnVars, &i ) ) != NULL; ) {
+		if ( !kp->key || kp->value.type != Q3F_TYPE_STRING || !kp->value.d.strdata ) {
+			return qfalse;
+		}
+		if ( level.numSpawnVars >= MAX_SPAWN_VARS ) {
+			return qfalse;
+		}
+		level.spawnVars[level.numSpawnVars][0] = G_AddSpawnVarToken( kp->key );
+		level.spawnVars[level.numSpawnVars][1] = G_AddSpawnVarToken( kp->value.d.strdata );
+		level.numSpawnVars++;
+	}
+
+	if ( !level.numSpawnVars ) {
+		return qfalse;
+	}
+
+	G_InitGentity( ent );
+	level.spawnIndex = spawnIndex;
+	G_SpawnGEntityFromSpawnVars( qtrue, ent );
+	level.spawnIndex = savedSpawnIndex;
+
+	return ent->inuse ? qtrue : qfalse;
+}
+
+/*
+====================
 G_ParseSpawnVars
 
 Parses a brace bounded set of key / value pairs out of the

@@ -3844,9 +3844,9 @@ void ClientCommand( int clientNum ) {
 		}
 	}
 
-	// Prematch: keep players spawned and able to move/shoot, but block
-	// map-altering actions until the round starts.
-	if ( G_Q3F_MatchInPrematch() ) {
+	// Prematch/halftime: keep players spawned and able to move/shoot, but
+	// block map-altering actions until the round starts.
+	if ( G_Q3F_MatchInBreak() ) {
 		if ( !Q_stricmp( cmd, "build" ) || !Q_stricmp( cmd, "destroy" ) || !Q_stricmp( cmd, "charge" ) ||
 			 !Q_stricmp( cmd, "togglecharge" ) || !Q_stricmp( cmd, "togglesentry" ) ||
 			 !Q_stricmp( cmd, "togglesupply" ) || !Q_stricmp( cmd, "supply" ) || !Q_stricmp( cmd, "special" ) ||

@@ -73,70 +73,238 @@ qboolean G_Q3F_MatchInPrematch( void ) {
 																										 : qfalse;
 }
 
-/*
-================
-G_Q3F_QuadHasMapKey
-================
-*/
-static qboolean G_Q3F_QuadHasMapKey( q3f_keypairarray_t *other, const char *key ) {
-	q3f_keypair_t *kp;
-	intptr_t	   index = -1;
+qboolean G_Q3F_MatchInBreak( void ) {
+	return ( G_Q3F_MatchInPrematch() || level.quadHalftime ) ? qtrue : qfalse;
+}
 
-	if ( !other || !key ) {
+typedef struct prematchSnapshot_s {
+	gentity_t *ent;
+	int		   spawnIndex;
+
+	int		   mapState, mapWait, mapOrigType;
+	int		   moverState, nextThink;
+	void ( *think )( gentity_t * );
+	int		   health, takeDamage, eType, solid, contents, svFlags, loopSound;
+	int		   eFlags, time, time2, frame, modelindex, modelindex2, weapon, torsoAnim, legsAnim, constantLight;
+	int		   soundLoop, count;
+	vec3_t	   origin, angles;
+	vec3_t	   currentOrigin, currentAngles;
+	trajectory_t pos, apos;
+
+	q3f_keypairarray_t *spawnVars; // only filled if the entity is freed
+	qboolean			freed;
+	struct prematchSnapshot_s *next;
+} prematchSnapshot_t;
+
+static qboolean G_Q3F_PrematchJournalActive( void ) {
+	return ( G_Q3F_MatchInBreak() && !level.prematchRestoring && !level.spawning ) ? qtrue : qfalse;
+}
+
+static qboolean G_Q3F_PrematchJournalable( gentity_t *ent ) {
+	if ( !ent || !ent->inuse || ent->client || ent->spawnIndex <= 0 ) {
 		return qfalse;
 	}
 
-	while ( ( kp = G_Q3F_KeyPairArrayTraverse( other, &index ) ) != NULL ) {
-		if ( kp->key && !Q_stricmp( kp->key, key ) ) {
+	switch ( ent->s.eType ) {
+		case ET_MISSILE:
+		case ET_Q3F_GRENADE:
+		case ET_Q3F_SENTRY:
+		case ET_Q3F_SUPPLYSTATION:
+		case ET_Q3F_CORPSE:
+		case ET_Q3F_AGENTDATA:
+		case ET_Q3F_SCANNERDATA:
+		case ET_Q3F_TELEPORTTRANSITION:
+			return qfalse;
+		default:
 			return qtrue;
-		}
 	}
-	return qfalse;
 }
 
 /*
 ================
-G_Q3F_QuadIsPrematchGoalInfo
+G_Q3F_PrematchJournalRecord
 
-Non-carryable ET_Q3F_GOAL entities are either backpacks/ammo drops or capture
-goalinfos. Only the backpack-ish ones are safe to use during prematch:
-  - has a give action, or uses the standard backpack model
-  - has no team-score keys
-  - does not carry flag/capture metadata
+Capture a map entity's baseline before prematch/halftime play changes it.
 ================
 */
-static qboolean G_Q3F_QuadIsPrematchGoalInfo( gentity_t *ent ) {
-	if ( !ent || !ent->mapdata || ent->s.eType != ET_Q3F_GOAL ) {
-		return qfalse;
+void G_Q3F_PrematchJournalRecord( gentity_t *ent ) {
+	prematchSnapshot_t *snap;
+
+	if ( !G_Q3F_PrematchJournalActive() || !G_Q3F_PrematchJournalable( ent ) ) {
+		return;
 	}
-	if ( ent->mapdata->flags & ( Q3F_FLAG_CARRYABLE | Q3F_FLAG_FLAGINFO ) ) {
-		return qfalse;
+
+	for ( snap = ( prematchSnapshot_t * ) level.prematchJournal; snap; snap = snap->next ) {
+		if ( snap->ent == ent ) {
+			return;
+		}
 	}
-	if ( G_Q3F_QuadHasMapKey( ent->mapdata->other, "teamscore" ) ||
-		 G_Q3F_QuadHasMapKey( ent->mapdata->other, "useteamscore" ) ||
-		 G_Q3F_QuadHasMapKey( ent->mapdata->other, "pulseteamscore" ) ) {
-		return qfalse;
+
+	snap = G_Alloc( sizeof( *snap ) );
+
+	snap->ent		 = ent;
+	snap->spawnIndex = ent->spawnIndex;
+
+	snap->eType			= ent->s.eType;
+	snap->solid			= ent->s.solid;
+	snap->eFlags		= ent->s.eFlags;
+	snap->time			= ent->s.time;
+	snap->time2			= ent->s.time2;
+	snap->frame			= ent->s.frame;
+	snap->modelindex	= ent->s.modelindex;
+	snap->modelindex2	= ent->s.modelindex2;
+	snap->weapon		= ent->s.weapon;
+	snap->torsoAnim		= ent->s.torsoAnim;
+	snap->legsAnim		= ent->s.legsAnim;
+	snap->constantLight = ent->s.constantLight;
+	snap->loopSound		= ent->s.loopSound;
+	snap->soundLoop		= ent->soundLoop;
+	snap->count			= ent->count;
+	snap->contents		= ent->r.contents;
+	snap->svFlags		= ent->r.svFlags;
+
+	snap->health	 = ent->health;
+	snap->takeDamage = ent->takedamage;
+	snap->moverState = ent->moverState;
+	snap->nextThink	 = ent->nextthink;
+	snap->think		 = ent->think;
+
+	VectorCopy( ent->s.origin, snap->origin );
+	VectorCopy( ent->s.angles, snap->angles );
+	VectorCopy( ent->r.currentOrigin, snap->currentOrigin );
+	VectorCopy( ent->r.currentAngles, snap->currentAngles );
+	snap->pos  = ent->s.pos;
+	snap->apos = ent->s.apos;
+
+	if ( ent->mapdata ) {
+		snap->mapState	  = ent->mapdata->state;
+		snap->mapWait	  = ent->mapdata->waittime;
+		snap->mapOrigType = ent->mapdata->origetype;
 	}
-	if ( ent->mapdata->give ) {
-		return qtrue;
+
+	snap->next			  = ( prematchSnapshot_t * ) level.prematchJournal;
+	level.prematchJournal = snap;
+}
+
+/*
+================
+G_Q3F_PrematchJournalFree
+
+Remember spawn vars when a map entity is destroyed so it can be recreated.
+================
+*/
+void G_Q3F_PrematchJournalFree( gentity_t *ent ) {
+	prematchSnapshot_t *snap;
+
+	if ( !G_Q3F_PrematchJournalActive() || !G_Q3F_PrematchJournalable( ent ) ) {
+		return;
 	}
-	if ( ent->model && strstr( ent->model, "backpack" ) ) {
-		return qtrue;
+
+	G_Q3F_PrematchJournalRecord( ent );
+
+	for ( snap = ( prematchSnapshot_t * ) level.prematchJournal; snap; snap = snap->next ) {
+		if ( snap->ent != ent ) {
+			continue;
+		}
+		if ( snap->freed ) {
+			return;
+		}
+		snap->freed = qtrue;
+		if ( ent->mapdata && ent->mapdata->spawVars ) {
+			snap->spawnVars = G_Q3F_KeyPairArrayCopy( ent->mapdata->spawVars );
+		}
+		return;
 	}
-	return qfalse;
+
+	level.prematchDirty = qtrue;
+}
+
+/*
+================
+G_Q3F_PrematchJournalRestore
+
+Restore every changed map entity to its captured baseline. Runtime entities
+are intentionally not part of this list; they are swept separately.
+================
+*/
+qboolean G_Q3F_PrematchJournalRestore( void ) {
+	prematchSnapshot_t *snap, *next;
+	qboolean			clean = qtrue;
+
+	for ( snap = ( prematchSnapshot_t * ) level.prematchJournal; snap; snap = next ) {
+		gentity_t *ent = snap->ent;
+
+		next = snap->next;
+
+		if ( ent->inuse && ent->spawnIndex == snap->spawnIndex ) {
+			ent->s.eType		= snap->eType;
+			ent->s.solid		= snap->solid;
+			ent->s.eFlags		= snap->eFlags;
+			ent->s.time			= snap->time;
+			ent->s.time2		= snap->time2;
+			ent->s.frame		= snap->frame;
+			ent->s.modelindex	= snap->modelindex;
+			ent->s.modelindex2	= snap->modelindex2;
+			ent->s.weapon		= snap->weapon;
+			ent->s.torsoAnim	= snap->torsoAnim;
+			ent->s.legsAnim		= snap->legsAnim;
+			ent->s.constantLight = snap->constantLight;
+			ent->s.loopSound	= snap->loopSound;
+			ent->r.contents		= snap->contents;
+			ent->r.svFlags		= snap->svFlags;
+			ent->soundLoop		= snap->soundLoop;
+			ent->count			= snap->count;
+
+			ent->health		 = snap->health;
+			ent->takedamage	 = snap->takeDamage;
+			ent->moverState	 = snap->moverState;
+			ent->nextthink	 = snap->nextThink;
+			ent->think		 = snap->think;
+
+			VectorCopy( snap->origin, ent->s.origin );
+			VectorCopy( snap->angles, ent->s.angles );
+			VectorCopy( snap->currentOrigin, ent->r.currentOrigin );
+			VectorCopy( snap->currentAngles, ent->r.currentAngles );
+			ent->s.pos	= snap->pos;
+			ent->s.apos = snap->apos;
+
+			if ( ent->mapdata ) {
+				ent->mapdata->state		= snap->mapState;
+				ent->mapdata->waittime	= snap->mapWait;
+				ent->mapdata->origetype = snap->mapOrigType;
+			}
+
+			if ( ent->s.eType == ET_Q3F_HUD ) {
+				G_Q3F_UpdateHUD( ent );
+			}
+			trap_LinkEntity( ent );
+		} else if ( snap->freed ) {
+			if ( !snap->spawnVars ||
+				 !G_Q3F_PrematchRecreateFromSpawnVars( ent, snap->spawnVars, snap->spawnIndex ) ) {
+				clean = qfalse;
+			}
+		} else {
+			clean = qfalse;
+		}
+
+		if ( snap->spawnVars ) {
+			G_Q3F_KeyPairArrayDestroy( snap->spawnVars );
+		}
+		G_Free( snap );
+	}
+
+	level.prematchJournal = NULL;
+	level.prematchDirty |= ( clean ? qfalse : qtrue );
+	return clean;
 }
 
 /*
 ================
 G_Q3F_PrematchTriggerAllowed
 
-Low-risk prematch policy: normal doors and their generated door_trigger touch
-entities stay usable, and backpack-style goalinfos are allowed. Flags/carryables,
-capture goalinfos, buttons and scoring actions stay blocked. Target chains
-spawned by a backpack may still be gated unless those targets are themselves
-doors/spawn points/target_* entities.
-This cannot distinguish a security button disguised as a door; maps that do
-that need a dedicated flag/key convention later.
+Allow all map interactions during prematch/halftime except carryable flags and
+target_command (map/nextmap/intermission/ceasefire). Scoring is blocked by the
+match-state guards; changed map entities are restored by the prematch journal.
 ================
 */
 qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
@@ -148,30 +316,12 @@ qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
 		return qfalse;
 	}
 
-	if ( ent->s.eType == ET_Q3F_GOAL ) {
-		return G_Q3F_QuadIsPrematchGoalInfo( ent );
+	// The only entity that can bypass the round system with global commands.
+	if ( ent->classname && !Q_stricmp( ent->classname, "target_command" ) ) {
+		return qfalse;
 	}
 
-	if ( ent->classname ) {
-		if ( !Q_stricmp( ent->classname, "func_door" ) || !Q_stricmp( ent->classname, "func_door_rotating" ) ||
-			 !Q_stricmp( ent->classname, "door_trigger" ) ||
-			 !Q_stricmp( ent->classname, "info_player_deathmatch" ) ||
-			 !Q_stricmp( ent->classname, "info_player_targetspawn" ) ) {
-			return qtrue;
-		}
-		// Goalinfo/backpack target chains (relays, commands, give targets).
-		if ( !Q_stricmpn( ent->classname, "target_", 7 ) ) {
-			return qtrue;
-		}
-		// Conditional/navigation triggers (allowteams, enemy-agent criteria,
-		// trigger_multiple doors, teleports, pushes). Scoring is still blocked
-		// and the resulting entity state is reset at round start.
-		if ( !Q_stricmpn( ent->classname, "trigger_", 8 ) ) {
-			return qtrue;
-		}
-	}
-
-	return qfalse;
+	return qtrue;
 }
 
 /*
@@ -671,7 +821,7 @@ static void G_Q3F_QuadApplyObjectives( int attacker, int defender ) {
 	G_Q3F_UpdateHUDIcons();
 }
 
-static void G_Q3F_QuadResetClientStats( void ) {
+static void G_Q3F_QuadResetClientPenalties( void ) {
 	int i;
 
 	for ( i = 0; i < level.maxclients; i++ ) {
@@ -681,9 +831,6 @@ static void G_Q3F_QuadResetClientStats( void ) {
 		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
 			continue;
 		}
-		memset( &ent->client->pers.stats, 0, sizeof( ent->client->pers.stats ) );
-		ent->client->ps.persistant[PERS_SCORE] = 0;
-		ent->client->pers.goal_time		  = 0;
 
 		ent->client->sess.teamKillHeat	   = 0;
 		ent->client->sess.lastTeamKillTime = 0;
@@ -696,6 +843,23 @@ static void G_Q3F_QuadResetClientStats( void ) {
 				( g_q3f_teamlist[team].maxlives >= 0 ) ? g_q3f_teamlist[team].maxlives : -1;
 		}
 	}
+}
+
+static void G_Q3F_QuadResetClientStats( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		memset( &ent->client->pers.stats, 0, sizeof( ent->client->pers.stats ) );
+		ent->client->ps.persistant[PERS_SCORE] = 0;
+		ent->client->pers.goal_time		  = 0;
+	}
+
+	G_Q3F_QuadResetClientPenalties();
 }
 
 /*
@@ -791,6 +955,38 @@ static void G_Q3F_QuadResetMapEntities( void ) {
 	}
 }
 
+/*
+================
+G_Q3F_QuadCleanupRuntime
+
+Runtime entities are never journaled. Remove leftover prematch projectiles,
+grenades and dropped ET_ITEM backpacks/ammo boxes (FL_DROPPED_ITEM) so the
+round starts clean. Map-placed entities have spawnIndex > 0 and are skipped.
+================
+*/
+static void G_Q3F_QuadCleanupRuntime( void ) {
+	int i;
+
+	for ( i = 0; i < level.num_entities; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || ent->spawnIndex > 0 ) {
+			continue;
+		}
+
+		if ( ent->s.eType == ET_ITEM && ( ent->flags & FL_DROPPED_ITEM ) ) {
+			if ( ent->free ) {
+				void ( *freefn )( gentity_t * ) = ent->free;
+				freefn( ent );
+			}
+			if ( ent->inuse ) {
+				ent->free = NULL;
+				G_FreeEntity( ent );
+			}
+		}
+	}
+}
+
 static void G_Q3F_QuadFreeWarmupSpawns( void ) {
 	int i;
 
@@ -813,6 +1009,12 @@ static void G_Q3F_QuadSetRound( int round ) {
 	int requested;
 
 	level.quadStarting = qtrue;
+	level.prematchRestoring = qtrue;
+	level.prematchDirty		= qfalse;
+
+	if ( !G_Q3F_PrematchJournalRestore() ) {
+		G_Printf( "Quad mode: prematch journal could not fully restore the map; continuing best-effort.\n" );
+	}
 
 	if ( round == 1 ) {
 		requested = G_Q3F_QuadRequestedAttacker();
@@ -848,11 +1050,15 @@ static void G_Q3F_QuadSetRound( int round ) {
 
 	// Prematch cleanup happens before switching the state to PLAYING so the
 	// prematch damage guard covers any cleanup explosions.
+	G_Q3F_QuadCleanupClients();
+
 	if ( round == 1 ) {
-		G_Q3F_QuadCleanupClients();
 		G_Q3F_QuadResetClientStats();
 		G_Q3F_QuadFreeWarmupSpawns();
+	} else {
+		G_Q3F_QuadResetClientPenalties();
 	}
+	G_Q3F_QuadCleanupRuntime();
 	G_Q3F_QuadResetMapEntities();
 
 	level.quadRound		 = round;
@@ -890,6 +1096,9 @@ static void G_Q3F_QuadSetRound( int round ) {
 
 	G_Q3F_QuadApplyObjectives( level.quadAttacker, level.quadDefender );
 
+	level.quadStarting	  = qfalse;
+	level.prematchRestoring = qfalse;
+
 	trap_SendServerCommand( -1, va( "cp \"Quad round %i\n%s^7 attacks %s^7\n\"", round,
 									g_q3f_teamlist[level.quadAttacker].name,
 									g_q3f_teamlist[level.quadDefender].name ) );
@@ -905,6 +1114,12 @@ void G_Q3F_QuadStartMatch( void ) {
 	// Validate first; if this map has no usable two-team setup, fall through
 	// to a normal match instead of trying to run rounds.
 	if ( !G_Q3F_QuadValidate() ) {
+		level.prematchRestoring = qtrue;
+		level.prematchDirty		= qfalse;
+		if ( !G_Q3F_PrematchJournalRestore() ) {
+			G_Printf( "Quad mode: prematch journal could not fully restore the map; continuing best-effort.\n" );
+		}
+		level.prematchRestoring = qfalse;
 		G_SetMatchState( MATCH_STATE_PLAYING );
 		return;
 	}
@@ -922,9 +1137,18 @@ void G_Q3F_QuadHalftime( void ) {
 	level.quadHalftimeEnd	 = level.time + ( g_quadHalftime.integer > 0 ? g_quadHalftime.integer : 1 ) * 1000;
 
 	G_SetMatchState( MATCH_STATE_HALFTIME );
-	BeginIntermission();
-	trap_SetConfigstring( CS_INTERMISSION, va( "%i", level.time ) );
+
+	// No intermission state: players stay spawned and can move/class-change
+	// during the break. Clean up round-1 buildables/flag carries, then let
+	// the journal handle any map state they touch.
+	level.intermissiontime	 = 0;
+	level.intermissionQueued = 0;
+	level.readyToExit		 = qfalse;
+	trap_SetConfigstring( CS_INTERMISSION, "0" );
 	trap_SetConfigstring( CS_WARMUP, va( "%i", level.quadHalftimeEnd ) );
+
+	G_Q3F_QuadCleanupClients();
+	G_Q3F_QuadCleanupRuntime();
 
 	trap_SendServerCommand( -1, va( "cp \"HALFTIME\n%s^7 %i - %i %s^7\nRound 2 in %i seconds\n\"",
 									g_q3f_teamlist[level.quadAttacker].name, level.teamScores[level.quadAttacker],

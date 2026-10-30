@@ -186,8 +186,8 @@ void body_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int d
 void G_Q3F_RegisterTeamKill( gentity_t *attacker, gentity_t *obituary ) {
 	int			i;
 
-	// Prematch kills are for fun; never accumulate TK heat or bans for them.
-	if ( G_Q3F_MatchInPrematch() ) {
+	// Prematch/halftime kills are for fun; never accumulate TK heat or bans.
+	if ( G_Q3F_MatchInBreak() ) {
 		return;
 	}
 
@@ -633,10 +633,15 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 		return;
 	}
 
-	// Prematch: player-vs-player combat is allowed for fun, but world/hazard
-	// damage and damage to map entities stays disabled. Scoring is already
-	// blocked by the match-state guards.
-	if ( G_Q3F_MatchInPrematch() ) {
+	// No combat damage while round setup/cleanup is running.
+	if ( level.prematchRestoring ) {
+		return;
+	}
+
+	// Prematch/halftime: player-vs-player combat is allowed for fun, but
+	// world/hazard damage and damage to map entities stays disabled. Scoring
+	// is already blocked by the match-state guards.
+	if ( G_Q3F_MatchInBreak() ) {
 		if ( !targ->client || !attacker || !attacker->client ) {
 			return;
 		}
