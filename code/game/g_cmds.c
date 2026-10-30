@@ -3830,28 +3830,11 @@ void ClientCommand( int clientNum ) {
 		return;
 	}
 
-	// Quad halftime: let players choose their second-half class while the
-	// intermission scoreboard is up. The choice is applied by the round 2
-	// respawn. Players without a class yet wait until round 2 starts.
-	if ( level.quadHalftime ) {
-		if ( Q_stricmp( cmd, "changeclass" ) == 0 ) {
-			G_Q3F_SendClassMenu( ent, 0 );
-			return;
-		}
-		if ( ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL &&
-			 G_Q3F_ChangeClassCommand( ent, cmd ) ) {
-			return;
-		}
-	}
-
-	// Prematch/halftime: keep players spawned and able to move/shoot, but
-	// block map-altering actions until the round starts.
+	// Prematch/halftime: only block flag interaction. Everything else is
+	// allowed; round setup cleans up builds/projectiles/dropped items and the
+	// prematch journal restores map state.
 	if ( G_Q3F_MatchInBreak() ) {
-		if ( !Q_stricmp( cmd, "build" ) || !Q_stricmp( cmd, "destroy" ) || !Q_stricmp( cmd, "charge" ) ||
-			 !Q_stricmp( cmd, "togglecharge" ) || !Q_stricmp( cmd, "togglesentry" ) ||
-			 !Q_stricmp( cmd, "togglesupply" ) || !Q_stricmp( cmd, "supply" ) || !Q_stricmp( cmd, "special" ) ||
-			 !Q_stricmp( cmd, "dropflag" ) || !Q_stricmp( cmd, "useflag" ) || !Q_stricmp( cmd, "discard_etf" ) ||
-			 !Q_stricmp( cmd, "dropammo" ) || !Q_stricmp( cmd, "dropammoto" ) ) {
+		if ( !Q_stricmp( cmd, "dropflag" ) || !Q_stricmp( cmd, "useflag" ) ) {
 			return;
 		}
 	}
