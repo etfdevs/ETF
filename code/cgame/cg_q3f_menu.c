@@ -152,6 +152,12 @@ void CG_Q3F_MenuCancel( qboolean command ) {
 	cg.usingSupplystation = 0;
 }
 
+void CG_Q3F_CancelReadyMenu( void ) {
+	if ( menustate == Q3F_MENUSTATE_READY && !Q_stricmp( menu_menuname, "menubox_ready" ) ) {
+		CG_Q3F_MenuCancel( qfalse );
+	}
+}
+
 qboolean CG_Q3F_MenuChoice( int choice ) {
 	// 'choose' a menu option from a weapon option... returns
 	// qtrue if it selected something, or qfalse to indicate

@@ -49,6 +49,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // void CG_Q3F_MenuDraw(void);						// Render menu every frame
 void CG_Q3F_MenuInit( void );				// Prepare a new menu
 void CG_Q3F_MenuCancel( qboolean command ); // 'Cancel' a menu
+void CG_Q3F_CancelReadyMenu( void );		// Close the ready-up menu if it is showing
 void CG_Q3F_MenuCommand( void );			// Process a menu command
 // void CG_Q3F_UserMenuCommand( void );		// Display a user menu
 qboolean CG_Q3F_MenuChoice( int choice );				 // Select a menu option (called from weapon)

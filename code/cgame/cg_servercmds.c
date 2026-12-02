@@ -235,6 +235,9 @@ static void CG_ParseMatchState( void ) {
 	int oldstate = cg.matchState;
 
 	cg.matchState = Q_atoi( CG_ConfigString( CS_MATCH_STATE ) );
+	if ( cg.matchState != MATCH_STATE_READYUP ) {
+		CG_Q3F_CancelReadyMenu();
+	}
 	if ( cg.matchState == oldstate ) {
 		return;
 	}
