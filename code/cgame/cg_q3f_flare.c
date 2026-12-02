@@ -532,18 +532,14 @@ void CG_RenderSunflares( void ) {
 			// determine if the sunflare is visible
 			CG_Trace( &trace, gFlareRefDef->vieworg, NULL, NULL, target, cg.snap->ps.clientNum,
 					  CONTENTS_SOLID | CONTENTS_BODY );
-			if ( trace.entityNum != ENTITYNUM_NONE ) {
-				VectorSubtract( target, trace.endpos, trace.endpos );
-				/*if( trace.endpos[0] > 4 || trace.endpos[0] < -4 ||
-					trace.endpos[1] > 4 || trace.endpos[1] < -4 ||
-					trace.endpos[2] > 4 || trace.endpos[2] < -4 ) {
-
-					if( !(trace.surfaceFlags & SURF_SKY) );
-						obscured = 1;
-				}*/
-				// BirdDawg:: added the SURF_NODRAW check to avoid thinking it's obscured by weapclip
-				if ( trace.fraction < 1.0 && !( trace.surfaceFlags & SURF_SKY ) &&
-					 !( trace.surfaceFlags & SURF_NODRAW ) ) {
+			if ( trace.entityNum == ENTITYNUM_NONE ) {
+				// nothing was hit, so there is no sky to see the sun against
+				obscured = 1;
+			} else if ( trace.fraction < 1.0f && !( trace.surfaceFlags & SURF_SKY ) ) {
+				// BirdDawg: a weapon clip is invisible, so a world clip over the sky shouldn't hide the flare.
+				// A clip surface on a brush entity can be an outer face of a visible brush though (such as
+				// the grate hatch doors on Sunburn), so it still has to obscure the flare.
+				if ( !( trace.surfaceFlags & SURF_NODRAW ) || trace.entityNum != ENTITYNUM_WORLD ) {
 					obscured = 1;
 				}
 			}
@@ -551,7 +547,7 @@ void CG_RenderSunflares( void ) {
 
 		// fade in?
 		if ( !gFlareFadeTime && obscured ) {
-			return;
+			continue;
 		}
 		if ( gFlareFadeTime ) {
 			if ( !obscured ) {
@@ -593,7 +589,7 @@ void CG_RenderSunflares( void ) {
 			fadeValue = *gFlareFadeValue;
 		}
 		if ( fadeValue <= 0 ) {
-			return;
+			continue;
 		}
 
 		// attenuate
