@@ -1116,6 +1116,11 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 	// clear everything
 	memset( &cgs, 0, sizeof( cgs ) );
 	memset( &cg, 0, sizeof( cg ) );
+
+	// Initialize the custom command buffer tracker
+	cg.lastCachedCmdNum = trap_GetCurrentCmdNumber();
+
+	// Continue with clearing
 	memset( cg_entities, 0, sizeof( cg_entities ) );
 	memset( cg_weapons, 0, sizeof( cg_weapons ) );
 	memset( cg_items, 0, sizeof( cg_items ) );

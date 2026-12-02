@@ -624,6 +624,7 @@ to ease the jerk.
 */
 void CG_PredictPlayerState( void ) {
 	int			  cmdNum, current;
+	int			  cacheIdx;
 	playerState_t oldPlayerState;
 	qboolean	  moved;
 	usercmd_t	  oldestCmd;
@@ -682,11 +683,24 @@ void CG_PredictPlayerState( void ) {
 
 	current = trap_GetCurrentCmdNumber();
 
+	// Catch up our custom buffer with the engine's incoming commands
+	for ( cacheIdx = cg.lastCachedCmdNum + 1; cacheIdx <= current; cacheIdx++ ) {
+		usercmd_t cmd;
+		if ( trap_GetUserCmd( cacheIdx, &cmd ) ) {
+			cg.cmdBuffer[cacheIdx & CG_CMD_BUFFER_MASK] = cmd;
+		}
+	}
+	cg.lastCachedCmdNum = current;
+
 	// if we don't have the commands right after the snapshot, we
 	// can't accurately predict a current position, so just freeze at
 	// the last good position we had
-	cmdNum = current - CMD_BACKUP + 1;
-	trap_GetUserCmd( cmdNum, &oldestCmd );
+	cmdNum = current - CG_CMD_BUFFER_SIZE + 1;
+	if ( cmdNum <= cg.lastCachedCmdNum && cmdNum > cg.lastCachedCmdNum - CG_CMD_BUFFER_SIZE ) {
+		oldestCmd = cg.cmdBuffer[cmdNum & CG_CMD_BUFFER_MASK];
+	} else {
+		trap_GetUserCmd( cmdNum, &oldestCmd );
+	}
 	if ( oldestCmd.serverTime > cg.snap->ps.commandTime &&
 		 oldestCmd.serverTime < cg.time ) { // special check for map_restart
 		if ( cg_showmiss.integer ) {
@@ -739,7 +753,7 @@ void CG_PredictPlayerState( void ) {
 			// do a full predict
 			cg.lastPredictedCommand = 0;
 			cg.stateTail			= cg.stateHead;
-			predictCmd				= current - CMD_BACKUP + 1;
+			predictCmd				= current - CG_CMD_BUFFER_SIZE + 1;
 		}
 		// cg.physicsTime is the current snapshot's serverTime
 		// if it's the same as the last one
@@ -787,7 +801,7 @@ void CG_PredictPlayerState( void ) {
 				// do a full predict
 				cg.lastPredictedCommand = 0;
 				cg.stateTail			= cg.stateHead;
-				predictCmd				= current - CMD_BACKUP + 1;
+				predictCmd				= current - CG_CMD_BUFFER_SIZE + 1;
 			}
 		}
 
@@ -799,10 +813,14 @@ void CG_PredictPlayerState( void ) {
 
 	// run cmds
 	moved = qfalse;
-	for ( cmdNum = current - CMD_BACKUP + 1; cmdNum <= current; cmdNum++ ) {
+	for ( cmdNum = current - CG_CMD_BUFFER_SIZE + 1; cmdNum <= current; cmdNum++ ) {
 
 		// get the command
-		trap_GetUserCmd( cmdNum, &cg_pmove.cmd );
+		if ( cmdNum <= cg.lastCachedCmdNum && cmdNum > cg.lastCachedCmdNum - CG_CMD_BUFFER_SIZE ) {
+			cg_pmove.cmd = cg.cmdBuffer[cmdNum & CG_CMD_BUFFER_MASK];
+		} else {
+			trap_GetUserCmd( cmdNum, &cg_pmove.cmd );
+		}
 
 		// don't do anything if the time is before the snapshot player time
 		if ( cg_pmove.cmd.serverTime <= cg.predictedPlayerState.commandTime ) {

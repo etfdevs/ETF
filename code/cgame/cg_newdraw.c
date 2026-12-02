@@ -722,9 +722,16 @@ static void CG_DrawDisconnect( rectDef_t *rect ) {
 		return;
 	}
 
-	// draw the phone jack if we are completely past our buffers
-	cmdNum = trap_GetCurrentCmdNumber() - CMD_BACKUP + 1;
-	trap_GetUserCmd( cmdNum, &cmd );
+	// draw the phone jack if we are completely past our expanded cgame buffers
+	cmdNum = trap_GetCurrentCmdNumber() - CG_CMD_BUFFER_SIZE + 1;
+
+	// Fetch from our expanded cgame buffer instead of the engine
+	if ( cmdNum <= cg.lastCachedCmdNum && cmdNum > cg.lastCachedCmdNum - CG_CMD_BUFFER_SIZE ) {
+		cmd = cg.cmdBuffer[cmdNum & CG_CMD_BUFFER_MASK];
+	} else {
+		trap_GetUserCmd( cmdNum, &cmd );
+	}
+
 	if ( cmd.serverTime <= cg.snap->ps.commandTime || cmd.serverTime > cg.time ) { // special check for map_restart
 		return;
 	}

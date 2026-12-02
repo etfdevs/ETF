@@ -550,6 +550,10 @@ static void CG_MapRestart( void ) {
 		CG_MatchLogAddLine( "info map_restart\n" );
 	}
 
+	// Inside CG_MapRestart
+	memset( cg.cmdBuffer, 0, sizeof( cg.cmdBuffer ) );
+	cg.lastCachedCmdNum = trap_GetCurrentCmdNumber();
+
 	cg.centerPrintTime = 0;
 	cg.zoomTime		   = 0;
 

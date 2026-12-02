@@ -531,8 +531,12 @@ typedef struct {
 // occurs, and they will have visible effects for #define STEP_TIME or whatever msec after
 
 #define MAX_PREDICTED_EVENTS 16
+
+#define CG_CMD_BUFFER_SIZE 256
+#define CG_CMD_BUFFER_MASK ( CG_CMD_BUFFER_SIZE - 1 )
+
 // unlagged - optimized prediction
-#define NUM_SAVED_STATES ( CMD_BACKUP + 2 )
+#define NUM_SAVED_STATES ( CG_CMD_BUFFER_SIZE + 2 )
 
 #define MAX_BASICCHAT_STRINGS 4
 #define MAX_TEAMCHAT_STRINGS  8
@@ -931,6 +935,10 @@ typedef struct {
 	char		 matchLogFileName[MAX_QPATH];
 
 	qboolean serverRespawning;
+
+	// Custom usercmd cache for high ping/fps prediction
+	int		  lastCachedCmdNum;
+	usercmd_t cmdBuffer[CG_CMD_BUFFER_SIZE];
 } cg_t;
 
 // all of the model, shader, and sound references that are
