@@ -44,8 +44,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "cg_q3f_menu.h"
-#include "../game/bg_q3f_playerclass.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_playerclass.h"
 #include "cg_q3f_mapselect.h"
 
 static int		menustate, menutime, menuchoice, menuchoicetime /*, menuslidetime*/;

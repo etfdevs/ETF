@@ -36,13 +36,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 // cg_view.c -- setup all the parameters (position, angle, etc)
 // for a 3D rendering
-#include "../game/bg_q3f_playerclass.h"
-#include "../game/bg_q3f_splines.h"
 #include "cg_local.h"
 #include "cg_q3f_grenades.h"
-#include "cg_q3f_mapselect.h"
-#include "cg_q3f_menu.h"
 #include "cg_q3f_sounddict.h"
+#include "cg_q3f_menu.h"
+#include "cg_q3f_mapselect.h"
+#include "../game/bg_q3f_playerclass.h"
+#include "../game/bg_q3f_splines.h"
 
 /*
 =============================================================================

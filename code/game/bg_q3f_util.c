@@ -40,10 +40,10 @@ Clip Handling Functions			-- JT
 ===============
 */
 
-#include "bg_q3f_util.h"
+#include "g_local.h"
 #include "../api/et/q_shared.h"
 #include "bg_public.h"
-#include "g_local.h"
+#include "bg_q3f_util.h"
 
 /* Weapons are:
 	WP_NONE,

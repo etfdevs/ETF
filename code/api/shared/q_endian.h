@@ -85,8 +85,8 @@ void CopyLongSwap( void *dest, void *src );
 
 #elif defined( __NetBSD__ )
 
-#include <machine/bswap.h>
 #include <sys/types.h>
+#include <machine/bswap.h>
 #if defined( __BSWAP_RENAME ) && !defined( __bswap_32 )
 #define ShortSwap( x )	  bswap16( x )
 #define LongSwap( x )	  bswap32( x )

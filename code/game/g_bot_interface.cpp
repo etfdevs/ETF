@@ -3,8 +3,8 @@
  *
  */
 
-#include <iomanip>
 #include <sstream>
+#include <iomanip>
 
 extern "C" {
 #include "g_bot_interface.h"

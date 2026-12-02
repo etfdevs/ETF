@@ -34,13 +34,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
-#include "../game/bg_local.h"
-#include "../game/bg_q3f_util.h"
-#include "../game/bg_q3f_weapon.h"
-#include "../ui_new/ui_shared.h"
 #include "cg_local.h"
-#include "cg_q3f_menu.h"
 #include "cg_q3f_scanner.h"
+#include "cg_q3f_menu.h"
+#include "../game/bg_local.h"
+#include "../ui_new/ui_shared.h"
+#include "../game/bg_q3f_weapon.h"
+#include "../game/bg_q3f_util.h"
 
 // slothy
 #define DAMAGE_Q3F_SHELL	 0x00000040 // Shell damage

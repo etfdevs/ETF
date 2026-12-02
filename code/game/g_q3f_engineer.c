@@ -56,11 +56,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 //  timestamp			When to start a new check for an idling sound/movement
 //  splashDamage			The current timestamp controls an idling movement
 
-#include "bg_q3f_util.h"
 #include "g_local.h"
-#include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_team.h"
+#include "g_q3f_mapents.h"
+#include "bg_q3f_util.h"
 
 #include "g_bot_interface.h"
 #ifdef DREVIL_BOT_SUPPORT

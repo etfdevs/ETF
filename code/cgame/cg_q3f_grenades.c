@@ -40,9 +40,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	Server-side functions for handling grenades
 */
 
+#include "cg_local.h"
 #include "cg_q3f_grenades.h"
 #include "../game/bg_q3f_playerclass.h"
-#include "cg_local.h"
 
 /*
 **	Rendering functions for grenades

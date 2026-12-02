@@ -39,9 +39,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "g_q3f_scanner.h"
+#include "g_local.h"
 #include "bg_q3f_playerclass.h"
 #include "g_bot_interface.h"
-#include "g_local.h"
 
 void G_Q3F_Check_Scanner( struct gentity_s *ent ) {
 	gclient_t *client;

@@ -41,8 +41,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **
 */
 
-#include "g_q3f_mapdata.h"
 #include "g_local.h"
+#include "g_q3f_mapdata.h"
 
 q3f_array_t *G_Q3F_ArrayCreate( void ) {
 	// Create a new array and data for it.

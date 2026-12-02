@@ -37,8 +37,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // bg_slidemove.c -- part of bg_pmove functionality
 
 #include "../api/et/q_shared.h"
-#include "bg_local.h"
 #include "bg_public.h"
+#include "bg_local.h"
 
 /*
 

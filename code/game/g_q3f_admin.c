@@ -42,10 +42,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "g_q3f_admin.h"
-#include "g_bot_interface.h"
-#include "g_q3f_mapselect.h"
-#include "g_q3f_playerclass.h"
 #include "g_q3f_team.h"
+#include "g_q3f_playerclass.h"
+#include "g_q3f_mapselect.h"
+#include "g_bot_interface.h"
 
 /*
 ==============================================================================

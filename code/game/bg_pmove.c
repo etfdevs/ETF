@@ -38,11 +38,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // takes a playerstate and a usercmd as input and returns a modifed playerstate
 
 #include "../api/et/q_shared.h"
-#include "bg_local.h"
 #include "bg_public.h"
+#include "bg_local.h"
 #include "bg_q3f_playerclass.h"
-#include "bg_q3f_util.h"
 #include "bg_q3f_weapon.h"
+#include "bg_q3f_util.h"
 
 pmove_t *pm;
 pml_t	 pml;

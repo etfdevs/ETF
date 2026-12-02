@@ -35,10 +35,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 // cg_weapons.c -- events and effects dealing with weapons
-#include "../game/bg_q3f_playerclass.h"
-#include "../game/bg_q3f_util.h"
-#include "../game/bg_q3f_weapon.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_playerclass.h"
+#include "../game/bg_q3f_weapon.h"
+#include "../game/bg_q3f_util.h"
 #include "cg_q3f_menu.h"
 
 weaponInfo_t *CG_Q3F_GetWeaponStruct( int clsnum, int weapon );

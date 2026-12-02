@@ -45,8 +45,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __G_Q3F_TEAM_H__
 #define __G_Q3F_TEAM_H__
 
-#include "bg_q3f_playerclass.h"
 #include "g_local.h"
+#include "bg_q3f_playerclass.h"
 
 typedef struct g_q3f_teaminfo_s {
 	// char *name, *description, *classmenu, *maphelp;

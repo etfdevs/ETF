@@ -36,10 +36,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 // cg_ents.c -- present snapshot entities, happens every single frame
 
-#include "../game/bg_q3f_weapon.h"
 #include "cg_local.h"
 #include "cg_q3f_grenades.h"
 #include "cg_q3f_scanner.h"
+#include "../game/bg_q3f_weapon.h"
 
 /*
 ======================

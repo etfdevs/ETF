@@ -37,9 +37,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __UI_SHARED_H__
 #define __UI_SHARED_H__
 
-#include "../api/et/keycodes.h"
 #include "../api/et/q_shared.h"
 #include "../api/et/tr_types.h"
+#include "../api/et/keycodes.h"
 
 #include "../../assets/ui/menudef.h"
 

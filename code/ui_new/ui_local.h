@@ -37,13 +37,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __UI_LOCAL_H__
 #define __UI_LOCAL_H__
 
-#include "../api/et/keycodes.h"
 #include "../api/et/q_shared.h"
 #include "../api/et/tr_types.h"
 #include "../api/et/ui_public.h"
-#include "../cgame/cg_q3f_f2r.h"
+#include "../api/et/keycodes.h"
 #include "../game/bg_public.h"
 #include "../game/bg_q3f_playerclass.h"
+#include "../cgame/cg_q3f_f2r.h"
 #include "ui_shared.h"
 
 // global display context

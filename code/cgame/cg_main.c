@@ -35,10 +35,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 // cg_main.c -- initialization and primary entry point for cgame
-#include "../game/bg_q3f_playerclass.h"
 #include "cg_local.h"
-#include "cg_q3f_menu.h"
+#include "../game/bg_q3f_playerclass.h"
 #include "cg_q3f_scriptlib.h"
+#include "cg_q3f_menu.h"
 
 #include "../ui_new/ui_shared.h"
 displayContextDef_t cgDC;

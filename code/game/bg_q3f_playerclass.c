@@ -41,11 +41,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **
 */
 
-#include "bg_q3f_playerclass.h"
+#include "g_local.h"
 #include "bg_local.h"
 #include "bg_public.h"
+#include "bg_q3f_playerclass.h"
 #include "bg_q3f_grenades.h"
-#include "g_local.h"
 
 #define Q3F_CLASS_MAXSPEED_SCALE 1.00 // 1.05	// Scale the class speeds by this amount
 

@@ -44,9 +44,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #endif
 
 #ifdef __linux__
-#include <limits.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <limits.h>
 #ifndef PAGE_SIZE
 #define PAGE_SIZE 4096
 #endif

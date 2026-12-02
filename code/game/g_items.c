@@ -34,10 +34,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
-#include "bg_q3f_playerclass.h"
 #include "g_local.h"
-#include "g_q3f_flag.h"
+#include "bg_q3f_playerclass.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_flag.h"
 
 /*
 

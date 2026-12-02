@@ -39,9 +39,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // following another player or playing back a demo, it will be checked
 // when the snapshot transitions like all the other entities
 
-#include "../game/bg_q3f_playerclass.h"
-#include "../game/bg_q3f_weapon.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_weapon.h"
+#include "../game/bg_q3f_playerclass.h"
 #include "cg_q3f_menu.h"
 
 /*

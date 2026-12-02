@@ -40,8 +40,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	Server-side code for panels.
 */
 
-#include "bg_public.h"
 #include "g_local.h"
+#include "bg_public.h"
 #include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
 

@@ -37,9 +37,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 //
 // string allocation/managment
 
+#include "cg_local.h"
 #include "cg_q3f_scriptlib.h"
 #include "../ui_new/ui_shared.h"
-#include "cg_local.h"
 
 //////////////////////////////////
 // Memory Handling

@@ -42,8 +42,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "bg_q3f_weapon.h"
-#include "bg_public.h"
 #include "bg_q3f_playerclass.h"
+#include "bg_public.h"
 #include "bg_q3f_util.h"
 
 bg_q3f_weapon_t bg_q3f_weapon_none = {

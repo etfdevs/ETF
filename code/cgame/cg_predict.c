@@ -39,8 +39,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // ahead the client's movement.
 // It also handles local physics interaction, like fragments bouncing off walls
 
-#include "../game/bg_q3f_playerclass.h" // RR2DO2
 #include "cg_local.h"
+#include "../game/bg_q3f_playerclass.h" // RR2DO2
 
 static pmove_t cg_pmove;
 

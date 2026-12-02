@@ -34,17 +34,17 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
-#include "bg_q3f_playerclass.h"
-#include "bg_q3f_util.h"
 #include "g_local.h"
-#include "g_q3f_admin.h"
-#include "g_q3f_charge.h"
-#include "g_q3f_flag.h"
+#include "bg_q3f_playerclass.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_flag.h"
+#include "g_q3f_weapon.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_scanner.h"
+#include "g_q3f_charge.h"
 #include "g_q3f_team.h"
-#include "g_q3f_weapon.h"
+#include "bg_q3f_util.h"
+#include "g_q3f_admin.h"
 
 #include "g_bot_interface.h"
 /*

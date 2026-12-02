@@ -38,12 +38,12 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // g_weapon.c
 // perform the server side effects of a weapon firing
 
-#include "bg_q3f_playerclass.h"
-#include "g_bot_interface.h"
 #include "g_local.h"
-#include "g_q3f_eventlog.h"
-#include "g_q3f_mapents.h"
 #include "g_q3f_weapon.h"
+#include "bg_q3f_playerclass.h"
+#include "g_q3f_mapents.h"
+#include "g_q3f_eventlog.h"
+#include "g_bot_interface.h"
 
 // Some useful variables
 vec3_t tracebox_1_mins = { -1, -1, -1 };

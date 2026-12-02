@@ -44,8 +44,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __G_Q3F_MAPENTS_H__
 #define __G_Q3F_MAPENTS_H__
 
-#include "../api/et/q_shared.h"
 #include "g_local.h"
+#include "../api/et/q_shared.h"
 #include "g_q3f_mapdata.h"
 
 #define Q3F_NOBUILD_AUTOSENTRY	  0x01

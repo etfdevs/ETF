@@ -181,8 +181,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #if defined( __APPLE__ ) || defined( __APPLE_CC__ )
 
-#include <machine/endian.h>
 #include <sys/types.h>
+#include <machine/endian.h>
 
 #define OS_STRING "macOS"
 #undef DLL_EXT
@@ -206,8 +206,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #if defined( __FreeBSD__ ) || defined( __NetBSD__ ) || defined( __OpenBSD__ )
 
-#include <machine/endian.h>
 #include <sys/types.h>
+#include <machine/endian.h>
 
 #if defined( __FreeBSD__ )
 #define OS_STRING "freebsd"

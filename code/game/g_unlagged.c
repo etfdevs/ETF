@@ -34,8 +34,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
-#include "bg_local.h"
 #include "g_local.h"
+#include "bg_local.h"
 #include "g_q3f_mapents.h"
 
 qboolean Q3F_IsSpectator( struct gclient_s *client );

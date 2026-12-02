@@ -37,16 +37,16 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // cg_draw.c -- draw all of the graphical elements during
 // active (after loading) gameplay
 
-#include "../api/et/ui_public.h"
-#include "../game/bg_local.h"
-#include "../game/bg_q3f_playerclass.h"
-#include "../game/bg_q3f_util.h"
-#include "../game/bg_q3f_weapon.h"
-#include "../ui_new/ui_shared.h"
 #include "cg_local.h"
-#include "cg_q3f_mapselect.h"
+#include "../game/bg_local.h"
+#include "../game/bg_q3f_weapon.h"
+#include "../game/bg_q3f_util.h"
+#include "../api/et/ui_public.h"
 #include "cg_q3f_menu.h"
 #include "cg_q3f_scanner.h"
+#include "../game/bg_q3f_playerclass.h"
+#include "cg_q3f_mapselect.h"
+#include "../ui_new/ui_shared.h"
 
 extern int menuCount;
 

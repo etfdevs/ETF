@@ -41,8 +41,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	or gun turrets.
 */
 
-#include "../game/bg_q3f_controllable.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_controllable.h"
 
 #define CUSTOM_ITEM_MAX	  32
 #define CUSTOM_STRING_MAX 2048

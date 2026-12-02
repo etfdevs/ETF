@@ -42,11 +42,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __Q_COLOR_H__
 #define __Q_COLOR_H__
 
-#include "q_math.h"
+#include <string.h>
+#include <ctype.h>
 #include "q_primitives.h"
 #include "q_string.h"
-#include <ctype.h>
-#include <string.h>
+#include "q_math.h"
 
 #if defined( __cplusplus )
 extern "C" {

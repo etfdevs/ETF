@@ -145,29 +145,29 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define FORMAT_PRINTF( x, y ) /* nothing */
 #endif
 
+#include "../shared/q_math.h"
+#include "../shared/q_rand.h"
 #include "../shared/q_bit.h"
 #include "../shared/q_color.h"
-#include "../shared/q_math.h"
-#include "../shared/q_path.h"
-#include "../shared/q_rand.h"
 #include "../shared/q_string.h"
+#include "../shared/q_path.h"
 
 #include <assert.h>
-#include <ctype.h>
-#include <errno.h>
-#include <float.h>
-#include <limits.h>
 #include <math.h>
-#include <stdarg.h>
-#include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <stdarg.h>
 #include <string.h>
-#include <sys/stat.h> // rain
+#include <stdlib.h>
 #include <time.h>
+#include <ctype.h>
+#include <limits.h>
+#include <errno.h>
+#include <stddef.h>
+#include <sys/stat.h> // rain
+#include <float.h>
 
-#include "../shared/q_platform.h"
 #include "../shared/q_primitives.h"
+#include "../shared/q_platform.h"
 
 typedef union fileBuffer_u {
 	void *v;

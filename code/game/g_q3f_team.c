@@ -42,8 +42,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	what bg_q3f_team.c/h is for.
 */
 
-#include "g_q3f_team.h"
 #include "g_local.h"
+#include "g_q3f_team.h"
 #include "g_q3f_mapents.h"
 
 g_q3f_teaminfo_t g_q3f_teamlist[Q3F_TEAM_NUM_TEAMS]; // Array of teaminfo structures

@@ -34,8 +34,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
-#include "../game/bg_q3f_grenades.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_grenades.h"
 
 /*
 =======================

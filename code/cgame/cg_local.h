@@ -37,18 +37,18 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __CG_LOCAL_H__
 #define __CG_LOCAL_H__
 
-#include "../api/et/cg_public.h"
 #include "../api/et/q_shared.h"
 #include "../api/et/tr_types.h"
 #include "../game/bg_public.h"
-#include "../game/bg_q3f_flyby.h"
+#include "../api/et/cg_public.h"
 #include "../game/bg_q3f_playerclass.h"
 #include "../game/bg_q3f_splines.h"
-#include "../ui_new/ui_shared.h"
-#include "cg_q3f_f2r.h"
+#include "../game/bg_q3f_flyby.h"
 #include "cg_q3f_flyby.h"
-#include "cg_q3f_scriptlib.h"
 #include "cg_q3f_spirit.h"
+#include "cg_q3f_f2r.h"
+#include "cg_q3f_scriptlib.h"
+#include "../ui_new/ui_shared.h"
 
 // The entire cgame module is unloaded and reloaded on each level change,
 // so there is NO persistant data between levels on the client side.

@@ -4,9 +4,9 @@
 // #define DREVIL_BOT_SUPPORT
 #ifdef DREVIL_BOT_SUPPORT
 
-#include "ETF_Config.h"
-#include "Omni-Bot_Events.h"
 #include "Omni-Bot_Types.h"
+#include "Omni-Bot_Events.h"
+#include "ETF_Config.h"
 
 int	 Bot_Interface_Init( void );
 int	 Bot_Interface_Shutdown( void );

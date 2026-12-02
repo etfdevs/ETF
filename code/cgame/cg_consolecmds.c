@@ -37,12 +37,12 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // cg_consolecmds.c -- text commands typed in at the local console, or
 // executed by a key binding
 
-#include "../game/bg_q3f_playerclass.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_playerclass.h"
 #include "cg_q3f_grenades.h"
+#include "cg_q3f_sounddict.h"
 #include "cg_q3f_menu.h"
 #include "cg_q3f_scriptlib.h"
-#include "cg_q3f_sounddict.h"
 
 extern int menuCount;
 

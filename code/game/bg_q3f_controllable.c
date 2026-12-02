@@ -41,10 +41,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	as vehicles or gun turrets.
 */
 
-#include "bg_q3f_controllable.h"
 #include "../api/et/q_shared.h"
-#include "bg_local.h"
 #include "bg_public.h"
+#include "bg_local.h"
+#include "bg_q3f_controllable.h"
 
 /******************************************************************************
 ***** Data for controllable objects.

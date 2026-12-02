@@ -39,11 +39,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __G_LOCAL_H__
 #define __G_LOCAL_H__
 
-#include "../api/et/g_public.h"
 #include "../api/et/q_shared.h"
 #include "bg_public.h"
 #include "bg_q3f_flyby.h"
 #include "bg_q3f_grenades.h"
+#include "../api/et/g_public.h"
 #include "g_q3f_mapdata.h"
 
 //==================================================================

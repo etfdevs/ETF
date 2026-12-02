@@ -42,8 +42,8 @@ USER INTERFACE MAIN
 =======================================================================
 */
 
-#include "../game/bg_q3f_playerclass.h"
 #include "ui_local.h"
+#include "../game/bg_q3f_playerclass.h"
 
 uiInfo_t   uiInfo;
 extern int menuCount;

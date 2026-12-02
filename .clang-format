@@ -7,6 +7,12 @@ IndentWidth: 4
 TabWidth: 4
 ColumnLimit: 120
 
+# Include order is semantic in this codebase: several headers depend on types
+# and macros from headers included before them.  Never let clang-format sort or
+# regroup them.
+SortIncludes: Never
+IncludeBlocks: Preserve
+
 # Brace Placement (Attached)
 BreakBeforeBraces: Attach
 IndentCaseLabels: true

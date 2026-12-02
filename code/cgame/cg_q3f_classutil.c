@@ -41,8 +41,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **
 */
 
-#include "../game/bg_q3f_playerclass.h"
 #include "cg_local.h"
+#include "../game/bg_q3f_playerclass.h"
 
 void CG_Q3F_PlayClassnameSound( int clsnum, qboolean xian ) {
 	// Play a classname sample if available

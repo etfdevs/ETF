@@ -42,8 +42,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #ifndef __Q_MATH_H__
 #define __Q_MATH_H__
 
-#include "q_platform.h" // for ID_INLINE
 #include "q_primitives.h"
+#include "q_platform.h" // for ID_INLINE
 
 #if defined( __cplusplus )
 extern "C" {

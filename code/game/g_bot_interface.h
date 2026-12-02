@@ -9,13 +9,13 @@
 #ifdef BUILD_BOTS
 
 // #include "q_shared.h"
-#include "bg_q3f_util.h"
 #include "g_local.h"
 #include "g_q3f_flag.h"
-#include "g_q3f_mapents.h"
-#include "g_q3f_playerclass.h"
 #include "g_q3f_team.h"
+#include "g_q3f_playerclass.h"
 #include "g_q3f_weapon.h"
+#include "g_q3f_mapents.h"
+#include "bg_q3f_util.h"
 
 // #define NO_BOT_SUPPORT
 

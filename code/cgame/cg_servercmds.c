@@ -38,13 +38,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // these are processed at snapshot transition time, so there will definately
 // be a valid snapshot this frame
 
-#include "../../assets/ui/menudef.h"
-#include "../game/bg_q3f_weapon.h"
 #include "cg_local.h"
-#include "cg_q3f_grenades.h"
-#include "cg_q3f_mapselect.h"
 #include "cg_q3f_menu.h"
 #include "cg_q3f_sounddict.h"
+#include "cg_q3f_mapselect.h"
+#include "cg_q3f_grenades.h"
+#include "../game/bg_q3f_weapon.h"
+#include "../../assets/ui/menudef.h"
 
 void CG_IntermissionScoreDump( void );
 
