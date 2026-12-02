@@ -98,9 +98,9 @@ qboolean UMC_ReadLineSkipEmpty( fileHandle_t f, int *bytesread, int filelen, cha
 		}
 	}
 	if ( index > 0 ) {
-		buff[index--] = 0; // Null terminator
+		buff[index--] = '\0'; // Null terminator
 		while ( ( buff[index] == ' ' || buff[index] == '\t' ) && index >= 0 ) {
-			buff[index--] = 0; // Strip off trailing spaces
+			buff[index--] = '\0'; // Strip off trailing spaces
 		}
 	}
 	return ( qtrue ); // We got something, even if it's empty
@@ -118,7 +118,7 @@ int BG_Q3F_GetPathIndex( const char *pathname, const campath_t *campaths ) {
 }
 
 int BG_Q3F_LoadCamPaths( const char *mapname, campath_t *campaths ) {
-	int			 len, splineindex, pathindex, bytesread;
+	int			 len, splineindex, pathindex, bytesread, res;
 	fileHandle_t fh;
 	spdheader_t	 spdheader;
 	char		 spdname[128];
@@ -141,11 +141,17 @@ int BG_Q3F_LoadCamPaths( const char *mapname, campath_t *campaths ) {
 			return ( 0 );
 		}
 
-		sscanf( linebuff, "%i %i %i", &spdheader.version, &spdheader.numCamPaths, &spdheader.numSplines );
+		res = sscanf( linebuff, "%i %i %i", &spdheader.version, &spdheader.numCamPaths, &spdheader.numSplines );
 
 		if ( spdheader.version != SPD_IDENT ) {
 			trap_FS_FCloseFile( fh );
 			Com_Printf( "^3Warning: SPD File Version Mismatch^7\n" );
+			return ( 0 );
+		}
+
+		if ( res != 3 ) {
+			trap_FS_FCloseFile( fh );
+			Com_Printf( "^3Warning: SPD File Corrupt^7\n" );
 			return ( 0 );
 		}
 
