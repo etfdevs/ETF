@@ -1833,7 +1833,13 @@ static void G_Q3F_TargetRespawnTouch( gentity_t *respawn, gentity_t *player, tra
 			cls->DeathCleanup( current );
 		}
 		wasgod = ( current->flags & FL_GODMODE ) ? qtrue : qfalse;
-		ClientSpawn( current );
+		if ( !ClientSpawn( current ) ) {
+			// No free spawn point.  ClientSpawn() leaves the player with
+			// EF_Q3F_NOSPAWN and a retry timer; the normal spectator think
+			// path will try again.  Don't emit a teleport-in effect for a
+			// spawn that did not happen.
+			continue;
+		}
 		if ( wasgod ) {
 			current->flags |= FL_GODMODE;
 		}

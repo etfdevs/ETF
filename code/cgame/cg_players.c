@@ -426,14 +426,15 @@ void	 CG_NewClientInfo( int clientNum ) {
 
 		pclass[0]		 = '\0';
 		cgDC.playerClass = 0;
-		if ( CG_Q3F_IsSpectator( &cg.snap->ps ) || newInfo.cls == Q3F_CLASS_NULL ||
-			 newInfo.team == Q3F_TEAM_SPECTATOR ) {
+		// Use the actual playerstate values rather than clientinfo/userinfo.
+		// During a forced respawn the clientinfo can still be the old spectator
+		// entry, and EF_Q3F_NOSPAWN only means "waiting for a spawn point" (#6).
+		if ( cg.snap->ps.persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+			 cg.snap->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
 			cgDC.playerClass = CLASS_SPECTATOR;
 			strcpy( pclass, "spectator" );
 		} else {
-			switch ( newInfo.cls )
-			// switch (cg.snap->ps.persistant[PERS_CURRCLASS])
-			{
+			switch ( cg.snap->ps.persistant[PERS_CURRCLASS] ) {
 				case Q3F_CLASS_RECON:
 					cgDC.playerClass = CLASS_RECON;
 					strcpy( pclass, "recon" );
@@ -481,6 +482,10 @@ void	 CG_NewClientInfo( int clientNum ) {
 			}
 		}
 		trap_Cvar_Set( "ui_currentclass", pclass );
+#ifdef _DEBUG
+		CG_Printf( BOX_PRINT_MODE_CHAT, "ui_currentclass = %s (File: %s, Line: %i)\n", pclass, RELATIVE_FILENAME,
+				   __LINE__ );
+#endif
 	}
 
 	// RR2DO2

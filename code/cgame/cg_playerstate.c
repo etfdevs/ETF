@@ -260,7 +260,11 @@ void CG_Respawn( void ) {
 
 	pclass[0]		 = 0;
 	cgDC.playerClass = 0;
-	if ( CG_Q3F_IsSpectator( &cg.snap->ps ) ) {
+	// A player waiting for a free spawn point has EF_Q3F_NOSPAWN set, but is
+	// not a spectator.  Use the actual team/class so the HUD spectator mapinfo
+	// does not stay visible after a forced target_respawn (#6).
+	if ( cg.snap->ps.persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+		 cg.snap->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
 		cgDC.playerClass = CLASS_SPECTATOR;
 		strcpy( pclass, "spectator" );
 	} else {
@@ -312,6 +316,10 @@ void CG_Respawn( void ) {
 		}
 	}
 	trap_Cvar_Set( "ui_currentclass", pclass );
+#ifdef _DEBUG
+	CG_Printf( BOX_PRINT_MODE_CHAT, "ui_currentclass = %s (File: %s, Line: %i)\n", pclass, RELATIVE_FILENAME,
+			   __LINE__ );
+#endif
 
 	cgDC.weapon = 0; // cg.snap->ps.weapon;
 }
