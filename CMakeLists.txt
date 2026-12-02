@@ -112,12 +112,31 @@ set_target_properties(cJSON
 add_subdirectory(code/cgame)
 add_subdirectory(code/game)
 add_subdirectory(code/ui_new)
-add_subdirectory(assets)
+#add_subdirectory(assets)
 
-set_target_properties(mod_pk3 mod_release remove_old_pk3 remove_timestamp
-		PROPERTIES FOLDER ${PACKING_TARGETS_FOLDER})
+# We use a 'stamp' file as the OUTPUT so CMake can track dependencies
+set(PK3_STAMP "${BASE_DIR_PATH}/pk3_timestamp.stamp")
+
+add_custom_command(
+    OUTPUT ${PK3_STAMP}
+    COMMAND ${CMAKE_COMMAND}
+		-DBASE_DIR=${BASE_DIR}
+		-DBASE_DIR_PATH=${BASE_DIR_PATH}
+        -DCGAME_FILE=$<TARGET_FILE:cgame>
+		-DUI_FILE=$<TARGET_FILE:ui>
+		-DVERSION=${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/pk3_helper.cmake"
+    # Create the stamp file so CMake knows we finished successfully
+    COMMAND ${CMAKE_COMMAND} -E touch ${PK3_STAMP}
+    DEPENDS cgame ui
+    VERBATIM
+)
+
+add_custom_target(mod_pk3 ALL DEPENDS ${PK3_STAMP})
+
+set_target_properties(mod_pk3 PROPERTIES FOLDER ${PACKING_TARGETS_FOLDER})
 
 # set cgame as startup project in Visual Studio
-if (CMAKE_GENERATOR MATCHES "Visual Studio")
+if(MSVC_IDE)
 	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT cgame)
 endif()
