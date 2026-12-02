@@ -3480,6 +3480,11 @@ static void CG_Q3F_DrawMapName( rectDef_t *rect, float scale, vec4_t color, qhan
 
 static void CG_Q3F_DrawMapInfo( rectDef_t *rect, float scale, vec4_t color, qhandle_t shader, int textStyle,
 								int textalignment, float text_x, float text_y, fontStruct_t *font ) {
+	// Keep the scoreboard's spectator list readable (issue #19).
+	if ( cg.scoreBoardShowing ) {
+		return;
+	}
+
 	if ( !cgs.mapInfoLoaded || ( cgs.mapinfo.mapName == NULL ) ) {
 		CG_Text_Paint( rect->x + text_x, rect->y + text_y, scale, color, "Unknown Map", 0, 0, textStyle, font,
 					   textalignment );
