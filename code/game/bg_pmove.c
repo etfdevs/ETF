@@ -237,7 +237,7 @@ PM_ClipVelocity
 Slide off of the impacting surface
 ==================
 */
-void PM_ClipVelocity( vec3_t in, vec3_t normal, vec3_t out, float overbounce ) {
+void PM_ClipVelocity( const vec3_t in, const vec3_t normal, vec3_t out, float overbounce ) {
 	float backoff;
 	float change;
 	int	  i;
@@ -730,7 +730,7 @@ static void PM_WaterJumpMove( void ) {
 CheckLadder [ ARTHUR TOMLIN ]
 =============
 */
-void PM_CheckLadderMove( void ) {
+static void PM_CheckLadderMove( void ) {
 	vec3_t	flatforward, spot;
 	trace_t trace;
 
@@ -1957,6 +1957,10 @@ static void PM_BeginWeaponChange( int weapon ) {
 		return;
 	}
 
+	// A pending reload request belongs to the weapon being lowered.  Clear it
+	// so it cannot trigger an unexpected reload on the new weapon.
+	pm->ps->stats[STAT_Q3F_FLAGS] &= ~( 1 << Q3F_WEAPON_RELOAD );
+
 	PM_AddEvent( EV_CHANGE_WEAPON );
 	pm->ps->weaponstate = WEAPON_DROPPING;
 	pm->ps->weaponTime += 90;
@@ -1983,7 +1987,10 @@ static void PM_FinishWeaponChange( void ) {
 		weapon = WP_NONE;
 	}
 
-	pm->ps->weapon		= weapon;
+	pm->ps->weapon = weapon;
+	// Also clear any reload request that arrived while the old weapon was
+	// being lowered; it must not apply to the weapon we just raised.
+	pm->ps->stats[STAT_Q3F_FLAGS] &= ~( 1 << Q3F_WEAPON_RELOAD );
 	pm->ps->weaponstate = WEAPON_RAISING;
 	pm->ps->weaponTime += 120;
 	PM_StartTorsoAnim( ANI_INTERACT_WPCHANGE_END );
@@ -2754,7 +2761,7 @@ PmoveSingle
 */
 void trap_SnapVector( float *v );
 
-void PmoveSingle( pmove_t *pmove ) {
+static void PmoveSingle( pmove_t *pmove ) {
 	pm = pmove;
 
 	// this counter lets us debug movement problems with a journal
@@ -2962,7 +2969,7 @@ For overlapping frames with pmove_fixed we must handle still non-movement state
 such as buttons and viewangle updates.
 ================
 */
-void PmoveFixedPartial( pmove_t *pmove ) {
+static void PmoveFixedPartial( pmove_t *pmove ) {
 	pm = pmove;
 	memset( &pml, 0, sizeof( pml ) ); // Paranoia beyond clearing msec
 
