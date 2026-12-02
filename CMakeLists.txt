@@ -37,6 +37,7 @@ option(USE_LSAN "Enable leak sanitizer on supported compilers" OFF)
 option(USE_UBSAN "Enable undefined behavior sanitizer on supported compilers" OFF)
 
 option(USE_BOTS "Enable Omni-Bot Support" OFF)
+option(ETF_BUILD_TESTS "Build standalone ETF pmove/weapon tests" OFF)
 
 if(USE_BOTS)
 	enable_language(CXX)
@@ -113,6 +114,11 @@ add_subdirectory(code/cgame)
 add_subdirectory(code/game)
 add_subdirectory(code/ui_new)
 #add_subdirectory(assets)
+
+if(ETF_BUILD_TESTS)
+	enable_testing()
+	add_subdirectory(tests)
+endif()
 
 # We use a 'stamp' file as the OUTPUT so CMake can track dependencies
 set(PK3_STAMP "${BASE_DIR_PATH}/pk3_timestamp.stamp")
