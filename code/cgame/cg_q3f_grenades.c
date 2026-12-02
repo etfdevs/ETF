@@ -518,6 +518,8 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 						dir[PITCH] = dir[ROLL] = 0;
 						dir[YAW]			   = ptr->angle;
 						AnglesToAxis( dir, nailent.axis );
+						// don't let a previous nail's quad/powerup shader leak into the next one
+						nailent.customShader = 0;
 						// add to refresh list, possibly with quad glow
 						if ( cg_lowEffects.value ) {
 							trap_R_AddRefEntityToScene( &nailent, cent );
