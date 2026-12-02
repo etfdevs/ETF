@@ -99,6 +99,9 @@ static const int ModConversion[MOD_LASTONE] = {
 	/*	MOD_NEEDLE_PRICK	*/ STATS_WP + WP_AXE,
 	/*	MOD_SWITCHTEAM		*/ STATS_OTHER,
 	/*	MOD_DISCONNECT		*/ STATS_OTHER,
+	/*	MOD_KNIFE_BACKSTAB	*/ STATS_WP + WP_AXE,
+	/*	MOD_NAPALMCANNON	*/ STATS_WP + WP_NAPALMCANNON,
+	/*	MOD_NAPALMCANNON_SPLASH	*/ STATS_WP + WP_NAPALMCANNON,
 };
 
 void G_DamageStats( gclient_t *target, gclient_t *attacker, int damage, int mod ) {

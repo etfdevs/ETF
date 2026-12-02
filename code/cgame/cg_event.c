@@ -1011,6 +1011,7 @@ static void CG_Obituary( entityState_t *ent, qboolean isally ) {
 				}
 				break;
 			case MOD_KNIFE:
+			case MOD_KNIFE_BACKSTAB:
 				r = rand() % 7;
 				switch ( r ) {
 					case 0:

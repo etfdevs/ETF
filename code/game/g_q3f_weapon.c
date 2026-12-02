@@ -1213,12 +1213,13 @@ void Q3F_Weapon_DartGun_Fire( struct gentity_s *ent ) {
 void G_Q3F_Weapon_Knife_Fire( struct gentity_s *ent ) {
 	// JT - Mostly liberated from CheckGauntletAttack
 
-	trace_t	   tr;
-	vec3_t	   end;
-	gentity_t *tent;
-	gentity_t *traceEnt;
-	int		   damage, given;
-	vec3_t	   muzzle, forward;
+	trace_t		   tr;
+	vec3_t		   end;
+	gentity_t	  *tent;
+	gentity_t	  *traceEnt;
+	int			   damage, given;
+	vec3_t		   muzzle, forward;
+	meansOfDeath_t mod;
 
 	ent->client->pers.stats.data[STATS_WP + WP_AXE].shots++;
 	CalcMuzzlePoint( ent, muzzle, forward );
@@ -1265,6 +1266,7 @@ void G_Q3F_Weapon_Knife_Fire( struct gentity_s *ent ) {
 	*/
 
 	given = ent->client->pers.stats.data[STATS_WP + WP_AXE].given;
+	mod	  = MOD_KNIFE;
 	if ( traceEnt->client ) {
 		if ( fabs( AngleSubtract( ent->client->ps.viewangles[1], traceEnt->client->ps.viewangles[1] ) ) > 90 ) {
 			// They're facing towards me.
@@ -1272,11 +1274,12 @@ void G_Q3F_Weapon_Knife_Fire( struct gentity_s *ent ) {
 		} else {
 			// They're facing away from me.
 			damage = 120;
+			mod	   = MOD_KNIFE_BACKSTAB;
 		}
 	} else {
 		damage = 40; // It's _NOT_ a player.
 	}
-	G_Damage( traceEnt, ent, ent, forward, tr.endpos, damage, DAMAGE_NO_GIB | DAMAGE_NO_ARMOR, MOD_KNIFE );
+	G_Damage( traceEnt, ent, ent, forward, tr.endpos, damage, DAMAGE_NO_GIB | DAMAGE_NO_ARMOR, mod );
 
 	if ( given < ent->client->pers.stats.data[STATS_WP + WP_AXE].given ) {
 		ent->client->pers.stats.data[STATS_WP + WP_AXE].hits++;

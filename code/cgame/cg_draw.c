@@ -1620,8 +1620,8 @@ static const char *CG_GetObitString( meansOfDeath_t mod ) {
 			return "axe";
 		case MOD_KNIFE:
 			return "knife";
-		// case MOD_KNIFE_BACKSTAB:
-		//	return "backstab";
+		case MOD_KNIFE_BACKSTAB:
+			return "backstab";
 		case MOD_DISEASE:
 			return "disease";
 		case MOD_NEEDLE_PRICK:
