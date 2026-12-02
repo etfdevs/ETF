@@ -291,7 +291,7 @@ int G_Q3F_ClassCount( int team, int playerclass ) {
 	return num;
 }
 
-qboolean G_Q3F_IsAllied( gentity_t *player, gentity_t *possibleally ) {
+qboolean G_Q3F_IsAllied( const gentity_t *player, const gentity_t *possibleally ) {
 	// See if ent2 is an ally of ent1 (not necessarily true the other way)
 
 	if ( player->client && possibleally->client &&

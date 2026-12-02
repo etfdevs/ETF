@@ -193,8 +193,8 @@ qboolean CG_Q3F_WaypointDetail( float x, float y, cg_q3f_waypoint_t *wp, vec3_t 
 	colour[0] = colour[1] = colour[2] = 1.0f;
 	colour[3]						  = frac;
 	//	CG_DrawStringExt( rightmargin - wp->locwidth, locy, wp->loc, colour, qfalse, qtrue, SMALLCHAR_WIDTH,
-	//SMALLCHAR_HEIGHT, 256 ); 	CG_DrawStringExt( rightmargin - wp->messagewidth, msgy, wp->message, colour, qfalse,
-	//qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 256 );
+	// SMALLCHAR_HEIGHT, 256 ); 	CG_DrawStringExt( rightmargin - wp->messagewidth, msgy, wp->message, colour, qfalse,
+	// qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 256 );
 	CG_Text_Paint( rightmargin - wp->locwidth, locy, 0.2f, colour, wp->loc, 0, 0, 0, &cgDC.Assets.font,
 				   ITEM_ALIGN_LEFT );
 	CG_Text_Paint( rightmargin - wp->messagewidth, msgy, 0.2f, colour, wp->message, 0, 0, 0, &cgDC.Assets.font,
@@ -204,7 +204,7 @@ qboolean CG_Q3F_WaypointDetail( float x, float y, cg_q3f_waypoint_t *wp, vec3_t 
 	Com_sprintf( buff, sizeof( buff ), "%s%d.%d", ( ydist > 0 ) ? "-" : "+", ( int )( vdist * 0.01 ),
 				 ( ( int )( vdist * 0.1 ) ) % 10 );
 	//	CG_DrawStringExt( rightmargin + 8, y + height, buff, colour, qfalse, qtrue, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT,
-	//10 );
+	// 10 );
 	CG_Text_Paint( rightmargin + 8, y + height, 0.2f, colour, buff, 0, 0, 0, &cgDC.Assets.font, ITEM_ALIGN_LEFT );
 
 	return ( qtrue );
@@ -350,10 +350,10 @@ void CG_Q3F_WaypointExpire( int index ) {
 	CG_Printf( BOX_PRINT_MODE_CHAT, "Waypoint \"%s^7\" at %s^7 expired.\n", wp->message, wp->loc );
 }
 
-static int	  wpnexttime;
-static vec3_t playerMins = { -15, -15, -24 };
-static vec3_t playerMaxs = { 15, 15, 32 };
-void		  CG_Q3F_WaypointMaintain( void ) {
+static int			wpnexttime;
+static const vec3_t playerMins = { -15, -15, -24 };
+static const vec3_t playerMaxs = { 15, 15, 32 };
+void				CG_Q3F_WaypointMaintain( void ) {
 	// Expire and delete reached waypoints.
 
 	int				   index, minTime;

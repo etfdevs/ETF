@@ -3428,8 +3428,8 @@ void SP_Q3F_target_timer( gentity_t *ent ) {
 ****/
 
 #define DYNSPOTATTEMPTS 10
-extern vec3_t playerMins, playerMaxs;
-qboolean	  G_Q3F_PositionDynamicSpawn( gentity_t *ent, vec3_t origin, vec3_t angles ) {
+extern const vec3_t playerMins, playerMaxs;
+qboolean			G_Q3F_PositionDynamicSpawn( gentity_t *ent, vec3_t origin, vec3_t angles ) {
 	// Find an agreeable position to spawn a player on.
 
 	q3f_keypair_t *targetkp;
