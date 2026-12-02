@@ -107,7 +107,7 @@ int G_Q3F_ArrayAdd( q3f_array_t *array, byte type, byte flags, intptr_t data ) {
 		array->data = ptr;
 	}
 
-	for ( index = 0; index <= array->max; index++ ) {
+	for ( index = 0; index < array->max; index++ ) {
 		ptr = array->data + index;
 		if ( !ptr->type ) {
 			// We've got a slot, add it in.
@@ -132,7 +132,7 @@ void G_Q3F_ArrayDel( q3f_array_t *array, intptr_t index ) {
 	q3f_data_t *ptr, *newdata;
 	int			newsize, newindex, oldindex;
 
-	if ( !array || ( index > array->max ) || ( index == -1 ) ) {
+	if ( !array || ( index >= array->max ) || ( index < 0 ) ) {
 		return;
 	}
 	ptr = array->data + index;
@@ -354,7 +354,7 @@ int G_Q3F_KeyPairArrayAdd( q3f_keypairarray_t *array, const char *key, byte type
 		array->data = ptr;
 	}
 
-	for ( index = 0; index <= array->max; index++ ) {
+	for ( index = 0; index < array->max; index++ ) {
 		ptr = array->data + index;
 		if ( !ptr->value.type ) {
 			// We've got a slot, add it in.
