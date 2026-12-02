@@ -7,7 +7,6 @@ Last disguise remembering
 /disguise enemy <class> ; /disguise friend <class> -> for 2 teams only gameplay
 "Client doesn't have version ETF 1.6" randomly happening.
 Infinite ammobox/discard bag dropping exploit; still works sometimes -> online but not localhost ?
-Mapinfo from spectator on hud stays visible sometimes after spawning.
 Projectiles sometimes still hit forcefields that should still be allowed to pass through.
 Ignore & UnIgnore may still crash server, need to test with multiple people.
 New demo stuff from ET still needs fine tuning and visuals on HUD :/
@@ -16,7 +15,6 @@ misc_flamethrower needs to be finished up and polished so it can have criteria b
 Decide on whether to keep func_noannoyances around or if it can be improved so it isn't as expensive with projectiles and grenades.
 Progress Bar for new cg_showGrenadeTimer3 doesn't have ownerdraws yet and HUDs will need updating.
 Timer on HUD for planted charge -> rework the server side to always send timer via event or something.
-Spectator map info should be hidden when scoreboard is visible else you cant see list of spectators. (HUD)
 Add ability to set customwidth and customheight in the system menu if mode is at -1 (custom).
 Blue nozzle flame doesn't (or almost never) renders when playing on localhost in first person and not firing the flamethrower.
 The pause menu tabbar at top does not show up in 1.7 (no team/class) for some reason yet it does in 1.6 WTF :|
