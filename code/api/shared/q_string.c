@@ -458,7 +458,10 @@ qboolean Q_IsColorString( const char *p ) {
 		return qfalse;
 	}
 
-	if ( p[1] == '\0' || p[1] < 0 ) {
+	// A color code must be a printable ASCII character.  Without this check a
+	// trailing '^' followed by a newline (for example from text auto-wrapping)
+	// is treated as the color code "^\n", which renders as a stray dark red '^'.
+	if ( p[1] == '\0' || ( unsigned char )p[1] < ' ' || ( unsigned char )p[1] > 0x7E ) {
 		return qfalse;
 	}
 

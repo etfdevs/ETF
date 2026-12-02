@@ -84,6 +84,8 @@ void Q_strcat_fn( char *dest, const int size, const char *src, const char *func,
 
 const char *Q_stristr( const char *s, const char *find );
 
+char *Q_stradd( char *dst, const char *src );
+
 qboolean Q_IsColorString( const char *p );
 
 // strlen that discounts Quake color sequences
