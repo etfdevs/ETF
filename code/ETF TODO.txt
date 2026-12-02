@@ -23,5 +23,4 @@ Napalm Grenades do not damage func_damage entities
 Pulse Grenades do not damage func_damage entities (on purpose iirc) should they have some default value ?
 Charges can partially be disarmed while being created (need 2 ppl to confirm/test)
 Nailbomb nails stop emitting in areas where a solid entity is blocking, even if that entity goes non-solid/disappears
-Nailbomb nails don't render their model most of the time with quad for some reason, is it because of shared refEnt reusing?
 Pressing arrow keys over a listbox while mouse is over a different entry causes the current selection to move to where mouse is and then in direction of arrow key pressed.
