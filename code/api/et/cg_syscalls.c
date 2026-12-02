@@ -110,7 +110,7 @@ int trap_FS_FOpenFile( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
 
 void trap_FS_Read( void *buffer, int len, fileHandle_t f ) { SystemCall( CG_FS_READ, buffer, len, f ); }
 
-void trap_FS_Write( const void *buffer, int len, fileHandle_t f ) { SystemCall( CG_FS_WRITE, buffer, len, f ); }
+int trap_FS_Write( const void *buffer, int len, fileHandle_t f ) { return SystemCall( CG_FS_WRITE, buffer, len, f ); }
 
 void trap_FS_FCloseFile( fileHandle_t f ) { SystemCall( CG_FS_FCLOSEFILE, f ); }
 
