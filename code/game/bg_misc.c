@@ -1399,16 +1399,16 @@ typedef struct {
 } colorTable_t;
 
 // Colors for crosshairs
-colorTable_t OSP_Colortable[] = { { "white", &colorWhite },		  { "red", &colorRed },
-								  { "green", &colorGreen },		  { "blue", &colorBlue },
-								  { "yellow", &colorYellow },	  { "magenta", &colorMagenta },
-								  { "cyan", &colorCyan },		  { "orange", &colorOrange },
-								  { "mdred", &colorMdRed },		  { "mdgreen", &colorMdGreen },
-								  { "dkgreen", &colorDkGreen },	  { "mdcyan", &colorMdCyan },
-								  { "mdyellow", &colorMdYellow }, { "mdorange", &colorMdOrange },
-								  { "mdblue", &colorMdBlue },	  { "ltgrey", &colorLtGrey },
-								  { "mdgrey", &colorMdGrey },	  { "dkgrey", &colorDkGrey },
-								  { "black", &colorBlack },		  { NULL, NULL } };
+static const colorTable_t OSP_Colortable[] = { { "white", &colorWhite },	   { "red", &colorRed },
+											   { "green", &colorGreen },	   { "blue", &colorBlue },
+											   { "yellow", &colorYellow },	   { "magenta", &colorMagenta },
+											   { "cyan", &colorCyan },		   { "orange", &colorOrange },
+											   { "mdred", &colorMdRed },	   { "mdgreen", &colorMdGreen },
+											   { "dkgreen", &colorDkGreen },   { "mdcyan", &colorMdCyan },
+											   { "mdyellow", &colorMdYellow }, { "mdorange", &colorMdOrange },
+											   { "mdblue", &colorMdBlue },	   { "ltgrey", &colorLtGrey },
+											   { "mdgrey", &colorMdGrey },	   { "dkgrey", &colorDkGrey },
+											   { "black", &colorBlack },	   { NULL, NULL } };
 
 extern void trap_Cvar_Set( const char *var_name, const char *value );
 void		BG_setCrosshair( const char *colString, float *col, float alpha, const char *cvarName ) {
