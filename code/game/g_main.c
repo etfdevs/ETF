@@ -2299,10 +2299,7 @@ Advances the non-player objects in the world
 void G_RunFrame( int levelTime ) {
 	int		   i, j;
 	gentity_t *ent;
-	// int			msec;
-	char teamstrings[4][MAX_CVAR_VALUE_STRING];
-
-	level.frameTime = trap_Milliseconds();
+	char	   teamstrings[4][MAX_CVAR_VALUE_STRING];
 
 #ifdef PERFLOG
 	BG_Q3F_PerformanceMonitor_LogFunction( "G_RunFrame" );
