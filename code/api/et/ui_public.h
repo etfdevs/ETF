@@ -180,15 +180,15 @@ typedef enum {
 } uiImport_t;
 
 typedef enum {
-	UIMENU_NONE,
-	UIMENU_MAIN,
-	UIMENU_INGAME,
-	UIMENU_NEED_CD,
-	UIMENU_BAD_CD_KEY,
+	UIMENU_NONE,	   // ETF: Used
+	UIMENU_MAIN,	   // ETF: Used
+	UIMENU_INGAME,	   // ETF: Used
+	UIMENU_NEED_CD,	   // ETF: Not really used
+	UIMENU_BAD_CD_KEY, // ETF: Not really used
 	UIMENU_TEAM,
 	UIMENU_POSTGAME,
 	UIMENU_CUSTOM,	// Arnout: Q3F Port: inserted
-	UIMENU_ENDGAME, // Arnout: Q3F Port: inserted
+	UIMENU_ENDGAME, // Arnout: Q3F Port: inserted - USED
 	UIMENU_HELP,
 
 	UIMENU_WM_QUICKMESSAGE,

@@ -91,7 +91,7 @@ typedef struct poly_s {
 } poly_t;
 
 typedef enum {
-	RT_MODEL,
+	RT_MODEL = 0,
 	RT_POLY,
 	RT_SPRITE,
 	RT_SPLASH, // ripple effect
@@ -177,10 +177,10 @@ typedef struct {
 // WARNING:: synch FOG_SERVER in sv_ccmds.c if you change anything	//
 //                                                                  //
 typedef enum {
-	FOG_NONE, //	0
+	FOG_NONE = 0, //	0
 
-	FOG_SKY,		//	1	fog values to apply to the sky when using density fog for the world (non-distance clipping fog)
-					//(only used if(glfogsettings[FOG_MAP].registered) or if(glfogsettings[FOG_MAP].registered))
+	FOG_SKY, //	1	fog values to apply to the sky when using density fog for the world (non-distance clipping fog)
+	//(only used if(glfogsettings[FOG_MAP].registered) or if(glfogsettings[FOG_MAP].registered))
 	FOG_PORTALVIEW, //	2	used by the portal sky scene
 	FOG_HUD,		//	3	used by the 3D hud scene
 
@@ -267,9 +267,9 @@ typedef enum {
 	GLHW_3DFX_2D3D, // Voodoo Banshee or Voodoo3, relevant since if this is
 					// the hardware type then there can NOT exist a secondary
 					// display adapter
-	GLHW_RIVA128,	// where you can't interpolate alpha
-	GLHW_RAGEPRO,	// where you can't modulate alpha on alpha textures
-	GLHW_PERMEDIA2	// where you don't have src*dst
+	GLHW_RIVA128,  // where you can't interpolate alpha
+	GLHW_RAGEPRO,  // where you can't modulate alpha on alpha textures
+	GLHW_PERMEDIA2 // where you don't have src*dst
 } glHardwareType_t;
 
 typedef struct {
