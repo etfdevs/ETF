@@ -39,6 +39,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "cg_local.h"
 
+static qboolean oldValid[MAX_GENTITIES];
+
 /*
 ==================
 CG_ResetEntity
@@ -56,10 +58,28 @@ static void CG_ResetEntity( centity_t *cent ) {
 	VectorCopy( cent->currentState.angles, cent->lerpAngles );
 	if ( cent->currentState.eType == ET_PLAYER ) {
 		CG_ResetPlayerEntity( cent );
+	} else if ( cent->currentState.eType == ET_Q3F_CORPSE ) {
+		// Body-queue entities are recycled.  Reset the stale yaw/pitch and
+		// animation state so a new corpse does not inherit the previous body's
+		// orientation or lerp frame.
+		memset( &cent->pe.legs, 0, sizeof( cent->pe.legs ) );
+		cent->pe.legs.yawAngle	 = cent->lerpAngles[YAW];
+		cent->pe.legs.yawing	 = qfalse;
+		cent->pe.legs.pitchAngle = 0;
+		cent->pe.legs.pitching	 = qfalse;
+
+		memset( &cent->pe.torso, 0, sizeof( cent->pe.torso ) );
+		cent->pe.torso.yawAngle	  = cent->lerpAngles[YAW];
+		cent->pe.torso.yawing	  = qfalse;
+		cent->pe.torso.pitchAngle = cent->lerpAngles[PITCH];
+		cent->pe.torso.pitching	  = qfalse;
+
+		cent->pe.EffectFlags = 0;
 	}
 
 	cent->muzzleFlashTime = 0;
-	cent->miscTime		  = 0;
+	// cent->miscTime = 0;
+	cent->ejectBrassTime = 0;
 }
 
 /*
@@ -96,7 +116,7 @@ CG_TransitionSnapshot instead.
 FIXME: Also called by map_restart?
 ==================
 */
-void CG_SetInitialSnapshot( snapshot_t *snap ) {
+static void CG_SetInitialSnapshot( snapshot_t *snap ) {
 	int			   i;
 	centity_t	  *cent;
 	entityState_t *state;
@@ -104,7 +124,7 @@ void CG_SetInitialSnapshot( snapshot_t *snap ) {
 	cg.snap = snap;
 
 	BG_PlayerStateToEntityState( &snap->ps, &cg_entities[snap->ps.clientNum].currentState, qfalse );
-	cg_entities[cg.snap->ps.clientNum].currentValid = qtrue;
+	cg_entities[snap->ps.clientNum].currentValid = qtrue;
 
 	// sort out solid entities
 	CG_BuildSolidList();
@@ -167,10 +187,13 @@ static void CG_TransitionSnapshot( void ) {
 	if ( !cg.snap ) {
 	}
 
+	memset( &oldValid, 0, sizeof( oldValid ) );
+
 	// clear the currentValid flag for all entities in the existing snapshot
 	for ( i = 0; i < cg.snap->numEntities; i++ ) {
-		cent			   = &cg_entities[cg.snap->entities[i].number];
-		cent->currentValid = qfalse;
+		cent								  = &cg_entities[cg.snap->entities[i].number];
+		cent->currentValid					  = qfalse;
+		oldValid[cg.snap->entities[i].number] = qtrue;
 	}
 
 	// move nextSnap to snap and do the transitions
@@ -188,6 +211,10 @@ static void CG_TransitionSnapshot( void ) {
 	for ( i = 0; i < cg.snap->numEntities; i++ ) {
 		cent = &cg_entities[cg.snap->entities[i].number];
 		CG_TransitionEntity( cent );
+
+		if ( cent->currentValid == qfalse && oldValid[cg.snap->entities[i].number] == qtrue ) {
+			CG_ResetEntity( cent );
+		}
 
 		// remember time of snapshot this entity was last updated in
 		/* Ensiform - Unused */
@@ -231,8 +258,8 @@ static void CG_SetNextSnap( snapshot_t *snap ) {
 	cg.nextSnap = snap;
 
 	BG_PlayerStateToEntityState( &snap->ps, &cg_entities[snap->ps.clientNum].nextState, qfalse );
-	cg_entities[cg.snap->ps.clientNum].interpolate	= qtrue;
-	cg_entities[cg.snap->ps.clientNum].currentValid = qtrue;
+	cg_entities[snap->ps.clientNum].interpolate	 = qtrue;
+	cg_entities[snap->ps.clientNum].currentValid = qtrue;
 
 	// check for extrapolation errors
 	for ( num = 0; num < snap->numEntities; num++ ) {
