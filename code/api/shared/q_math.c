@@ -1282,17 +1282,27 @@ float *tv( float x, float y, float z ) {
 void SnapVector( float *v ) {
 #if defined( _MSC_VER ) && id386
 	// pitiful attempt to reduce _ftol2 calls -rww
-	static int	 i;
+	// NOTE: MSVC's inline assembler requires each statement to be on its own line,
+	// so this block must stay out of clang-format's reach.
+	// clang-format off
+	static int i;
 	static float f;
 
-	f							 = *v;
-	__asm fld f __asm fistp i *v = ( float )i;
+	f = *v;
+	__asm fld f
+	__asm fistp i
+	*v = ( float )i;
 	v++;
-	f							 = *v;
-	__asm fld f __asm fistp i *v = ( float )i;
+	f = *v;
+	__asm fld f
+	__asm fistp i
+	*v = ( float )i;
 	v++;
-	f							 = *v;
-	__asm fld f __asm fistp i *v = ( float )i;
+	f = *v;
+	__asm fld f
+	__asm fistp i
+	*v = ( float )i;
+	// clang-format on
 #else // mac, linux, mingw
 	v[0] = ( int )v[0];
 	v[1] = ( int )v[1];
