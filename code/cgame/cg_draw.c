@@ -1633,7 +1633,7 @@ static const char *CG_GetObitString( meansOfDeath_t mod ) {
 		case MOD_FLAME_SPLASH:
 			return "flame";
 		case MOD_NAPALMGREN:
-			return "napalm";
+			return "napalmgren";
 		case MOD_GASEXPLOSION:
 			return "gasexplode";
 		case MOD_SNIPER_RIFLE:
@@ -1676,9 +1676,9 @@ static const char *CG_GetObitString( meansOfDeath_t mod ) {
 		case MOD_SUPPLYSTATION_EXPLODE:
 		case MOD_CRUSHEDBYSUPPLYSTATION:
 			return "supply";
-			// case MOD_NAPALMCANNON:
-			// case MOD_NAPALMCANNON_SPLASH:
-			//	return "napalm";
+		case MOD_NAPALMCANNON:
+		case MOD_NAPALMCANNON_SPLASH:
+			return "napalmcan";
 	}
 }
 

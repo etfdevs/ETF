@@ -381,6 +381,7 @@ static void CG_Obituary( entityState_t *ent, qboolean isally ) {
 						break;
 				}
 				break;
+			case MOD_NAPALMCANNON_SPLASH:
 			case MOD_FLAME_SPLASH:
 				r = rand() % 4;
 				switch ( r ) {
@@ -854,6 +855,7 @@ static void CG_Obituary( entityState_t *ent, qboolean isally ) {
 				}
 				break;
 			case MOD_FLAME:
+			case MOD_NAPALMCANNON:
 				r = rand() % 5;
 				switch ( r ) {
 					case 0:
@@ -878,6 +880,7 @@ static void CG_Obituary( entityState_t *ent, qboolean isally ) {
 				}
 				break;
 			case MOD_FLAME_SPLASH:
+			case MOD_NAPALMCANNON_SPLASH:
 				r = rand() % 3;
 				switch ( r ) {
 					case 0:
