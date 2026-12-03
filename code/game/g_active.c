@@ -1342,11 +1342,6 @@ void ClientThink_real( gentity_t *ent ) {
 		return;
 	}
 
-	// Reset flamer chain
-	if ( !( ucmd->buttons & BUTTON_ATTACK ) ) {
-		client->lastflame = 0;
-	}
-
 	// RR2DO2: if we carry an item with "revealagent" make sure we stop our disguise as agent, just in case
 	if ( client->agentdata && ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ||
 								( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) ) {

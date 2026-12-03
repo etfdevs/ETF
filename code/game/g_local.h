@@ -477,7 +477,6 @@ struct gclient_s {
 	int		   next_scan;			// When am I next due to update scanner info?
 	int		   last_scanned_client; // Which is the last client I looked at?
 	int		   paramedicregenTime;
-	int		   lastflame;			// What was the number of the last flame I fired?
 	gentity_t *scanner_ent;			// Where's my scanner?
 	float	   speedscale;			// Alter players speed based on held goalitems
 	int		   minigunFireTime;		// When did they start shooting

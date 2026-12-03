@@ -52,8 +52,9 @@ cgame change. Keep `s.weapon = WP_FLAMETHROWER` because `G_MissileImpact()`
 sends `EV_MISSILE_HIT`/`EV_MISSILE_MISS` with that weapon value and cgame uses it
 for the impact effect.
 
-The `s.otherEntityNum2` chain between successive projectiles is legacy Q3F
-data. The current cgame does not read it.
+For map/props flamethrowers, `s.otherEntityNum2` chains each projectile to the
+previous one. Player flames no longer use that legacy chain (nor
+`gclient_t.lastflame`), and cgame does not read it.
 
 ### Missile classification
 
@@ -169,7 +170,8 @@ obituary text for those MODs already exists in `CG_Obituary()`.
   If `fire_mapflame()` is enabled later it now shares the `WP_FLAMETHROWER`
   water/extinguish and burn path with `fire_flame()`, because missile behaviour
   is selected by `s.weapon` rather than by the `"mapflame"` classname.
-- `CG_Flame()` (`ET_FLAME`) is effectively unused because the server burn
-  entity is `SVF_NOCLIENT`. It is kept for older content/compat and can be
-  ignored when debugging server damage.
+- The old `CG_Flame()` (`ET_FLAME`) renderer and its single `flameShader` have
+  been removed: the server burn entity is `SVF_NOCLIENT`, so cgame never
+  receives it. The `ET_FLAME` enum value remains reserved because entity types
+  are part of the shared ABI.
 - `G_Q3F_Burn_Person_FromMap()` was unused and has been removed.

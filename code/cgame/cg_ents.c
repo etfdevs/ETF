@@ -724,39 +724,6 @@ static void CG_SniperDot( centity_t *cent ) {
 
 /*
 ==================
-CG_Flame
-==================
-*/
-static void CG_Flame( centity_t *cent ) {
-	refEntity_t	   ent;
-	entityState_t *s1;
-
-	s1 = &cent->currentState;
-	memset( &ent, 0, sizeof( ent ) );
-	ent.frame		 = s1->frame;
-	ent.oldframe	 = ent.frame;
-	ent.backlerp	 = 0;
-	ent.reType		 = RT_SPRITE;
-	ent.customShader = cgs.media.flameShader;
-	ent.hModel		 = cgs.media.flameShader;
-	ent.radius		 = 32;
-	ent.skinNum		 = cg.clientFrame & 1;
-	ent.renderfx	 = RF_NOSHADOW;
-	AxisClear( ent.axis );
-	//	if (s1->number == cg.snap->ps.clientNum) {
-	//		ent.renderfx |= RF_THIRD_PERSON;	// only draw from mirrors
-	//	}
-	// convert angles to axis
-	//	AnglesToAxis( cent->currentState.angles, ent.axis );
-
-	VectorCopy( cent->lerpOrigin, ent.origin );
-	VectorCopy( cent->lerpOrigin, ent.oldorigin );
-	// add to refresh list
-	trap_R_AddRefEntityToScene( &ent, cent );
-}
-
-/*
-==================
 CG_Speaker
 
 Speaker entities can automatically play sounds
@@ -1484,8 +1451,8 @@ static void CG_Portal( centity_t *cent ) {
 			ent.skinNum = 0;
 		}
 		//		CG_SmokePuff( ent.origin, nullvec, 8.f, 1.f, 0.f, 0.f, 1.f, 100, 0, RF_MINLIGHT|RF_NOSHADOW,
-		//cgs.media.hastePuffShader ); 		CG_SmokePuff( ent.oldorigin, nullvec, 8.f, 0.f, 1.f, 0.f, 1.f, 100, 0,
-		//RF_MINLIGHT|RF_NOSHADOW, cgs.media.hastePuffShader );
+		// cgs.media.hastePuffShader ); 		CG_SmokePuff( ent.oldorigin, nullvec, 8.f, 0.f, 1.f, 0.f, 1.f, 100, 0,
+		// RF_MINLIGHT|RF_NOSHADOW, cgs.media.hastePuffShader );
 	} else {
 		VectorCopy( cent->lerpOrigin, ent.origin ); // Portal position
 		VectorCopy( s1->origin2, ent.oldorigin );	// Target position
@@ -1982,9 +1949,7 @@ static void CG_AddCEntity( centity_t *cent ) {
 			CG_SniperDot( cent );
 			break;
 		case ET_FLAME:
-			if ( !cg.renderingSkyPortal ) {
-				CG_Flame( cent );
-			}
+			// Server burn entities are SVF_NOCLIENT; ET_FLAME is reserved for ABI.
 			break;
 		case ET_PLAYER:
 		case ET_Q3F_CORPSE:

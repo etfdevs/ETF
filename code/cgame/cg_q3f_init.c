@@ -293,7 +293,6 @@ static initGraphic_t initGraphics[] = {
 		{	&cgs.media.scoreboardTime,			"menu/tab/time.tga",					INITRT_SHADERNOMIP	},*/
 	{ &cgs.media.smokePuffShader, "smokePuff", INITRT_SHADER },
 	{ &cgs.media.shotgunSmokePuffShader, "shotgunSmokePuff", INITRT_SHADER },
-	{ &cgs.media.flameShader, "rocketExplosion", INITRT_SHADER },
 	{ &cgs.media.bloodTrailShader, "etf_bloodTrail", INITRT_SHADER },
 	{ &cgs.media.lagometerShader, "gfx/hud/hud_lagometer", INITRT_SHADER },
 	{ &cgs.media.lagometermaskShader, "gfx/hud/hud_lagometermask", INITRT_SHADER },
@@ -369,7 +368,6 @@ static initGraphic_t initGraphics[] = {
 	{ &cgs.media.bloodExplosionShader, "bloodExplosion", INITRT_SHADER },
 	{ &cgs.media.bulletFlashModel, "models/weaphits/bullet.md3", INITRT_MODEL },
 	{ &cgs.media.sphereFlashModel, "models/weaphits/sphere.md3", INITRT_MODEL },
-	//	{	&cgs.media.flameShader,				"models/weaphits/fthrow/fthrow_flame",	INITRT_SHADER		},
 	{ &cgs.media.bulletExplosionShaders[0], "bulletExplosion2", INITRT_SHADER },
 	{ &cgs.media.bulletExplosionShaders[1], "bulletExplosion1", INITRT_SHADER },
 	{ &cgs.media.bulletExplosionShaders[2], "bulletExplosion0", INITRT_SHADER },

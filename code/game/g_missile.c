@@ -481,8 +481,9 @@ to clients (SVF_NOCLIENT): cgame renders the stream from EF_FIRING/muzzle data
 and EV_* events instead. Do not confuse this with the ET_FLAME burn stack
 created by G_Q3F_Burn_Person() (FLAME_BURN_CLASSNAME). See docs/flame.md.
 
-s.otherEntityNum2 chains each projectile to the previous one. This is legacy
-Q3F data and is not consumed by the current cgame.
+For map/props flamethrowers, s.otherEntityNum2 chains each projectile to the
+previous one. Player flames no longer use that legacy chain, and cgame does
+not consume it.
 =================
 */
 
@@ -513,12 +514,9 @@ gentity_t *fire_flame( gentity_t *self, vec3_t start, vec3_t dir ) {
 	bolt->splashMethodOfDeath = MOD_FLAME_SPLASH;
 	bolt->clipmask			  = MASK_SHOT;
 	bolt->target_ent		  = NULL;
-	if ( self->client ) {
-		if ( self->client->lastflame && ( lastflame = &g_entities[self->client->lastflame] )->inuse ) {
-			lastflame->s.otherEntityNum2 = bolt->s.number;
-		}
-		self->client->lastflame = bolt->s.number;
-	} else {
+	// Map/props flamethrower chain. The player path no longer uses the legacy
+	// otherEntityNum2 chain.
+	if ( !self->client ) {
 		if ( self->soundLoop && ( lastflame = &g_entities[self->soundLoop] )->inuse ) {
 			lastflame->s.otherEntityNum2 = bolt->s.number;
 		}
