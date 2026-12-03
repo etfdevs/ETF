@@ -525,7 +525,8 @@ void G_Q3F_UpdateHUD( gentity_t *ent ) {
 	// Set who is allowed to see it
 	ent->s.modelindex2 = mapdata->team ? mapdata->team : ~0;
 	//							: ((mapdata->ownerteam && (mapdata->state == Q3F_STATE_ACTIVE || mapdata->state ==
-	//Q3F_STATE_CARRIED)) 								? (1 << mapdata->ownerteam) 								: ~0 );
+	// Q3F_STATE_CARRIED)) 								? (1 << mapdata->ownerteam) 								: ~0
+	// );
 	ptr = playerbuff;
 	memset( playerbuff, 0, sizeof( playerbuff ) );
 	if ( mapdata->holding || mapdata->notholding ) {
@@ -739,7 +740,7 @@ static void SpawnCTFCompatibilityFlag( gentity_t *ent ) {
 	AddCTFSpawnVar( "wait", ".5" );
 	AddCTFSpawnVar( "holding", va( "CTFCompat_%s_flag", nonteamstr ) );
 	//	AddCTFSpawnVar( "checkstate",			va( "CTFCompat_%s_flag=inactive", teamstr ) );	//Commented out by
-	//BirdDawg
+	// BirdDawg
 	AddCTFSpawnVar( "active_all_message", va( "~%%N has CAPTURED the %s flag!", isred ? "^1RED^*" : "^4BLUE^*" ) );
 	AddCTFSpawnVar( "active__message", "You have scored 2 frags for capturing the flag." );
 	AddCTFSpawnVar( "activetarget", va( "CTFCompat_%s_flag=~inactive", nonteamstr ) );
@@ -3812,7 +3813,7 @@ void G_Q3F_BlackHoleUse( gentity_t *self, gentity_t *other, gentity_t *activator
 			if ( ( self->count & Q3F_BHT_BACKPACKS ) ) {
 				G_FreeEntity( hit );
 			}
-		} else if ( !strcmp( hit->classname, "handgrenade" ) || !strcmp( hit->classname, "flame" ) ) {
+		} else if ( !strcmp( hit->classname, "handgrenade" ) || !strcmp( hit->classname, FLAME_MISSILE_CLASSNAME ) ) {
 			if ( ( self->count & Q3F_BHT_GRENADES ) ) {
 				G_FreeEntity( hit );
 			}
@@ -3856,7 +3857,7 @@ void G_Q3F_BlackHoleUse( gentity_t *self, gentity_t *other, gentity_t *activator
 				G_FreeEntity( hit );
 			}
 		} else if(	!strcmp(hit->classname, "handgrenade") ||
-					!strcmp(hit->classname, "flame") ) {
+					!strcmp(hit->classname, FLAME_MISSILE_CLASSNAME) ) {
 			if( G_Q3F_KeyPairArrayFind( kpa, G_Q3F_GetString( "grenades" ))) {
 				G_FreeEntity( hit );
 			}
@@ -4581,8 +4582,7 @@ void G_Q3F_ClassLimitsUse( gentity_t *self, gentity_t *other, gentity_t *activat
 			if( G_Q3F_KeyPairArrayFind( kpa, G_Q3F_GetString( "backpacks" ))) {
 				G_FreeEntity( hit );
 			}
-		} else if(	!strcmp(hit->classname, "handgrenade") ||
-					!strcmp(hit->classname, "flame") ) {
+		} else if(	!strcmp(hit->classname, "handgrenade") || !strcmp(hit->classname, FLAME_MISSILE_CLASSNAME) ) {
 			if( G_Q3F_KeyPairArrayFind( kpa, G_Q3F_GetString( "grenades" ))) {
 				G_FreeEntity( hit );
 			}

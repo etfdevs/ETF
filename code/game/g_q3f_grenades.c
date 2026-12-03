@@ -559,6 +559,27 @@ void GetEntityCenter( gentity_t *ent, vec3_t _pos )
 }
 #endif
 
+/*
+================
+G_Q3F_IsFireAreaTarget
+
+Shared target filter for napalm and gas area damage. Besides players and
+buildables, include damageable brush entities: func_damage and similar map
+entities are ET_GENERAL, shootable movers are ET_MOVER. brushTarget tells the
+caller to use the bounding-box center instead of currentOrigin.
+================
+*/
+static qboolean G_Q3F_IsFireAreaTarget( gentity_t *ent, qboolean *brushTarget ) {
+	if ( !ent->inuse ) {
+		return qfalse;
+	}
+
+	*brushTarget = ( ent->s.eType == ET_MOVER || ent->s.eType == ET_GENERAL ) && ent->takedamage;
+
+	return ent->s.eType == ET_PLAYER || ent->s.eType == ET_Q3F_CORPSE || ent->s.eType == ET_Q3F_SENTRY ||
+		   ent->s.eType == ET_Q3F_SUPPLYSTATION || *brushTarget;
+}
+
 void NapalmExplodeThink( gentity_t *napalm ) {
 	// Explode for twenty seconds or so, setting fire to people as we go.
 
@@ -571,15 +592,15 @@ void NapalmExplodeThink( gentity_t *napalm ) {
 		G_FreeEntity( napalm );
 	} else {
 		for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
-			vec3_t dir;
+			vec3_t	 dir;
+			qboolean brushTarget;
 
-			if ( !ent->inuse || !( ent->s.eType == ET_PLAYER || ent->s.eType == ET_Q3F_CORPSE ||
-								   ent->s.eType == ET_Q3F_SENTRY || ent->s.eType == ET_Q3F_SUPPLYSTATION ||
-								   ( ent->s.eType == ET_GENERAL && !Q_stricmp( ent->classname, "func_damage" ) ) ) ) {
+			if ( !G_Q3F_IsFireAreaTarget( ent, &brushTarget ) ) {
 				continue;
 			}
 			VectorCopy( napalm->r.currentOrigin, diff );
-			if ( !Q_stricmp( ent->classname, "func_damage" ) ) {
+			if ( brushTarget ) {
+				// Brush origins are not reliable; use the bounding-box center.
 				VectorAdd( ent->r.absmin, ent->r.absmax, midpoint );
 				VectorScale( midpoint, 0.5, midpoint );
 				VectorSubtract( diff, midpoint, diff );
@@ -593,7 +614,7 @@ void NapalmExplodeThink( gentity_t *napalm ) {
 			VectorNegate( diff, dir );
 			G_Damage( ent, napalm, napalm->activator, dir, napalm->r.currentOrigin, 35 * ( 1 - fraction * fraction ),
 					  DAMAGE_Q3F_FIRE, MOD_NAPALMGREN );
-			G_Q3F_Burn_Person( ent, napalm->activator );
+			G_Q3F_Burn_Person( ent, napalm->activator, MOD_NAPALMGREN );
 		}
 
 		// Canabis simplified checking if we're burning gas
@@ -657,8 +678,9 @@ void HallucinoGenicCheckFire( vec3_t flamepos, float flameradius, gentity_t *own
 void HallucinogenicBurnThink( gentity_t *gasgren ) {
 	// with a nice explosion of fire...
 	gentity_t *exp_target;
-	vec3_t	   diff, dir;
+	vec3_t	   diff, dir, midpoint;
 	float	   fraction;
+	qboolean   brushTarget;
 
 	// Canabis, maybe make the burn effect take longer?
 	if ( gasgren->think == HallucinogenicBurnThink ) {
@@ -667,13 +689,18 @@ void HallucinogenicBurnThink( gentity_t *gasgren ) {
 	}
 
 	for ( exp_target = g_entities; exp_target < &g_entities[level.num_entities]; exp_target++ ) {
-		if ( !exp_target->inuse ||
-			 !( exp_target->s.eType == ET_PLAYER || exp_target->s.eType == ET_Q3F_CORPSE ||
-				exp_target->s.eType == ET_Q3F_SENTRY || exp_target->s.eType == ET_Q3F_SUPPLYSTATION ) ) {
+		if ( !G_Q3F_IsFireAreaTarget( exp_target, &brushTarget ) ) {
 			continue;
 		}
 		VectorCopy( gasgren->r.currentOrigin, diff );
-		VectorSubtract( diff, exp_target->r.currentOrigin, diff );
+		if ( brushTarget ) {
+			// Brush origins are not reliable; use the bounding-box center.
+			VectorAdd( exp_target->r.absmin, exp_target->r.absmax, midpoint );
+			VectorScale( midpoint, 0.5, midpoint );
+			VectorSubtract( diff, midpoint, diff );
+		} else {
+			VectorSubtract( diff, exp_target->r.currentOrigin, diff );
+		}
 		fraction = VectorLength( diff ) / GREN_GAS_RADIUS;
 		if ( fraction > 1 || !CanDamage( exp_target, gasgren->r.currentOrigin, gasgren->enemy ) ) {
 			continue;
@@ -684,7 +711,7 @@ void HallucinogenicBurnThink( gentity_t *gasgren ) {
 			G_Damage( exp_target, gasgren->enemy, gasgren->enemy, dir, gasgren->r.currentOrigin,
 					  140 * ( 1 - fraction * fraction ), DAMAGE_Q3F_FIRE, MOD_GASEXPLOSION );
 		}
-		G_Q3F_Burn_Person( exp_target, gasgren->enemy );
+		G_Q3F_Burn_Person( exp_target, gasgren->enemy, MOD_GASEXPLOSION );
 	}
 	gasgren->think	   = HallucinogenicBurnThink;
 	gasgren->nextthink = level.time + 300;
@@ -1011,7 +1038,7 @@ qboolean NailExplode( gentity_t *grenade ) {
 	VectorCopy( grenade->r.currentOrigin, vec );
 	vec[2] += 30;
 	//	trap_Trace( &tr, grenade->r.currentOrigin, grenade->r.mins, grenade->r.maxs, vec, grenade->activator->s.number,
-	//MASK_SOLID );
+	// MASK_SOLID );
 	G_Q3F_ForceFieldTrace( &tr, grenade->r.currentOrigin, grenade->r.mins, grenade->r.maxs, vec,
 						   grenade->activator->s.number, MASK_SOLID );
 	if ( tr.startsolid ) {
@@ -1394,7 +1421,7 @@ qboolean G_Q3F_GrenadeCommand( gentity_t *ent ) {
 	} else {
 		// Sat on their grenade, as they say.
 		//		VectorMA( grenent->r.currentOrigin, -(g_grenadeDropDelay.value * 0.001), ent->client->ps.velocity,
-		//grenent->r.currentOrigin );
+		// grenent->r.currentOrigin );
 		VectorMA( grenent->r.currentOrigin, -( 20 * 0.001 ), ent->client->ps.velocity, grenent->r.currentOrigin );
 		//		grenent->r.currentOrigin[2] += g_grenadeDropZ.value;
 		G_SetOrigin( grenent, grenent->r.currentOrigin );

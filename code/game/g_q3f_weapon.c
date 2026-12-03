@@ -456,8 +456,8 @@ void Weapon_Napalm_Fire( struct gentity_s *ent ) {
 	// bolt->splashDamage = 20; // RR2DO2: 1e
 	//	bolt->splashDamage = 22; // RR2DO2: 1f
 	bolt->splashDamage		  = 60; // djbob: 2.2 1.6 Default: 37
-	bolt->methodOfDeath		  = MOD_FLAME;
-	bolt->splashMethodOfDeath = MOD_FLAME;
+	bolt->methodOfDeath		  = MOD_NAPALMCANNON;
+	bolt->splashMethodOfDeath = MOD_NAPALMCANNON_SPLASH;
 	bolt->clipmask			  = MASK_SHOT;
 
 	bolt->s.pos.trType = TR_LINEAR;
@@ -812,6 +812,42 @@ void G_Q3F_RunSniperDot( gentity_t *ent ) {
 	trap_LinkEntity( ent );
 }
 
+/*
+================
+G_Q3F_FlameUnlink
+
+Remove this burn entity's stack from the victim. Death cleanup resets the
+whole counter itself, so only entities still carrying stacks are decremented.
+================
+*/
+static void G_Q3F_FlameUnlink( gentity_t *ent ) {
+	if ( ent->target_ent && ent->target_ent->inuse && ent->target_ent->flameStacks > 0 ) {
+		ent->target_ent->flameStacks--;
+	}
+}
+
+/*
+================
+G_Q3F_FlameFree
+
+Schedule a burn entity for removal, keeping gentity_t.flameStacks in sync.
+================
+*/
+static void G_Q3F_FlameFree( gentity_t *ent ) {
+	G_Q3F_FlameUnlink( ent );
+	ent->nextthink = level.time;
+	ent->think	   = G_FreeEntity;
+}
+
+/*
+================
+G_Q3F_Flame_Think
+
+Burn damage-over-time tick. This entity is attached to its victim through
+target_ent and is never sent to clients (SVF_NOCLIENT). Its damage rate is
+time-based; FRAMETIME only controls how often we check the timer.
+================
+*/
 void G_Q3F_Flame_Think( struct gentity_s *ent ) {
 	vec3_t temp_vec;
 
@@ -820,51 +856,97 @@ void G_Q3F_Flame_Think( struct gentity_s *ent ) {
 		return;
 	}
 
-	if ( level.time > ent->timestamp ) // Am I too old and dead?
-	{
-		if ( ent->target_ent->client ) {
-			ent->target_ent->client->flames--;
-		}
-		ent->nextthink = level.time;
-		ent->think	   = G_FreeEntity;
-		// G_FreeEntity(ent);
+	if ( level.time > ent->timestamp ) { // Am I too old and dead?
+		G_Q3F_FlameFree( ent );
 		return;
 	}
 
-	if ( !ent->target_ent || !ent->target_ent->inuse || ent->target_ent->health <= 0 ||
-		 ( ent->client && ent->client->ps.powerups[PW_Q3F_INVULN] ) ) {
+	if ( !ent->target_ent || !ent->target_ent->inuse || ent->target_ent->health <= 0 ) {
+		// Target died or was removed; death cleanup or the entity free resets
+		// the shared stack counter.
 		ent->nextthink = level.time;
 		ent->think	   = G_FreeEntity;
-		// G_FreeEntity( ent );
 		return;
 	}
 
-	if ( ent->target_ent->waterlevel == 3 ) // Is the person I'm burning underwater now?
-	{
-		ent->target_ent->client->flames--; // TODO: Make a 'psssssh' sound ;)
-		ent->nextthink = level.time;
-		ent->think	   = G_FreeEntity;
-		// G_FreeEntity(ent);
+	if ( ent->target_ent->client && ent->target_ent->client->ps.powerups[PW_Q3F_INVULN] ) {
+		G_Q3F_FlameFree( ent );
 		return;
 	}
+
+	if ( ent->target_ent->waterlevel == 3 ) { // Is the person I'm burning underwater now?
+		G_Q3F_FlameFree( ent );				  // TODO: Make a 'psssssh' sound ;)
+		return;
+	}
+
 	VectorCopy( ent->target_ent->s.pos.trBase, temp_vec );
 	temp_vec[0] += ( ETF_random() * 10 ) - 5;
 	temp_vec[1] += ( ETF_random() * 10 ) - 5;
 	temp_vec[2] += ( ETF_random() * 10 ) - 5;
 	SnapVector( temp_vec );
-	G_SetOrigin( ent, temp_vec ); // No longer needed.
+	G_SetOrigin( ent, temp_vec );
 
 	if ( ent->count < level.time ) {
 		ent->count += Q3F_FLAMES_DAMAGE_EVERY;
-		G_Damage( ent->target_ent, ent, ent->activator, NULL, NULL, ent->damage, DAMAGE_Q3F_FIRE, MOD_FLAME );
+
+		// Keep the source MOD (flame, napalm cannon, napalm grenade, gas, ...)
+		// so obituaries and damage stats stay correct.
+		G_Damage( ent->target_ent, ent, ent->activator, NULL, NULL, ent->damage, DAMAGE_Q3F_FIRE, ent->methodOfDeath );
 	}
 	ent->nextthink = level.time + FRAMETIME;
 
 	trap_LinkEntity( ent );
 }
 
-void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker /*, int damage*/ ) {
+/*
+================
+G_Q3F_ClearBurnsOnTarget
+
+Detach and remove every burn entity from target, then reset its stack count.
+This is safe to use as a gentity free callback: buildables can be removed by
+several paths (death, dismantle, cancel), and a stale target_ent must never
+outlive the entity slot.
+================
+*/
+void G_Q3F_ClearBurnsOnTarget( struct gentity_s *target ) {
+	gentity_t *ent = NULL;
+
+	if ( !target ) {
+		return;
+	}
+
+	while ( ( ent = G_Find( ent, FOFS( classname ), FLAME_BURN_CLASSNAME ) ) != NULL ) {
+		if ( ent->target_ent == target ) {
+			ent->target_ent = NULL;
+			ent->nextthink	= level.time;
+			ent->think		= G_FreeEntity;
+		}
+	}
+
+	target->flameStacks = 0;
+}
+
+/*
+================
+G_Q3F_Burn_Person
+
+Attach a burn (damage-over-time) stack to target. This is NOT the flamethrower
+projectile: the projectile is an ET_MISSILE named FLAME_MISSILE_CLASSNAME,
+while this status entity is an ET_FLAME named FLAME_BURN_CLASSNAME. It is
+never sent to clients; cgame renders burning from EXTF_BURNING instead.
+
+Each stack deals Q3F_DAMAGE_PER_BURN every Q3F_FLAMES_DAMAGE_EVERY for
+Q3F_FLAMES_LIFESPAN. A target may carry at most Q3F_MAX_FLAMES_PER_PERSON
+stacks. attacker may be NULL (for example the Lua on-fire effect).
+================
+*/
+void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker, meansOfDeath_t mod ) {
 	gentity_t *flame;
+	int		   stacks;
+
+	if ( !target || !target->inuse ) {
+		return;
+	}
 
 	if ( target->client ) {
 		if ( target->client->ps.pm_type == PM_DEAD ) {
@@ -875,7 +957,7 @@ void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker /*,
 			return; // Don't set light to asbestos people
 		}
 
-		if ( G_Q3F_IsAllied( attacker, target ) &&
+		if ( attacker && G_Q3F_IsAllied( attacker, target ) &&
 			 level.friendlyFire == FF_Q3F_NONE ) { // Friends don't let friends catch fire *grin*
 			return;
 		}
@@ -883,19 +965,8 @@ void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker /*,
 		if ( target->client->ps.powerups[PW_Q3F_INVULN] ) {
 			return; // Can't burn invulnerable people
 		}
-
-		if ( target->client->flames >
-			 Q3F_MAX_FLAMES_PER_PERSON ) { // If they're already burning merrily, don't make it worse.
-			return;
-		}
-
-		target->client->flames++;
-		trap_SendServerCommand( target->s.clientNum, va( "print \"You are on Fire!\n\"" ) );
 	} else {
 		if ( target->s.eType != ET_Q3F_SENTRY ) {
-			return;
-		}
-		if ( target->sound2to1 ) { // Flag used for 'already burning'
 			return;
 		}
 		if ( target->waterlevel >= 2 ) {
@@ -903,92 +974,26 @@ void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker /*,
 		}
 	}
 
-	flame			  = G_Spawn(); // Make a new entity
-	flame->s.eType	  = ET_FLAME;
-	flame->r.svFlags  = SVF_NOCLIENT;
-	flame->touch	  = 0; // No touch function
-	flame->target_ent = target;
-	// flame->target = target->s.number;
-	//  flame->owner=attacker;
-	flame->classname	 = "flame";
-	flame->physicsObject = qfalse;
-	// flame->s.eFlags = EF_Q3F_UNPREDICTABLE;				// Try to disable client-side prediction.
-	flame->r.ownerNum = attacker->s.number;
-	flame->activator  = attacker;
-	flame->think	  = G_Q3F_Flame_Think;
-	flame->nextthink  = level.time + FRAMETIME;
-	flame->count	  = level.time + Q3F_FLAMES_DAMAGE_EVERY; // Burns every 800ms.
-	flame->timestamp  = level.time + Q3F_FLAMES_LIFESPAN;	  // Lasts for 5 seconds.
-	flame->damage	  = Q3F_DAMAGE_PER_BURN;
-	VectorCopy( target->r.currentOrigin, flame->s.pos.trBase );
-	SnapVector( flame->s.pos.trBase );
-	G_SetOrigin( flame, flame->s.pos.trBase );
-	// Ensiform: This is a wrong origin.
-	// G_SetOrigin(flame,target->s.origin);
-	// SnapVector(target->s.origin);
-	trap_LinkEntity( flame ); // JT: SNAP: Snap vector
-}
-
-void G_Q3F_Burn_Person_FromMap( struct gentity_s *target, struct gentity_s *attacker /*, int damage*/ ) {
-	gentity_t *flame;
-
-	if ( !attacker || !attacker->inuse || attacker->s.eType != ET_Q3F_FLAMER || !attacker->mapdata ||
-		 attacker->mapdata->state == Q3F_STATE_INVISIBLE || attacker->mapdata->state == Q3F_STATE_DISABLED ) {
+	stacks = target->flameStacks;
+	if ( stacks >= Q3F_MAX_FLAMES_PER_PERSON ) { // Already burning merrily.
 		return;
 	}
 
-	if ( target->client ) {
-		if ( target->client->ps.pm_type == PM_DEAD ) {
-			return; // Don't set light to dead people.
-		}
-
-		if ( target->client->ps.stats[STAT_Q3F_ARMOURCLASS] & DAMAGE_Q3F_FIRE ) {
-			return; // Don't set light to asbestos people
-		}
-
-		if ( !G_Q3F_CheckCriteria( target, attacker ) ) {
-			return;
-		}
-
-		if ( target->client->ps.powerups[PW_Q3F_INVULN] ) {
-			return; // Can't burn invulnerable people
-		}
-
-		if ( target->client->flames >
-			 Q3F_MAX_FLAMES_PER_PERSON ) { // If they're already burning merrily, don't make it worse.
-			return;
-		}
-
-		target->client->flames++;
-		trap_SendServerCommand( target->s.clientNum, va( "print \"You are on Fire!\n\"" ) );
-	} else {
-		if ( target->s.eType != ET_Q3F_SENTRY ) {
-			return;
-		}
-
-		if ( target->parent && target->parent->client && !G_Q3F_CheckCriteria( target->parent, attacker ) ) {
-			return;
-		}
-
-		if ( target->sound2to1 ) { // Flag used for 'already burning'
-			return;
-		}
-		if ( target->waterlevel >= 2 ) {
-			return;
-		}
+	target->flameStacks++;
+	if ( target->client && target->flameStacks == 1 ) {
+		trap_SendServerCommand( target->s.number, va( "print \"You are on Fire!\n\"" ) );
 	}
 
-	flame			  = G_Spawn(); // Make a new entity
-	flame->s.eType	  = ET_FLAME;
-	flame->r.svFlags  = SVF_NOCLIENT;
-	flame->touch	  = 0; // No touch function
-	flame->target_ent = target;
-	// flame->target = target->s.number;
-	//  flame->owner=attacker;
-	flame->classname	 = "flame";
+	flame				 = G_Spawn(); // Make a new entity
+	flame->classname	 = FLAME_BURN_CLASSNAME;
+	flame->s.eType		 = ET_FLAME;
+	flame->r.svFlags	 = SVF_NOCLIENT;
+	flame->touch		 = NULL; // No touch function
+	flame->target_ent	 = target;
 	flame->physicsObject = qfalse;
+	flame->methodOfDeath = mod;
 	// flame->s.eFlags = EF_Q3F_UNPREDICTABLE;				// Try to disable client-side prediction.
-	flame->r.ownerNum = attacker->s.number;
+	flame->r.ownerNum = attacker ? attacker->s.number : ENTITYNUM_WORLD;
 	flame->activator  = attacker;
 	flame->think	  = G_Q3F_Flame_Think;
 	flame->nextthink  = level.time + FRAMETIME;
@@ -998,9 +1003,6 @@ void G_Q3F_Burn_Person_FromMap( struct gentity_s *target, struct gentity_s *atta
 	VectorCopy( target->r.currentOrigin, flame->s.pos.trBase );
 	SnapVector( flame->s.pos.trBase );
 	G_SetOrigin( flame, flame->s.pos.trBase );
-	// Ensiform: This is a wrong origin.
-	// G_SetOrigin(flame,target->s.origin);
-	// SnapVector(target->s.origin);
 	trap_LinkEntity( flame ); // JT: SNAP: Snap vector
 }
 
@@ -1034,7 +1036,9 @@ void G_ExplodePipe( gentity_t *ent ) {
 	if ( ent->splashDamage ) {
 		G_RadiusDamage( ent->r.currentOrigin, ent, ent->parent, ent->splashDamage, NULL, ent->splashMethodOfDeath, 0 );
 	}
-	ent->classname = "explosion"; // JT - Stop detpiping from exploding explosions.
+	// Hide the exploded pipe from classname-based searches until freeAfterEvent
+	// removes it; G_Q3F_PipeIsLive() is the explicit detonation guard.
+	ent->classname = "explosion";
 	if ( ent->parent ) {
 		ent->parent->client->pipecount--;
 
@@ -1042,6 +1046,19 @@ void G_ExplodePipe( gentity_t *ent ) {
 		ent->parent->client->ps.ammoclip[0] = ent->parent->client->pipecount;
 	}
 	trap_LinkEntity( ent );
+}
+
+/*
+================
+G_Q3F_PipeIsLive
+
+G_Find( "pipe" ) can still return a pipe that exploded earlier this frame:
+the entity only leaves the entity list when freeAfterEvent is processed.
+Check the real entity state instead of relying on the classname being changed.
+================
+*/
+static qboolean G_Q3F_PipeIsLive( const gentity_t *ent ) {
+	return ent->inuse && !ent->freeAfterEvent && ent->s.eType == ET_MISSILE && ent->s.weapon == WP_PIPELAUNCHER;
 }
 
 void G_Q3F_DetPipe( struct gentity_s *self, qboolean antilag ) {
@@ -1056,6 +1073,9 @@ void G_Q3F_DetPipe( struct gentity_s *self, qboolean antilag ) {
 	}
 
 	while ( ( ent = G_Find( ent, FOFS( classname ), "pipe" ) ) != NULL ) {
+		if ( !G_Q3F_PipeIsLive( ent ) ) {
+			continue;
+		}
 		if ( ent->parent == self &&
 			 ( ( self->health <= 0 ) || ( ent->timestamp + G_Q3F_PIPE_DET_DELAY < timeindex ) ) ) {
 			G_ExplodePipe( ent );
@@ -1074,6 +1094,9 @@ void G_Q3F_CheckPipesForPlayer( struct gentity_s *self ) {
 	ent = oldest = NULL;
 
 	while ( ( ent = G_Find( ent, FOFS( classname ), "pipe" ) ) != NULL ) {
+		if ( !G_Q3F_PipeIsLive( ent ) ) {
+			continue;
+		}
 		if ( ent->parent == self ) {
 			if ( !oldest || ent->timestamp < oldest->timestamp ) {
 				oldest = ent;
@@ -1106,6 +1129,9 @@ void G_Q3F_Pipe_Check_Quota( gentity_t *player ) {
 		ent						= NULL;
 
 		while ( ( ent = G_Find( ent, FOFS( classname ), "pipe" ) ) != NULL ) {
+			if ( !G_Q3F_PipeIsLive( ent ) ) {
+				continue;
+			}
 			if ( !ent->parent ) {
 				G_Error( "Non-owned pipe found!" ); // Safety.
 			}
@@ -1649,7 +1675,7 @@ void G_Q3F_Heal_Person( struct gentity_s *target, struct gentity_s *attacker ) {
 	}
 
 	// Remove Flames
-	if ( target->client->flames ) {
+	if ( target->flameStacks ) {
 		// They're alight
 		// Only give a frag if the flames's caused by baddies.
 		original_attacker = G_Q3F_Remove_Flames_And_Return_Owner( target );
@@ -1919,7 +1945,7 @@ struct gentity_s *G_Q3F_Remove_Flames_And_Return_Owner( struct gentity_s *victim
 	gentity_t *ent	 = NULL;
 	gentity_t *owner = NULL;
 
-	while ( ( ent = G_Find( ent, FOFS( classname ), "flame" ) ) != NULL ) {
+	while ( ( ent = G_Find( ent, FOFS( classname ), FLAME_BURN_CLASSNAME ) ) != NULL ) {
 		if ( ent->target_ent == victim ) {
 			owner		   = ent->activator;
 			ent->nextthink = level.time;
@@ -1929,7 +1955,7 @@ struct gentity_s *G_Q3F_Remove_Flames_And_Return_Owner( struct gentity_s *victim
 			// G_FreeEntity(ent);
 		}
 	}
-	victim->client->flames = 0;
+	victim->flameStacks = 0;
 	return owner;
 }
 

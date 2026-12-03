@@ -1688,6 +1688,7 @@ qboolean ClientSpawn( gentity_t *ent ) {
 	eventSequence = client->ps.eventSequence;
 
 	memset( client, 0, sizeof( *client ) );
+	ent->flameStacks = 0; // gclient_t no longer holds the burn counter.
 
 	client->pers				  = saved;
 	client->chatchannels		  = savedchatchans; // JT

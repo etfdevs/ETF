@@ -397,20 +397,7 @@ void G_Q3F_GenericEndCleanup( struct gentity_s *self ) {
 void G_Q3F_Global_Death_Cleanup( struct gentity_s *self ) {
 	// Remove Flames
 
-	struct gentity_s *ent;
-
-	ent = NULL;
-
-	while ( ( ent = G_Find( ent, FOFS( classname ), "flame" ) ) != NULL ) {
-		if ( ent->target_ent == self ) {
-			// ent->nextthink = 0;
-			ent->nextthink = level.time;
-			ent->think	   = G_FreeEntity;
-			// ent->think = NULL;
-			// G_FreeEntity(ent);
-		}
-	}
-	self->client->flames = 0;
+	G_Q3F_ClearBurnsOnTarget( self );
 
 	// In case they were in no-knockback-mode. Don't know if this is needed,really.
 

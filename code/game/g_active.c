@@ -621,8 +621,9 @@ void ClientTimerActions( gentity_t *ent ) {
 	} else {
 		client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_TRANQ );
 	}
-	// Canabis, am i burning?
-	if ( client->flames > 0 && ent->health > 0 ) {
+	// Canabis, am i burning? ent->flameStacks is the burn stack count kept in
+	// sync by G_Q3F_Burn_Person()/G_Q3F_Flame_Think().
+	if ( ent->flameStacks > 0 && ent->health > 0 ) {
 		client->ps.extFlags |= EXTF_BURNING;
 	} else {
 		client->ps.extFlags &= ~EXTF_BURNING;

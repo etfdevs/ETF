@@ -551,7 +551,7 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 							   MASK_PLAYERSOLID );
 		if ( trace.fraction == 1 || /*trace.startsolid ||*/ trace.entityNum <
 										MAX_CLIENTS ) { //|| trace.startsolid )	// We never hit land, got wedged into
-														//something, or landed on a player
+														// something, or landed on a player
 			continue;
 		}
 
@@ -614,6 +614,7 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 	// And the think.
 	sentry->die			   = G_Q3F_SentryDie;
 	sentry->pain		   = G_Q3F_SentryPain;
+	sentry->free		   = G_Q3F_ClearBurnsOnTarget;
 	sentry->think		   = G_Q3F_SentryFinishBuild;
 	sentry->nextthink	   = level.time + Q3F_SENTRY_BUILD_TIME;
 	sentry->last_move_time = level.time;
@@ -999,6 +1000,7 @@ void G_Q3F_SentryAttemptPlace( gentity_t *player )
 	// And the think.
 	sentry->die			= G_Q3F_SentryDie;
 	sentry->pain		= G_Q3F_SentryPain;
+	sentry->free		= G_Q3F_ClearBurnsOnTarget;
 	sentry->think		= G_Q3F_SentryFinishBuild;
 	sentry->nextthink	= level.time + Q3F_SENTRY_BUILD_TIME;
 	sentry->last_move_time = level.time;
@@ -2047,7 +2049,7 @@ gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean ra
 		return ( NULL ); // Not yet built
 	}
 	//	if( supplystation != player->client->repairEnt || player->client->repairTime < level.time +
-	//Q3F_BUILDING_REPAIR_TIME ) 		return( NULL );
+	// Q3F_BUILDING_REPAIR_TIME ) 		return( NULL );
 	VectorCopy( player->client->ps.origin, vec );
 	vec[2] += player->client->ps.viewheight;
 	VectorSubtract( vec, supplystation->r.currentOrigin, vec );
@@ -2545,6 +2547,7 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	// And the think.
 	supplystation->die		  = G_Q3F_SupplyStationDie;
 	supplystation->pain		  = G_Q3F_SupplyStationPain;
+	supplystation->free		  = G_Q3F_ClearBurnsOnTarget;
 	supplystation->think	  = G_Q3F_SupplyStationThink;
 	supplystation->nextthink  = level.time + Q3F_SUPPLYSTATION_BUILD_TIME;
 	supplystation->timestamp  = level.time + G_Q3F_SupplyRegenTime( 1 );

@@ -735,7 +735,7 @@ static int obGetGoals() {
 				//		// red == 2, blue == 4, yellow == 8, green == 16
 				//		pfnBotAddGoal((GameEntity*)check, ETF_GOAL_CAPPOINT, check->mapdata->team, pGroupName, NULL);
 				//		pfnBotLog(va("Found Cap Point \"%s\" worth %d for team %d", pGroupName, iScoreValue,
-				//check->mapdata->team));
+				// check->mapdata->team));
 				//	}
 				//} else if(!Q_stricmp(check->classname, "func_commandpoint"))
 				//{
@@ -1196,7 +1196,7 @@ static int obInterfaceSendMessage( int _msg, const GameEntity _ent, const BotUse
 		}
 		case ETF_MSG_ISONFIRE: {
 			_out->m_DataType  = dtInt;
-			_out->udata.m_Int = ( pEnt->client->flames > 0 ) ? 1 : 0;
+			_out->udata.m_Int = ( pEnt->flameStacks > 0 ) ? 1 : 0;
 			break;
 		}
 		case ETF_MSG_ISINFECTED: {

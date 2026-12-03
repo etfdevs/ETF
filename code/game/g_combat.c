@@ -490,8 +490,10 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 
 		if ( meansOfDeath == MOD_WATER ) {
 			G_AddEvent( self, EV_DROWN, killer );
-		} else if ( meansOfDeath == MOD_NAPALMGREN || meansOfDeath == MOD_FLAME || meansOfDeath == MOD_FLAME_SPLASH ||
-					meansOfDeath == MOD_GASEXPLOSION ) {
+		} else if ( ( meansOfDeath == MOD_NAPALMGREN || meansOfDeath == MOD_FLAME || meansOfDeath == MOD_FLAME_SPLASH ||
+					  meansOfDeath == MOD_GASEXPLOSION || meansOfDeath == MOD_NAPALMCANNON ||
+					  meansOfDeath == MOD_NAPALMCANNON_SPLASH ) &&
+					!( self->client->ps.stats[STAT_Q3F_ARMOURCLASS] & DAMAGE_Q3F_FIRE ) ) {
 			G_AddEvent( self, EV_BURNTODEATH, killer );
 		} else {
 			G_AddEvent( self, EV_DEATH1 + deathSound, killer );
@@ -1175,6 +1177,7 @@ void G_RadiusDamage( vec3_t origin, gentity_t *inflictor, gentity_t *attacker, f
 	vec3_t	   mins, maxs;
 	vec3_t	   dir;
 	int		   i, e;
+	int		   damageflags;
 
 	switch ( mod ) {
 		case MOD_HANDGREN:
@@ -1187,6 +1190,13 @@ void G_RadiusDamage( vec3_t origin, gentity_t *inflictor, gentity_t *attacker, f
 			radius = damage + 40;
 	}
 	radiussquared = radius * radius;
+
+	// Most radius damage is explosion damage, but callers can request a
+	// different type (flame splash passes DAMAGE_Q3F_FIRE).
+	damageflags = dflags | DAMAGE_RADIUS;
+	if ( !( damageflags & DAMAGE_Q3F_FIRE ) ) {
+		damageflags |= DAMAGE_Q3F_EXPLOSION;
+	}
 
 #ifdef DEBUGLOG
 	G_DebugLog( "*** G_RadiusDamage: Damage: %f, Radius: %f\n", damage, radius );
@@ -1230,9 +1240,32 @@ void G_RadiusDamage( vec3_t origin, gentity_t *inflictor, gentity_t *attacker, f
 			G_DebugLog( "Distance: %f Damage: %f\n", dist, points );
 #endif
 			//			trap_SendServerCommand( -1,"print \"splash\n\"");
-			G_Damage( ent, inflictor, attacker, dir, origin, ( int )points,
-					  ( dflags | DAMAGE_Q3F_EXPLOSION | DAMAGE_RADIUS ), mod );
+			G_Damage( ent, inflictor, attacker, dir, origin, ( int )points, damageflags, mod );
 		}
+	}
+}
+
+/*
+============
+G_NapalmRadiusOrigin
+
+G_NapalmRadiusDamage historically measured from currentOrigin with a +4 Z
+offset, which matches the usual player bounding-box centre. Keep that exact
+path for players and other non-brush entities so player damage and self
+knockback do not change.
+
+Brush entities (func_damage, shootable movers) have unreliable origins and
+need the same bounding-box centre calculation used by G_RadiusDamage.
+============
+*/
+static void G_NapalmRadiusOrigin( const vec3_t origin, const gentity_t *ent, vec3_t dir ) {
+	if ( ent->s.eType == ET_MOVER || ent->s.eType == ET_GENERAL ) {
+		dir[0] = -origin[0] + ent->r.currentOrigin[0] + 0.5 * ( ent->r.mins[0] + ent->r.maxs[0] );
+		dir[1] = -origin[1] + ent->r.currentOrigin[1] + 0.5 * ( ent->r.mins[1] + ent->r.maxs[1] );
+		dir[2] = -origin[2] + ent->r.currentOrigin[2] + 0.5 * ( ent->r.mins[2] + ent->r.maxs[2] );
+	} else {
+		VectorSubtract( ent->r.currentOrigin, origin, dir );
+		dir[2] += 4;
 	}
 }
 
@@ -1242,7 +1275,7 @@ G_NapalmRadiusDamage
 ============
 */
 void G_NapalmRadiusDamage( vec3_t origin, gentity_t *attacker, float damage, gentity_t *ignore, int mod ) {
-	float	   points, dist, radius;
+	float	   points, dist, radius, radiusSquared, step;
 	gentity_t *ent;
 	int		   entityList[MAX_GENTITIES];
 	int		   numListedEntities;
@@ -1250,7 +1283,9 @@ void G_NapalmRadiusDamage( vec3_t origin, gentity_t *attacker, float damage, gen
 	vec3_t	   dir;
 	int		   i, e;
 
-	radius = 120;
+	radius		  = 120;
+	radiusSquared = radius * radius;
+	step		  = damage / radius; // Linear falloff to zero at radius.
 
 	for ( i = 0; i < 3; i++ ) {
 		mins[i] = origin[i] - radius;
@@ -1269,30 +1304,33 @@ void G_NapalmRadiusDamage( vec3_t origin, gentity_t *attacker, float damage, gen
 			continue;
 		}
 
-		VectorSubtract( ent->r.currentOrigin, origin, dir );
-		dir[2] += 4;
-		dist = VectorLength( dir );
+		G_NapalmRadiusOrigin( origin, ent, dir );
+		dist = VectorLengthSquared( dir );
 
-		if ( dist >= radius ) {
+		if ( dist >= radiusSquared ) {
 			continue;
 		}
 
-		points = damage * ( 1.0 - dist / radius );
+		dist   = sqrt( dist );
+		points = damage - ( step * dist );
 
 		if ( CanDamage( ent, origin, attacker ) ) {
 			if ( attacker == ent ) {
 				bg_q3f_playerclass_t *cls = BG_Q3F_GetClass( &ent->client->ps );
 				//				float knockback = (100 - dist) * g_napalmKnockBack.value * g_knockback.value /
-				//cls->mass;
+				// cls->mass;
 				float knockback = ( 110 - dist ) * 0.55 * g_knockback.value / cls->mass;
 				if ( knockback > 0 ) {
 					VectorNormalize( dir );
 					VectorMA( ent->client->ps.velocity, knockback, dir, ent->client->ps.velocity );
 				}
 			}
+#ifdef DEBUGLOG
+			G_DebugLog( "Distance: %f Damage: %f\n", dist, points );
+#endif
 			G_Damage( ent, NULL, attacker, dir, origin, ( int )points, DAMAGE_RADIUS | DAMAGE_Q3F_FIRE, mod );
-			G_Q3F_Burn_Person( ent, attacker );
-			G_Q3F_Burn_Person( ent, attacker );
+			G_Q3F_Burn_Person( ent, attacker, mod );
+			G_Q3F_Burn_Person( ent, attacker, mod );
 		}
 	}
 }

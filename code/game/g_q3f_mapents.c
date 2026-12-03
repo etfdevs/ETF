@@ -1783,7 +1783,7 @@ qboolean G_Q3F_CheckClientStats( gentity_t *activator, q3f_keypairarray_t *array
 			EVALCLIENTSTAT( activator->client->tranqTime, eval, data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[24] ) { // fire
 			EVALCLIENTSTAT(
-				activator->client->flames, eval,
+				activator->flameStacks, eval,
 				( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? Q3F_MAX_FLAMES_PER_PERSON : data->value.d.intdata ), or );
 		} else if ( data->key == clientstatsstringptrs[25] ) { // ceasefire
 			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_CEASEFIRE], eval, data->value.d.intdata, or );
@@ -2178,16 +2178,16 @@ void			G_Q3F_MapGive( gentity_t *ent, gentity_t *other ) {
 			} else if ( data->key == givestringptrs[34] ) // Alter player fire time
 			{
 				int i;
-				newvalue = _CalcGiveValue( current->client->flames, add, Q3F_MAX_FLAMES_PER_PERSON, 0, effectfactor,
+				newvalue = _CalcGiveValue( current->flameStacks, add, Q3F_MAX_FLAMES_PER_PERSON, 0, effectfactor,
 										   data->value.d.intdata );
 
 				if ( newvalue == 0 ) {
 					// Remove Flames
-					if ( current->client->flames ) {
+					if ( current->flameStacks ) {
 						gentity_t *flame = NULL;
 
 						// They're alight
-						while ( ( flame = G_Find( flame, FOFS( classname ), "flame" ) ) != NULL ) {
+						while ( ( flame = G_Find( flame, FOFS( classname ), FLAME_BURN_CLASSNAME ) ) != NULL ) {
 							if ( flame->target_ent == current ) {
 								flame->nextthink = level.time;
 								flame->think	 = G_FreeEntity;
@@ -2196,24 +2196,24 @@ void			G_Q3F_MapGive( gentity_t *ent, gentity_t *other ) {
 								// G_FreeEntity(flame);
 							}
 						}
-						current->client->flames = 0;
+						current->flameStacks = 0;
 					}
-				} else if ( current->client->flames < newvalue ) {
-					for ( i = current->client->flames; i < newvalue; i++ ) {
-						G_Q3F_Burn_Person( current, other );
+				} else if ( current->flameStacks < newvalue ) {
+					for ( i = current->flameStacks; i < newvalue; i++ ) {
+						G_Q3F_Burn_Person( current, other, MOD_FLAME );
 					}
-				} else if ( current->client->flames > newvalue ) {
+				} else if ( current->flameStacks > newvalue ) {
 					gentity_t *flame = NULL;
 
 					// They're alight
-					while ( ( flame = G_Find( flame, FOFS( classname ), "flame" ) ) != NULL ) {
+					while ( ( flame = G_Find( flame, FOFS( classname ), FLAME_BURN_CLASSNAME ) ) != NULL ) {
 						if ( flame->target_ent == current ) {
 							flame->nextthink = level.time;
 							flame->think	 = G_FreeEntity;
 							// G_FreeEntity(flame);
-							current->client->flames--;
+							current->flameStacks--;
 
-							if ( current->client->flames == newvalue ) {
+							if ( current->flameStacks == newvalue ) {
 								break;
 							}
 						}

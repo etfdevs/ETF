@@ -52,10 +52,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define Q3F_SNIPER_MIN_DAMAGE		   50
 #define Q3F_SNIPER_ASSAULTRIFLE_DAMAGE 8
 
+// Burn stacks (G_Q3F_Burn_Person). The per-target cap Q3F_MAX_FLAMES_PER_PERSON
+// lives in g_local.h.
 #define Q3F_FLAMES_DAMAGE_EVERY 800
 #define Q3F_FLAMES_LIFESPAN		5000
-// #define Q3F_MAX_FLAMES_PER_PERSON		3
-#define Q3F_DAMAGE_PER_BURN 2
+#define Q3F_DAMAGE_PER_BURN		2
 
 #define Q3F_MIN_PIPES_PER_GRENADIER 3 // If less than this, cannibalize someone else's pipes
 #define Q3F_MAX_PIPES_PER_GRENADIER 6 // Grenadier can't lay more pipes than this
@@ -128,7 +129,7 @@ void Q3F_No_Fire( struct gentity_s *ent );
 void G_Q3F_SniperDot( struct gentity_s *ent, qboolean enable );
 void G_Q3F_RunSniperDot( gentity_t *ent );
 // void G_Q3F_SniperDotThink(struct gentity_s *ent);
-// void G_Q3F_Burn_Person(struct gentity_s *target, struct gentity_s *attacker/*, int damage*/);
+// G_Q3F_Burn_Person() is declared in g_local.h (it is part of the game API used by Lua).
 void	 G_Q3F_Tranq_Person( struct gentity_s *target, struct gentity_s *attacker );
 void	 G_Q3F_DetPipe( struct gentity_s *self, qboolean antilag );
 void	 G_Q3F_Pipe_Check_Quota( gentity_t *player );

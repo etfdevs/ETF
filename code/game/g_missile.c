@@ -41,6 +41,16 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_mapents.h"
 
 /*
+Missile classification:
+- G_RunMissile()/G_MissileImpact() only run ET_MISSILE entities. For those,
+  s.weapon is the launching WP_* and is the canonical server-side type.
+- Offhand/throwable grenades are ET_Q3F_GRENADE and overload s.weapon with
+  Q3F_GREN_*; they use their own touch/think code and never enter these paths.
+- classname is still useful for debugging, map triggers, bots and Lua, but it
+  is not used for missile behaviour.
+*/
+
+/*
 ================
 G_BounceMissile
 
@@ -114,7 +124,9 @@ void G_ExplodeMissile( gentity_t *ent ) {
 		G_RadiusDamage( ent->r.currentOrigin, ent, ent->parent, ent->splashDamage, ent, ent->splashMethodOfDeath, 0 );
 	}
 
-	ent->classname = "explosion"; // JT - Stop detpiping from exploding explosions.
+	// Hide the exploded missile from classname-based searches until
+	// freeAfterEvent removes it. Pipe logic also checks state explicitly.
+	ent->classname = "explosion";
 	trap_LinkEntity( ent );
 }
 
@@ -128,10 +140,13 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 	gentity_t *other, *owner, *tent;
 	int		   damage_type, given;
 
+	// G_RunMissile only runs ET_MISSILE entities. For those, s.weapon is the
+	// launching WP_* and is reliable. Offhand grenades are ET_Q3F_GRENADE and
+	// store Q3F_GREN_* in s.weapon, but they never reach this function.
 	other = &g_entities[trace->entityNum];
 
 	// check for bounce
-	if ( ( !other->takedamage || !strcmp( "pipe", ent->classname ) ) &&
+	if ( ( !other->takedamage || ent->s.weapon == WP_PIPELAUNCHER ) &&
 		 ( ent->s.eFlags & ( EF_BOUNCE | EF_BOUNCE_HALF ) ) ) {
 		G_BounceMissile( ent, trace );
 		G_AddEvent( ent, EV_GRENADE_BOUNCE, 0 );
@@ -144,8 +159,8 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		given = -1;
 	}
 
-	// Gas gren explosion
-	if ( !strcmp( ent->classname, "napalm" ) ) {
+	// Napalm cannon projectile: check whether it is passing through gas.
+	if ( ent->s.weapon == WP_NAPALMCANNON ) {
 		// Canabis simplified checking if we're burning gas
 		// Slightly lower the splashradius so you actually have to aim a bit..
 		HallucinoGenicCheckFire( ent->r.currentOrigin, 100, &g_entities[ent->r.ownerNum] );
@@ -164,45 +179,51 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 		if ( VectorLength( velocity ) == 0 ) {
 			velocity[2] = 1; // stepped on a grenade
 		}
-		if ( !strcmp( ent->classname, "flame" ) ) {
-			G_Q3F_Burn_Person( other, owner );
-			damage_type = DAMAGE_Q3F_FIRE;
-		} else if ( !strcmp( ent->classname, "mapflame" ) ) {
-			// G_Q3F_Burn_Person_FromMap(other, owner);
-			damage_type = DAMAGE_Q3F_FIRE;
-		} else if ( !strcmp( ent->classname, "napalm" ) ) {
-			G_Q3F_Burn_Person( other, owner );
-			G_Q3F_Burn_Person( other, owner );
-			G_Q3F_Burn_Person( other, owner );
-			damage_type = DAMAGE_Q3F_FIRE;
-		} else if ( !strcmp( ent->classname, "tranq_dart" ) ) {
-			G_Q3F_Tranq_Person( other, owner );
-			damage_type = 0;
-		} else if ( !strcmp( ent->classname, "nail" ) ) {
-			damage_type = DAMAGE_Q3F_SHELL;
-		} else if ( !strcmp( ent->classname, "rail" ) ) {
-			damage_type = DAMAGE_Q3F_SHOCK | DAMAGE_NO_ARMOR;
-		} else {
-			damage_type = DAMAGE_Q3F_EXPLOSION;
-			if ( other->client ) {
-				//				trap_SendServerCommand( -1,"print \"direct\n\"");
-				VectorSubtract( other->client->ps.origin, trace->endpos, velocity );
-				velocity[2] += 5;
+		switch ( ent->s.weapon ) {
+			case WP_FLAMETHROWER:
+				// Player and map/props flame projectiles share this path.
+				G_Q3F_Burn_Person( other, owner, MOD_FLAME );
+				damage_type = DAMAGE_Q3F_FIRE;
+				break;
+			case WP_NAPALMCANNON:
+				G_Q3F_Burn_Person( other, owner, MOD_NAPALMCANNON );
+				G_Q3F_Burn_Person( other, owner, MOD_NAPALMCANNON );
+				G_Q3F_Burn_Person( other, owner, MOD_NAPALMCANNON );
+				damage_type = DAMAGE_Q3F_FIRE;
+				break;
+			case WP_DARTGUN:
+				G_Q3F_Tranq_Person( other, owner );
+				damage_type = 0;
+				break;
+			case WP_NAILGUN:
+			case WP_SUPERNAILGUN:
+				damage_type = DAMAGE_Q3F_SHELL;
+				break;
+			case WP_RAILGUN:
+				damage_type = DAMAGE_Q3F_SHOCK | DAMAGE_NO_ARMOR;
+				break;
+			default:
+				damage_type = DAMAGE_Q3F_EXPLOSION;
+				if ( other->client ) {
+					//				trap_SendServerCommand( -1,"print \"direct\n\"");
+					VectorSubtract( other->client->ps.origin, trace->endpos, velocity );
+					velocity[2] += 5;
 #if 0
-				trap_SendServerCommand( -1, va
-					("print \"ent %.0f %.0f %.0f impact %.0f %.0f %.0f dir %.2f %.2f %.2f\n\"",
-					other->client->ps.origin[0],
-					other->client->ps.origin[1],
-					other->client->ps.origin[2],
-					trace->endpos[0],
-					trace->endpos[1],
-					trace->endpos[2],
-					velocity[0],
-					velocity[1],
-					velocity[2]
-				));
+					trap_SendServerCommand( -1, va
+						("print \"ent %.0f %.0f %.0f impact %.0f %.0f %.0f dir %.2f %.2f %.2f\n\"",
+						other->client->ps.origin[0],
+						other->client->ps.origin[1],
+						other->client->ps.origin[2],
+						trace->endpos[0],
+						trace->endpos[1],
+						trace->endpos[2],
+						velocity[0],
+						velocity[1],
+						velocity[2]
+					));
 #endif
-			}
+				}
+				break;
 		}
 		/* Do the direct damage to the impacted client */
 		G_Damage( other, ent, owner, velocity, trace->endpos, ent->damage, damage_type, ent->methodOfDeath );
@@ -210,10 +231,15 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 
 	// splash damage (doesn't apply to person directly hit)
 	if ( ent->splashDamage ) {
-		if ( !strcmp( ent->classname, "napalm" ) ) {
+		if ( ent->s.weapon == WP_NAPALMCANNON ) {
 			G_NapalmRadiusDamage( trace->endpos, ent->parent, ent->splashDamage, other, ent->splashMethodOfDeath );
 		} else {
-			G_RadiusDamage( trace->endpos, ent, ent->parent, ent->splashDamage, other, ent->splashMethodOfDeath, 0 );
+			// Flame splash is fire damage for armour/resistance purposes; every
+			// other projectile keeps the generic explosion flag.
+			int splashflags = ( ent->splashMethodOfDeath == MOD_FLAME_SPLASH ) ? DAMAGE_Q3F_FIRE : 0;
+
+			G_RadiusDamage( trace->endpos, ent, ent->parent, ent->splashDamage, other, ent->splashMethodOfDeath,
+							splashflags );
 		}
 	}
 
@@ -293,10 +319,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 		/* This is going to be expensive */
 		/* Removal of string checks makes it slightly less expensive but still bleh */
 		if ( levelhasnoannoys ) {
-			if ( ent->parent && ent->parent->client && ent->s.weapon != WP_FLAMETHROWER )
-			// if(ent->parent && ent->parent->client && strcmp(ent->classname, "flame") && strcmp(ent->classname,
-			// "mapflame"))
-			{
+			if ( ent->parent && ent->parent->client && ent->s.weapon != WP_FLAMETHROWER ) {
 				vec3_t tracestart, traceend;
 
 				VectorAdd( tr.endpos, ent->r.mins, tracestart );
@@ -304,9 +327,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 
 				if ( G_Q3F_NoAnnoyCheck( tracestart, traceend, ent->parent->client->sess.sessionTeam,
 										 Q3F_NOANNOY_PROJECTILES ) ) {
-					if ( ent->s.weapon == WP_PIPELAUNCHER )
-					// if(!strcmp(ent->classname, "pipe"))
-					{
+					if ( ent->s.weapon == WP_PIPELAUNCHER ) {
 						ent->parent->client->pipecount--;
 
 						// player pipe count
@@ -320,7 +341,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 
 		trap_LinkEntity( ent );
 
-		if ( strcmp( ent->classname, "flame" ) == 0 ) {
+		if ( ent->s.weapon == WP_FLAMETHROWER ) {
 			G_Q3F_ForceFieldTrace( &tr2, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, ent->r.ownerNum,
 								   ent->clipmask | CONTENTS_WATER );
 
@@ -334,8 +355,8 @@ void G_RunMissile( gentity_t *ent, int time ) {
 
 		if ( tr.fraction != 1 ) {
 			// never explode or bounce on sky
-			if ( tr.surfaceFlags & SURF_NOIMPACT && strcmp( ent->classname, "grenade" ) &&
-				 strcmp( ent->classname, "pipe" ) ) {
+			if ( tr.surfaceFlags & SURF_NOIMPACT && ent->s.weapon != WP_GRENADE_LAUNCHER &&
+				 ent->s.weapon != WP_PIPELAUNCHER ) {
 				G_FreeEntity( ent );
 				return;
 			}
@@ -380,8 +401,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 			/* This is going to be expensive */
 			/* Removal of string checks makes it slightly less expensive but still bleh */
 			if ( levelhasnoannoys ) {
-				if ( ent->parent && ent->parent->client && strcmp( ent->classname, "flame" ) &&
-					 strcmp( ent->classname, "mapflame" ) ) {
+				if ( ent->parent && ent->parent->client && ent->s.weapon != WP_FLAMETHROWER ) {
 					vec3_t tracestart, traceend;
 
 					VectorAdd( tr.endpos, ent->r.mins, tracestart );
@@ -389,9 +409,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 
 					if ( G_Q3F_NoAnnoyCheck( tracestart, traceend, ent->parent->client->sess.sessionTeam,
 											 Q3F_NOANNOY_PROJECTILES ) ) {
-						if ( ent->s.weapon == WP_PIPELAUNCHER )
-						// if(!strcmp(ent->classname, "pipe"))
-						{
+						if ( ent->s.weapon == WP_PIPELAUNCHER ) {
 							ent->parent->client->pipecount--;
 
 							// player pipe count
@@ -410,8 +428,8 @@ void G_RunMissile( gentity_t *ent, int time ) {
 			}
 			if ( tr.fraction != 1 ) {
 				// never explode or bounce on sky
-				if ( tr.surfaceFlags & SURF_NOIMPACT && strcmp( ent->classname, "grenade" ) &&
-					 strcmp( ent->classname, "pipe" ) ) {
+				if ( tr.surfaceFlags & SURF_NOIMPACT && ent->s.weapon != WP_GRENADE_LAUNCHER &&
+					 ent->s.weapon != WP_PIPELAUNCHER ) {
 					G_FreeEntity( ent );
 					return;
 				}
@@ -457,6 +475,14 @@ void G_RunMissile( gentity_t *ent, int time ) {
 =================
 fire_flame
 
+Spawns the invisible server-side flame projectile that carries the
+flamethrower's impact and splash damage. It is an ET_MISSILE and is never sent
+to clients (SVF_NOCLIENT): cgame renders the stream from EF_FIRING/muzzle data
+and EV_* events instead. Do not confuse this with the ET_FLAME burn stack
+created by G_Q3F_Burn_Person() (FLAME_BURN_CLASSNAME). See docs/flame.md.
+
+s.otherEntityNum2 chains each projectile to the previous one. This is legacy
+Q3F data and is not consumed by the current cgame.
 =================
 */
 
@@ -466,7 +492,7 @@ gentity_t *fire_flame( gentity_t *self, vec3_t start, vec3_t dir ) {
 	VectorNormalize( dir );
 
 	bolt			= G_Spawn();
-	bolt->classname = "flame";
+	bolt->classname = FLAME_MISSILE_CLASSNAME;
 	bolt->nextthink = level.time + BG_Q3F_FLAME_LIFETIME;
 	bolt->think		= G_FreeEntity;
 	bolt->s.eType	= ET_MISSILE;

@@ -56,8 +56,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define Q3F_AUTH_TIME			  240000 // RR2DO2: time the client has to auth itself to the server
 #define Q3F_AUTH_NEXT_TIME		  260000 // RR2DO2: period that the client is asked for authentication
 #define Q3F_MAX_FLAMES_PER_PERSON 3
-#define Q3F_THROW_ANIM_DURATION	  250 // RR2DO2: throw anim takes 250 msec
-#define Q3F_OPERATE_ANIM_DURATION 600 // RR2DO2: operating anim takes 600 msec
+// Server-only classnames for the two unrelated flame entities. Neither entity is
+// sent to clients: cgame draws flames from fire events and EXTF_BURNING instead.
+// See docs/flame.md before changing either name.
+#define FLAME_MISSILE_CLASSNAME	  "flame"	   // fire_flame(): ET_MISSILE projectile (impact + splash)
+#define FLAME_BURN_CLASSNAME	  "flame_burn" // G_Q3F_Burn_Person(): ET_FLAME damage-over-time stack
+#define Q3F_THROW_ANIM_DURATION	  250		   // RR2DO2: throw anim takes 250 msec
+#define Q3F_OPERATE_ANIM_DURATION 600		   // RR2DO2: operating anim takes 600 msec
 
 #define BODY_QUEUE_SIZE 8
 
@@ -172,6 +177,8 @@ struct gentity_s {
 	intptr_t health;
 
 	qboolean takedamage;
+
+	int flameStacks; // burn DoT stacks (players and buildables; see docs/flame.md)
 
 	int		 damage;
 	int		 splashDamage; // quad will increase this without increasing radius
@@ -464,7 +471,6 @@ struct gclient_s {
 	int		   pipecount;			// Number of pipes in use.
 	int		   tranqTime;			// When will tranq where off?
 	gentity_t *tranqEnt;			// Who did it?
-	int		   flames;				// How many flames are on me?
 	int		   diseaseTime;			// When am I next due to be hurt by a disease?
 	int		   killDelayTime;		// How long 'til I'm allowed to restart?
 	gentity_t *diseaseEnt;			// Who infected me in the first place?
@@ -1093,7 +1099,8 @@ qboolean G_Q3F_SSCR_ParseSoundScript( const char *mapname );
 //
 // g_q3f_weapon.c
 //
-void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker /*, int damage*/ );
+void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker, meansOfDeath_t mod );
+void G_Q3F_ClearBurnsOnTarget( struct gentity_s *target );
 void G_Q3F_DebugLine( const vec3_t start, const vec3_t end, const vec4_t color );
 void G_Q3F_DebugTrace( const vec3_t start, const trace_t *tr );
 void G_Q3F_DebugBox( const vec3_t origin, const vec3_t mins, const vec3_t maxs, const vec4_t color );
