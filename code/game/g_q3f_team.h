@@ -71,6 +71,6 @@ void	 G_Q3F_SetAllowedTeams( void );
 void	 G_Q3F_SetAlliedTeams( void );
 int		 G_Q3F_GetAutoTeamNum( int ignoreClientNum );
 int		 G_Q3F_ClassCount( int team, int playerclass );
-qboolean G_Q3F_IsAllied( gentity_t *player, gentity_t *possibleally );
+qboolean G_Q3F_IsAllied( const gentity_t *player, const gentity_t *possibleally );
 
 #endif // __G_Q3F_TEAM_H
