@@ -2592,7 +2592,7 @@ qboolean CG_GetExpandingTextBox_Text( int ownerdraw, char *out, float *alpha, qb
 							CG_AlliedTeam( cgs.clientinfo[cg.crosshairClientNum].team,
 										   cg.predictedPlayerState.persistant[PERS_TEAM] ) &&
 							//&& cgs.clientinfo[cg.crosshairClientNum].team ==
-							//cg.predictedPlayerState.persistant[PERS_TEAM] &&
+							// cg.predictedPlayerState.persistant[PERS_TEAM] &&
 							cgs.clientinfo[cg.crosshairClientNum].infoValid ) {
 					strcat( p, va( S_COLOR_WHITE ": %d armor", cgs.clientinfo[cg.crosshairClientNum].armor ) );
 				}
@@ -3340,7 +3340,9 @@ void CG_Q3F_DrawHUDIcons( rectDef_t *rect, float tscale, vec4_t color, int textS
 								   cgs.gameShaders[cent->currentState.modelindex] );
 
 			if ( cent->currentState.eFlags & EF_TEAMVOTED ) {
-				int t;
+				float iconCenterX, iconCenterY;
+				int	  t;
+
 				// recalc
 				if ( reverse ) {
 					x = rect->x + ( ( 64 * ( ( Q3F_SLOT_MAX - 1 - slot ) / 5 ) ) * scale );
@@ -3349,25 +3351,30 @@ void CG_Q3F_DrawHUDIcons( rectDef_t *rect, float tscale, vec4_t color, int textS
 				}
 				y = rect->y + ( ( 64 * ( slot % 5 ) ) * scale );
 				w = 64 * cent->currentState.apos.trBase[0] * scale; // 64 * scale (0 to 1)
-				h = 64 * cent->currentState.apos.trBase[0] * scale;
+
+				// The icon is drawn with a 32 pixel offset after CG_AdjustFrom640, so convert that back to
+				// 640x480 space to keep the timer aligned with the icon.
+				iconCenterX = x + ( 32 / cgs.screenXScale );
+				iconCenterY = y + ( 32 / cgs.screenYScale );
 
 				t = ( cent->currentState.constantLight - cg.time ) / 1000;
 				if ( t < 0 ) {
 					t = 0;
 				}
 				if ( t >= 0 ) {
-					char buf[16];
+					char  buf[16];
+					float textOffsetY;
+
 					Com_sprintf( buf, sizeof( buf ), "%d", t + 1 );
-					y += ( h - CG_Text_Height( buf, tscale, 0, font ) ) / 2;
+					textOffsetY = CG_Text_VerticalCenterOffset( buf, tscale, 0, font );
 
 					if ( reverse ) {
 						float textWidth = CG_Text_Width( buf, tscale, 0, font );
-						CG_Text_Paint( x - textWidth - 7, y + text_y + 2, tscale, colorWhite, buf, 0, 0, textStyle,
-									   font, textalignment );
+						CG_Text_Paint( iconCenterX - ( w / 2 ) - textWidth - 3, iconCenterY + textOffsetY + text_y,
+									   tscale, colorWhite, buf, 0, 0, textStyle, font, textalignment );
 					} else {
-
-						CG_Text_Paint( x + text_x + ( w / 2 ) + 7, y + text_y + 2, tscale, colorWhite, buf, 0, 0,
-									   textStyle, font, textalignment );
+						CG_Text_Paint( iconCenterX + ( w / 2 ) + 3 + text_x, iconCenterY + textOffsetY + text_y, tscale,
+									   colorWhite, buf, 0, 0, textStyle, font, textalignment );
 					}
 				}
 			}
@@ -3992,7 +3999,7 @@ void CG_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, float te
 			break;
 			//		case CG_MENUBOX_TITLE:
 			//			CG_Q3F_DrawMenuBoxTitle( &rect, scale, color, textStyle, textalignment, text_x, text_y,
-			//parentfont); 			break;
+			// parentfont); 			break;
 		case CG_GREN_TIMER:
 			if ( cg.grenadeHudTime != 0 ) { // slothy - do not display grentimer at map start
 				CG_Q3F_DrawGrenadeTimer( &rect, color );

@@ -253,6 +253,78 @@ int CG_Text_Height( const char *text, float scale, int limit, fontStruct_t *pare
 	return max * useScale;
 }
 
+/*
+=================
+CG_Text_VerticalCenterOffset
+
+Returns the offset from the vertical centre of the rendered text to the value
+CG_Text_Paint expects, as its y coordinate is the font baseline.
+=================
+*/
+float CG_Text_VerticalCenterOffset( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+	const char	*s;
+	fontInfo_t	*font;
+	glyphInfo_t *glyph;
+	float		 bottom, top, useScale;
+	int			 count, len;
+
+	if ( !( parentfont ) || !( parentfont->fontRegistered ) ) {
+		if ( scale <= cg_smallFont.value ) {
+			font = &cgDC.Assets.font.smallFont;
+		} else if ( scale > cg_bigFont.value ) {
+			font = &cgDC.Assets.font.bigFont;
+		} else {
+			font = &cgDC.Assets.font.textFont;
+		}
+	} else {
+		if ( scale <= cg_smallFont.value ) {
+			font = &parentfont->smallFont;
+		} else if ( scale > cg_bigFont.value ) {
+			font = &parentfont->bigFont;
+		} else {
+			font = &parentfont->textFont;
+		}
+	}
+
+	useScale = scale * font->glyphScale;
+	bottom = top = 0;
+
+	if ( text ) {
+		len = strlen( text );
+
+		if ( limit > 0 && len > limit ) {
+			len = limit;
+		}
+
+		for ( s = text, count = 0; s && *s && count < len; ) {
+			float glyphBottom, glyphTop;
+
+			if ( *s < GLYPH_CHARSTART ) {
+				s++;
+				continue;
+			}
+			if ( Q_IsColorString( s ) ) {
+				s += 2;
+				continue;
+			}
+
+			glyph		= &font->glyphs[( unsigned char )*s];
+			glyphTop	= -glyph->top * useScale;
+			glyphBottom = ( -glyph->top + glyph->imageHeight ) * useScale;
+			if ( glyphTop < top ) {
+				top = glyphTop;
+			}
+			if ( glyphBottom > bottom ) {
+				bottom = glyphBottom;
+			}
+			s++;
+			count++;
+		}
+	}
+
+	return -0.5f * ( top + bottom );
+}
+
 void CG_Text_PaintChar( float x, float y, float width, float height, float scale, float s, float t, float s2, float t2,
 						qhandle_t hShader ) {
 	float w, h;

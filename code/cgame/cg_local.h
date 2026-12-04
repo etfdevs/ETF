@@ -1595,6 +1595,7 @@ void	   CG_Text_Paint( float x, float y, float scale, const vec4_t color, const 
 						  int style, fontStruct_t *parentfont, int textalignment );
 int		   CG_Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfont );
 int		   CG_Text_Height( const char *text, float scale, int limit, fontStruct_t *parentfont );
+float	   CG_Text_VerticalCenterOffset( const char *text, float scale, int limit, fontStruct_t *parentfont );
 float	   CG_GetValue( int ownerDraw );
 qboolean   CG_OwnerDrawVisible( int flags );
 void	   CG_RunMenuScript( const char **args );
