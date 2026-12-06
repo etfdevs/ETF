@@ -1442,7 +1442,6 @@ void ClientBegin( int clientNum ) {
 	gclient_t *client;
 	gentity_t *tent;
 	int		   flags;
-	int		   i;			// RR2DO2
 	int		   spawn_count; // Ensiform, from ET so that CG_Respawn still happens
 
 #ifdef BUILD_LUA
@@ -1492,11 +1491,6 @@ void ClientBegin( int clientNum ) {
 
 	// Ensiform added from ET
 	client->ps.persistant[PERS_SPAWN_COUNT] = spawn_count;
-
-	// RR2DO2: no ammo boxes at this moment
-	for ( i = 0; i < Q3F_MAX_AMMOBOXES; i++ ) {
-		client->pers.AmmoBoxes[i] = NULL;
-	}
 
 	// locate ent at a spawn point
 	ClientSpawn( ent );
@@ -1928,6 +1922,8 @@ void ClientDisconnect( int clientNum ) {
 		}
 		// Golliwog;
 	}
+
+	G_Q3F_FreeClientAmmoBoxes( ent->client );
 
 	trap_UnlinkEntity( ent );
 	ent->r.contents							   = 0;

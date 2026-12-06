@@ -702,6 +702,28 @@ void G_Q3F_FreeAmmoBox( gentity_t *ent ) {
 }
 // RR2DO2
 
+void G_Q3F_FreeClientAmmoBoxes( gclient_t *client ) {
+	int i;
+
+	if ( !client ) {
+		return;
+	}
+
+	for ( i = 0; i < Q3F_MAX_AMMOBOXES; i++ ) {
+		gentity_t *box = client->pers.AmmoBoxes[i];
+
+		if ( !box ) {
+			continue;
+		}
+
+		if ( box->inuse && box->item && box->item->giType == IT_Q3F_AMMOBOX ) {
+			box->free = NULL;
+			G_FreeEntity( box );
+		}
+		client->pers.AmmoBoxes[i] = NULL;
+	}
+}
+
 /*
 ================
 LaunchItem

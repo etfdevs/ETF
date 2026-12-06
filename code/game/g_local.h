@@ -763,6 +763,7 @@ void RegisterItem( gitem_t *item );
 void SaveRegisteredItems( void );
 
 void G_Q3F_FreeAmmoBox( gentity_t *ent ); // RR2DO2
+void G_Q3F_FreeClientAmmoBoxes( gclient_t *client );
 
 //
 // g_utils.c

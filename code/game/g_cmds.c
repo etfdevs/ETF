@@ -809,6 +809,9 @@ qboolean SetTeam( gentity_t *ent, const char *s ) {
 	// lob lots of grenades at a 'friendly' sentry then change team.
 	G_Q3F_GenericEndCleanup( ent );
 
+	// Don't let dropped ammo boxes carry ammo across a team change.
+	G_Q3F_FreeClientAmmoBoxes( ent->client );
+
 	if ( !Q3F_IsSpectator( ent->client ) ) { // RR2DO2
 		G_Q3F_SendClassMenu( ent, 0 );
 	}
