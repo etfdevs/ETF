@@ -1265,6 +1265,8 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 			G_LogPrintf( "Forcing disconnect on active client: %i\n", clientNum );
 			ClientDisconnect( clientNum );
 		}
+		// A silent disconnect skips ClientDisconnect, so clean up any boxes it left behind.
+		G_Q3F_FreeClientAmmoBoxes( &level.clients[clientNum] );
 		// remove old entity from the world
 		trap_UnlinkEntity( ent );
 		ent->r.contents	  = 0;
