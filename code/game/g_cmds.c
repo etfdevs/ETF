@@ -2705,7 +2705,7 @@ void G_Q3F_DropAmmoToCommand( gentity_t *ent ) {
 
 		index++;
 	}
-	if ( !type || count == -1 ) {
+	if ( !type || count < 0 ) {
 		trap_SendServerCommand( ent->s.number, "print \"Usage: dropammoto <count> <type>\n\"" );
 		return;
 	}

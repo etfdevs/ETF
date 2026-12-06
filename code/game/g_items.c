@@ -152,6 +152,34 @@ static int Pickup_Holdable( gentity_t *ent, gentity_t *other ) {
 
 //======================================================================
 
+static void G_Q3F_RemoveAmmoBox( gentity_t *ent ) {
+	gentity_t **boxes;
+	int			index, i;
+
+	if ( !ent || ent->r.ownerNum < 0 || ent->r.ownerNum >= level.maxclients ) {
+		return;
+	}
+	if ( !g_entities[ent->r.ownerNum].client ) {
+		return;
+	}
+
+	boxes = g_entities[ent->r.ownerNum].client->pers.AmmoBoxes;
+	for ( index = 0; index < Q3F_MAX_AMMOBOXES; index++ ) {
+		if ( boxes[index] == ent ) {
+			break;
+		}
+	}
+
+	if ( index == Q3F_MAX_AMMOBOXES ) {
+		return;
+	}
+
+	for ( i = index; i < Q3F_MAX_AMMOBOXES - 1; i++ ) {
+		boxes[i] = boxes[i + 1];
+	}
+	boxes[Q3F_MAX_AMMOBOXES - 1] = NULL;
+}
+
 static int G_Q3F_Pickup_Backpack( gentity_t *ent, gentity_t *other ) {
 	// Pick up the item and it's contents, then print a message for
 	// the picker.
@@ -161,6 +189,10 @@ static int G_Q3F_Pickup_Backpack( gentity_t *ent, gentity_t *other ) {
 	bg_q3f_playerclass_t *cls;
 	int					  buffcount, oldammo, addammo, maxammo, ammoindex, index;
 	const char			 *ammoname = { 0 };
+
+	if ( !ent->inuse || !ent->r.contents ) {
+		return 0;
+	}
 
 	memset( ammobuff, 0, sizeof( ammobuff ) );
 	memset( messagebuff, 0, sizeof( messagebuff ) );
@@ -259,19 +291,7 @@ static int G_Q3F_Pickup_Backpack( gentity_t *ent, gentity_t *other ) {
 
 	// RR2DO2: make sure ammobox count decreased again
 	if ( ent->item->giType == IT_Q3F_AMMOBOX ) {
-		if ( g_entities[ent->r.ownerNum].client ) {
-			for ( index = 0; index < Q3F_MAX_AMMOBOXES; index++ ) {
-				if ( ent == g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] ) {
-					break;
-				}
-			}
-			for ( buffcount = index; buffcount < Q3F_MAX_AMMOBOXES - 1; buffcount++ ) {
-				g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] =
-					g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount + 1];
-			}
-			buffcount													  = Q3F_MAX_AMMOBOXES - 1;
-			g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] = NULL;
-		}
+		G_Q3F_RemoveAmmoBox( ent );
 	}
 	// RR2DO2
 
@@ -308,31 +328,31 @@ static int Pickup_Weapon( gentity_t *ent, gentity_t *other ) {
 
 	return 0; // JT - None of that.
 			  // RR2DO2: LLC friendly comments ;)
-	/*if ( ent->count < 0 ) {
-		quantity = 0; // None for you, sir!
-	} else {
-		if ( ent->count ) {
-			quantity = ent->count;
-		} else {
-			quantity = ent->item->quantity;
-		}
-
-		// dropped items and teamplay weapons always have full ammo
-		if ( ! (ent->flags & FL_DROPPED_ITEM) && g_gametype.integer != GT_TEAM ) {
-			// respawning rules
-			// drop the quantity if the already have over the minimum
-			if ( other->client->ps.ammo[ ent->item->giTag ] < quantity ) {
-				quantity = quantity - other->client->ps.ammo[ ent->item->giTag ];
-			} else {
-				quantity = 1;		// only add a single shot
-			}
-		}
-	}
-
-	// add the weapon
-	other->client->ps.stats[STAT_WEAPONS] |= ( 1 << ent->item->giTag );
-
-	Add_Ammo( other, ent->item->giTag, quantity );*/
+			  /*if ( ent->count < 0 ) {
+				  quantity = 0; // None for you, sir!
+			  } else {
+				  if ( ent->count ) {
+					  quantity = ent->count;
+				  } else {
+					  quantity = ent->item->quantity;
+				  }
+		  
+				  // dropped items and teamplay weapons always have full ammo
+				  if ( ! (ent->flags & FL_DROPPED_ITEM) && g_gametype.integer != GT_TEAM ) {
+					  // respawning rules
+					  // drop the quantity if the already have over the minimum
+					  if ( other->client->ps.ammo[ ent->item->giTag ] < quantity ) {
+						  quantity = quantity - other->client->ps.ammo[ ent->item->giTag ];
+					  } else {
+						  quantity = 1;		// only add a single shot
+					  }
+				  }
+			  }
+		  
+			  // add the weapon
+			  other->client->ps.stats[STAT_WEAPONS] |= ( 1 << ent->item->giTag );
+		  
+			  Add_Ammo( other, ent->item->giTag, quantity );*/
 
 	/*	if (ent->item->giTag == WP_GRAPPLING_HOOK)
 			other->client->ps.ammo[ent->item->giTag] = -1; // unlimited ammo
@@ -591,21 +611,7 @@ void Touch_Item( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 		G_UseTargets( ent, other );
 	} else {
 		if ( ent->item->giType == IT_Q3F_AMMOBOX ) {
-			int index, buffcount;
-
-			if ( g_entities[ent->r.ownerNum].client ) {
-				for ( index = 0; index < Q3F_MAX_AMMOBOXES; index++ ) {
-					if ( ent == g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] ) {
-						break;
-					}
-				}
-				for ( buffcount = index; buffcount < Q3F_MAX_AMMOBOXES - 1; buffcount++ ) {
-					g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] =
-						g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount + 1];
-				}
-				buffcount													  = Q3F_MAX_AMMOBOXES - 1;
-				g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] = NULL;
-			}
+			G_Q3F_RemoveAmmoBox( ent );
 		}
 	}
 
@@ -666,35 +672,32 @@ void Touch_Item( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 
 // RR2DO2
 void G_Q3F_FreeAmmoBox( gentity_t *ent ) {
-	int index, buffcount;
+	gentity_t *box;
+	int		   index;
 
-	if ( g_entities[ent->r.ownerNum].client ) {
-		for ( index = 0; index < Q3F_MAX_AMMOBOXES; index++ ) {
-			if ( ent == g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] ) {
-				break;
-			}
-		}
+	if ( !ent || !ent->inuse || ent->r.ownerNum < 0 || ent->r.ownerNum >= level.maxclients ) {
+		return;
+	}
+	if ( !g_entities[ent->r.ownerNum].client ) {
+		return;
+	}
 
-		if ( index == Q3F_MAX_AMMOBOXES ) { // note: if ammobox is picked up, it's nulled in G_Q3F_Pickup_Backpack and
-											// freed in G_FreeEntity
-			return;
+	for ( index = 0; index < Q3F_MAX_AMMOBOXES; index++ ) {
+		if ( ent == g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] ) {
+			break;
 		}
+	}
 
-		if ( g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] ) {
-			g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index]->free = NULL;
-			G_FreeEntity( g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] );
-			g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index] = NULL;
-		}
+	if ( index == Q3F_MAX_AMMOBOXES ) { // note: if ammobox is picked up, it's nulled in G_Q3F_Pickup_Backpack and
+										// freed in G_FreeEntity
+		return;
+	}
 
-		for ( buffcount = index; buffcount < Q3F_MAX_AMMOBOXES - 1; buffcount++ ) {
-			if ( g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount + 1] == NULL ) {
-				break;
-			}
-			g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] =
-				g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount + 1];
-		}
-		//		--buffcount;	// = Q3F_MAX_AMMOBOXES - 1;
-		g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[buffcount] = NULL;
+	box = g_entities[ent->r.ownerNum].client->pers.AmmoBoxes[index];
+	if ( box ) {
+		box->free = NULL;
+		G_Q3F_RemoveAmmoBox( box );
+		G_FreeEntity( box );
 	}
 }
 // RR2DO2
