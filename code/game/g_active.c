@@ -578,8 +578,6 @@ void ClientTimerActions( gentity_t *ent ) {
 		client->ps.pm_type = PM_NOCLIP;
 	} else if ( client->ps.stats[STAT_HEALTH] <= 0 ) {
 		client->ps.pm_type = PM_DEAD;
-	} else if ( client->ps.eFlags & EF_Q3F_INVISIBLE ) {
-		client->ps.pm_type = PM_INVISIBLE;
 	} else {
 		client->ps.pm_type = PM_NORMAL;
 	}
@@ -643,11 +641,6 @@ void ClientTimerActions( gentity_t *ent ) {
 	} else {
 		client->ps.extFlags &= ~EXTF_LEGWOUNDS;
 	}
-	// Agent invisible
-	if ( client->ps.eFlags & EF_Q3F_INVISIBLE ) {
-		client->ps.speed = 0; // Can't move if invisible.
-	}
-
 	// Laying a charge.
 	if ( client->chargeTime ) {
 		if ( client->chargeTime <= level.time ) {
@@ -806,6 +799,22 @@ void ClientTimerActions( gentity_t *ent ) {
 		}
 	}
 
+	// Agent invisibility: moving too fast breaks the cloak. Wait until the
+	// fade-in has finished, then use a z-weighted speed so normal jumps don't
+	// immediately decloak.
+	if ( ( ent->s.eFlags & EF_Q3F_INVISIBLE ) && client->agentdata &&
+		 ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
+		 level.time >= client->agentdata->s.origin2[0] + Q3F_AGENT_INVISIBLE_TIME ) {
+		float speed =
+			sqrtf( client->ps.velocity[0] * client->ps.velocity[0] + client->ps.velocity[1] * client->ps.velocity[1] +
+				   ( client->ps.velocity[2] * 0.5f ) * ( client->ps.velocity[2] * 0.5f ) );
+
+		if ( speed > Q3F_AGENT_CLOAK_BREAKSPEED ) {
+			G_Q3F_StopAgentInvisible( ent );
+			trap_SendServerCommand( ent->s.number, "print \"Invisibility failed because of movement!\n\"" );
+		}
+	}
+
 	// PERIODIC (1hz) ACTIONS BELOW
 	if ( client->periodicNext > level.time ) {
 		return;
@@ -842,16 +851,19 @@ void ClientTimerActions( gentity_t *ent ) {
 		// FALCON: END
 	}
 
-	// Golliwog: Agent invisible, consumes cells. This should be handled
-	// in Pmove, I think.
+	// Golliwog: Agent invisible, consumes cells. Moving drains faster.
 	if ( ent->s.eFlags & EF_Q3F_INVISIBLE ) {
-		if ( --client->ps.ammo[AMMO_CELLS] <= 0 ) {
+		int drain = Q3F_AGENT_CLOAK_DRAIN_IDLE;
+
+		if ( VectorLength( client->ps.velocity ) > 20.0f ) {
+			drain = Q3F_AGENT_CLOAK_DRAIN_MOVING;
+		}
+
+		client->ps.ammo[AMMO_CELLS] -= drain;
+		if ( client->ps.ammo[AMMO_CELLS] <= 0 ) {
 			client->ps.ammo[AMMO_CELLS] = 0;
 			G_Q3F_StopAgentInvisible( ent );
 			trap_SendServerCommand( ent->s.number, "print \"Invisibility failed for lack of cells!\n\"" );
-		} else if ( VectorLength( ent->client->ps.velocity ) > 20 ) {
-			G_Q3F_StopAgentInvisible( ent );
-			trap_SendServerCommand( ent->s.number, "print \"Invisibility failed because of movement!\n\"" );
 		}
 	}
 	// Golliwog.
@@ -1350,6 +1362,8 @@ void ClientThink_real( gentity_t *ent ) {
 		return;
 	}
 
+	G_Q3F_AgentAutoDisguiseThink( ent );
+
 	// RR2DO2: if we carry an item with "revealagent" make sure we stop our disguise as agent, just in case
 	if ( client->agentdata && ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ||
 								( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) ) {
@@ -1403,7 +1417,7 @@ void ClientThink_real( gentity_t *ent ) {
 				}
 			} break;
 			case Q3F_CLASS_AGENT:
-				trap_SendServerCommand( ent->s.number, "menu disguise" );
+				G_Q3F_SendDisguiseMenu( ent );
 				break;
 			case Q3F_CLASS_ENGINEER:
 				if ( ent->client->sentry && G_Q3F_SentryCancel( ent->client->sentry ) ) {

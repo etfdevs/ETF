@@ -373,6 +373,11 @@ typedef struct {
 	// Canabis, stats block
 	clientStats_t stats;
 
+	int lastDisguiseTeam;
+	int lastDisguiseClass;
+	int autoDisguiseSpawn;	// 0 = off, 1 = last disguise, 2 = last enemy spawn
+	int autoDisguiseReveal; // 0 = off, 1 = last disguise, 2 = last enemy spawn
+
 	char ipStr[MAX_IP_LENGTH];
 	char guidStr[MAX_GUID_LENGTH];
 } clientPersistant_t;
@@ -447,20 +452,23 @@ struct gclient_s {
 	int legwounds; // JT - Used for sniper leg-shots.
 
 	// Golliwog: Custom additions
-	int				  lastgrenTime;			  // Time last grenade was thrown
-	q3f_array_t		 *chatchannels;			  // List of chat channels user is on.
-	int				  agentclass;			  // Class agent is pretending to be.
-	int				  agentteam;			  // Team agent is pretending to be.
-	gentity_t		 *agentdata;			  // Agent 'overlay' entity.
-	g_q3f_location_t *reportLoc, *deathLoc;	  // Report and death locations.
-	g_q3f_location_t *gren1Loc, *gren2Loc;	  // Last gren1 location, last gren2 location
-	gentity_t		 *sentry, *supplystation; // Sentry and supplystation
-	int				  buildTime;			  // Time till next build is finished.
-	int				  buildDelayTime;		  // Time before we can build again.
-	int				  callTime;				  // Time before we allow saveme/armorme commands
-	int				  chatTime;				  // Flood protection timer
-	qboolean		  chatFloodWarning;		  // Have they been warned they're flooding?
-	int				  spectatorTeam;		  // Team we're spectating on.
+	int				  lastgrenTime;				// Time last grenade was thrown
+	q3f_array_t		 *chatchannels;				// List of chat channels user is on.
+	int				  agentclass;				// Class agent is pretending to be.
+	int				  agentteam;				// Team agent is pretending to be.
+	gentity_t		 *agentdata;				// Agent 'overlay' entity.
+	int				  agentCloakNextTime;		// Earliest time the agent can cloak again.
+	int				  agentAutoDisguiseTime;	// When to start an auto-disguise, 0 if none pending.
+	int				  agentAutoDisguiseTrigger; // 1 = spawn, 2 = cover blown.
+	g_q3f_location_t *reportLoc, *deathLoc;		// Report and death locations.
+	g_q3f_location_t *gren1Loc, *gren2Loc;		// Last gren1 location, last gren2 location
+	gentity_t		 *sentry, *supplystation;	// Sentry and supplystation
+	int				  buildTime;				// Time till next build is finished.
+	int				  buildDelayTime;			// Time before we can build again.
+	int				  callTime;					// Time before we allow saveme/armorme commands
+	int				  chatTime;					// Flood protection timer
+	qboolean		  chatFloodWarning;			// Have they been warned they're flooding?
+	int				  spectatorTeam;			// Team we're spectating on.
 	// Golliwog.
 
 	// Canabis, more custom additions
@@ -566,7 +574,9 @@ typedef struct {
 
 	int teamScores[Q3F_TEAM_NUM_TEAMS];
 	int teamFrags[Q3F_TEAM_NUM_TEAMS];
-	int lastTeamLocationTime; // last time of client team location update
+	int lastSpawnTime[Q3F_TEAM_NUM_TEAMS];	// Last spawn time for each team.
+	int lastSpawnClass[Q3F_TEAM_NUM_TEAMS]; // Class of the last player to spawn on each team.
+	int lastTeamLocationTime;				// last time of client team location update
 
 	qboolean newSession; // don't use any old session data, because
 						 // we changed gametype
@@ -996,12 +1006,20 @@ void	 Q3F_Svcmd_GameStrings_f( void );
 
 // Golliwog: Agent commands.
 qboolean G_Q3F_IsDisguised( gentity_t *ent );
+qboolean G_Q3F_IsValidDisguiseTarget( int team, int playerclass );
+qboolean G_Q3F_StartAgentDisguiseTarget( gentity_t *ent, int agentteam, int agentclass );
+int		 G_Q3F_FindClassByName( const char *name );
 void	 G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, disguising_t dt );
 void	 G_Q3F_StopAgentDisguise( gentity_t *ent );
 void	 G_Q3F_StartAgentInvisible( gentity_t *ent );
 void	 G_Q3F_StopAgentInvisible( gentity_t *ent );
 void	 G_Q3F_DisguiseCommand( gentity_t *ent );
 void	 G_Q3F_RunAgentData( gentity_t *ent );
+void	 G_Q3F_SendDisguiseMenu( gentity_t *ent );
+void	 G_Q3F_SendDisguiseTeamMenu( gentity_t *ent, int filter );
+void	 G_Q3F_NotePlayerSpawn( gentity_t *ent );
+void	 G_Q3F_AgentAutoDisguiseThink( gentity_t *ent );
+void	 G_Q3F_AgentCoverBlown( gentity_t *ent );
 // void G_Q3F_FeignDeathCommand( gentity_t *ent );
 void G_Q3F_InvisibleCommand( gentity_t *ent );
 // Golliwog.

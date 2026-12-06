@@ -190,7 +190,7 @@ typedef enum {
 	PM_LIMITEDSPECTATOR, // RR2DO2: spawns but can't move
 	PM_ADMINSPECTATOR,	 // RR2DO2: still run into walls, but can move (flying spectator)
 	PM_DEAD,			 // no acceleration or turning, but free falling
-	PM_INVISIBLE,		 // Agent invisibility (no movement/turning etc.)
+	PM_INVISIBLE,		 // Legacy agent invisibility state (unused)
 	PM_FREEZE,			 // stuck in place with no control
 	PM_INTERMISSION,	 // no movement or status bar
 	PM_SPINTERMISSION	 // no movement or status bar
@@ -557,7 +557,7 @@ typedef enum {
 } q3f_team_t;
 // RR2DO2
 
-typedef enum { DISGUISING_NOT = 0, DISGUISING_CLASS, DISGUISING_TEAM } disguising_t;
+typedef enum { DISGUISING_NOT = 0, DISGUISING_CLASS, DISGUISING_TEAM, DISGUISING_BOTH } disguising_t;
 
 // Time between location updates
 #define TEAM_LOCATION_UPDATE_TIME 1500

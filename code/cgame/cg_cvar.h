@@ -209,6 +209,8 @@ CG_CVAR( r_singleShader, "r_singleShader", "0", CVAR_CHEAT | CVAR_LATCH )
 CG_CVAR( r_fullBright, "r_fullBright", "0", CVAR_CHEAT | CVAR_LATCH )
 
 CG_CVAR( cg_autoReload, "cg_autoReload", "1", CVAR_USERINFO )
+CG_CVAR( cg_autoDisguiseSpawn, "cg_autoDisguiseSpawn", "0", CVAR_USERINFO | CVAR_ARCHIVE )
+CG_CVAR( cg_autoDisguiseReveal, "cg_autoDisguiseReveal", "0", CVAR_USERINFO | CVAR_ARCHIVE )
 CG_CVAR( rate, "rate", "25000", CVAR_USERINFO | CVAR_ARCHIVE )
 CG_CVAR( snaps, "snaps", "40", CVAR_USERINFO | CVAR_ARCHIVE )
 CG_CVAR( cg_gender, "cg_gender", "0", CVAR_USERINFO | CVAR_ARCHIVE )

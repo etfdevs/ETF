@@ -1123,6 +1123,22 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 		}
 	}
 
+	s							   = Info_ValueForKey( userinfo, "cg_autoDisguiseSpawn" );
+	client->pers.autoDisguiseSpawn = ( s && *s ) ? Q_atoi( s ) : 0;
+	if ( client->pers.autoDisguiseSpawn < 0 ) {
+		client->pers.autoDisguiseSpawn = 0;
+	} else if ( client->pers.autoDisguiseSpawn > 2 ) {
+		client->pers.autoDisguiseSpawn = 2;
+	}
+
+	s								= Info_ValueForKey( userinfo, "cg_autoDisguiseReveal" );
+	client->pers.autoDisguiseReveal = ( s && *s ) ? Q_atoi( s ) : 0;
+	if ( client->pers.autoDisguiseReveal < 0 ) {
+		client->pers.autoDisguiseReveal = 0;
+	} else if ( client->pers.autoDisguiseReveal > 2 ) {
+		client->pers.autoDisguiseReveal = 2;
+	}
+
 	// Golliwog: Check for 'init' flag if they're reinitializing
 	s = Info_ValueForKey( userinfo, "init" );
 	if ( !Q_atoi( s ) ) {
@@ -1533,6 +1549,7 @@ void player_touch( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 			trap_SendServerCommand( ent->s.number,
 									va( "print \"%s ^7saw through your disguise!\n\"", other->client->pers.netname ) );
 			trap_SendServerCommand( other->s.number, "print \"Look out, an agent!\n\"" );
+			G_Q3F_AgentCoverBlown( ent );
 			G_Q3F_StopAgentDisguise( ent );
 			G_Q3F_StopAgentInvisible( ent );
 		}
@@ -1586,6 +1603,7 @@ qboolean ClientSpawn( gentity_t *ent ) {
 	cls	   = G_Q3F_GetClass( &client->ps );
 
 	client->lastSupplystationTouchTime = 0;
+	client->agentCloakNextTime		   = 0;
 
 	// Golliwog: If class has changed, perform class term/init functions
 	if ( client->ps.persistant[PERS_CURRCLASS] != client->sess.sessionClass ) {
@@ -1836,6 +1854,18 @@ qboolean ClientSpawn( gentity_t *ent ) {
 
 	// Canabis: Slightly delay first time you can shoot a weapon
 	ent->client->ps.weaponTime = 500;
+
+	G_Q3F_NotePlayerSpawn( ent );
+
+	if ( !Q3F_IsSpectator( client ) && client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT &&
+		 g_agentAutoDisguise.integer && client->pers.autoDisguiseSpawn > 0 ) {
+		int delay = g_agentAutoDisguiseSpawnDelay.integer;
+		if ( delay < 0 ) {
+			delay = 0;
+		}
+		client->agentAutoDisguiseTime	 = level.time + delay;
+		client->agentAutoDisguiseTrigger = 1;
+	}
 
 	return ( qtrue );
 }

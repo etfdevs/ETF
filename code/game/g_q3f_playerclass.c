@@ -849,6 +849,368 @@ qboolean G_Q3F_IsDisguised( gentity_t *ent ) {
 	return ( qtrue );
 }
 
+static int G_Q3F_DisguiseEffectiveClass( gentity_t *ent ) {
+	return ent->client->agentclass ? ent->client->agentclass : ent->client->ps.persistant[PERS_CURRCLASS];
+}
+
+static int G_Q3F_DisguiseEffectiveTeam( gentity_t *ent ) {
+	return ent->client->agentteam ? ent->client->agentteam : ent->client->sess.sessionTeam;
+}
+
+qboolean G_Q3F_IsValidDisguiseTarget( int team, int playerclass ) {
+	if ( team <= Q3F_TEAM_FREE || team >= Q3F_TEAM_SPECTATOR ) {
+		return qfalse;
+	}
+	if ( !( g_q3f_allowedteams & ( 1 << team ) ) ) {
+		return qfalse;
+	}
+	if ( playerclass <= Q3F_CLASS_NULL || playerclass >= Q3F_CLASS_MAX ) {
+		return qfalse;
+	}
+	return ( g_q3f_teamlist[team].classmaximums[playerclass] != 0 );
+}
+
+int G_Q3F_FindClassByName( const char *name ) {
+	int index;
+
+	if ( !name || !*name ) {
+		return Q3F_CLASS_NULL;
+	}
+
+	for ( index = Q3F_CLASS_RECON; index < Q3F_CLASS_MAX; index++ ) {
+		const bg_q3f_playerclass_t *cls = bg_q3f_classlist[index];
+		const char				   *synptr;
+
+		if ( !cls ) {
+			continue;
+		}
+		if ( cls->commandstring && !Q_stricmp( cls->commandstring, name ) ) {
+			return index;
+		}
+		synptr = cls->commandsynonyms;
+		if ( !synptr ) {
+			continue;
+		}
+		while ( *synptr ) {
+			if ( !Q_stricmp( synptr, name ) ) {
+				return index;
+			}
+			while ( *++synptr )
+				;
+			synptr++;
+		}
+	}
+	return Q3F_CLASS_NULL;
+}
+
+static int G_Q3F_FirstValidDisguiseClass( int team ) {
+	int index;
+
+	for ( index = Q3F_CLASS_RECON; index < Q3F_CLASS_MAX; index++ ) {
+		if ( g_q3f_teamlist[team].classmaximums[index] ) {
+			return index;
+		}
+	}
+	return Q3F_CLASS_NULL;
+}
+
+static qboolean G_Q3F_TeamHasDisguiseClasses( int team ) {
+	if ( team <= Q3F_TEAM_FREE || team >= Q3F_TEAM_SPECTATOR || !( g_q3f_allowedteams & ( 1 << team ) ) ) {
+		return qfalse;
+	}
+	return ( G_Q3F_FirstValidDisguiseClass( team ) != Q3F_CLASS_NULL );
+}
+
+static qboolean G_Q3F_TeamMatchesDisguiseFilter( gentity_t *ent, int team, int filter ) {
+	int		 sessionTeam = ent->client->sess.sessionTeam;
+	qboolean friendly;
+
+	if ( filter == 0 ) {
+		return qtrue;
+	}
+	if ( sessionTeam <= Q3F_TEAM_FREE || sessionTeam >= Q3F_TEAM_SPECTATOR ) {
+		return qfalse;
+	}
+
+	friendly = ( team == sessionTeam || ( g_q3f_teamlist[sessionTeam].allyteams & ( 1 << team ) ) ) ? qtrue : qfalse;
+	return ( filter == 1 ) ? !friendly : friendly;
+}
+
+static int G_Q3F_ResolveDisguiseClassForTeam( gentity_t *ent, int team ) {
+	int playerclass = G_Q3F_DisguiseEffectiveClass( ent );
+
+	if ( G_Q3F_IsValidDisguiseTarget( team, playerclass ) ) {
+		return playerclass;
+	}
+	if ( G_Q3F_IsValidDisguiseTarget( team, Q3F_CLASS_AGENT ) ) {
+		return Q3F_CLASS_AGENT;
+	}
+	return G_Q3F_FirstValidDisguiseClass( team );
+}
+
+static qboolean G_Q3F_GetLastEnemySpawn( gentity_t *ent, int *team, int *playerclass ) {
+	int bestTeam = Q3F_TEAM_FREE;
+	int bestTime = -1;
+	int index;
+	int sessionTeam;
+
+	if ( !ent->client ) {
+		return qfalse;
+	}
+
+	sessionTeam = ent->client->sess.sessionTeam;
+	if ( sessionTeam <= Q3F_TEAM_FREE || sessionTeam >= Q3F_TEAM_SPECTATOR ) {
+		return qfalse;
+	}
+
+	for ( index = Q3F_TEAM_RED; index < Q3F_TEAM_SPECTATOR; index++ ) {
+		int cls;
+		if ( index == sessionTeam || !( g_q3f_allowedteams & ( 1 << index ) ) ) {
+			continue;
+		}
+		if ( g_q3f_teamlist[sessionTeam].allyteams & ( 1 << index ) ) {
+			continue;
+		}
+		if ( level.lastSpawnClass[index] == Q3F_CLASS_NULL || level.lastSpawnTime[index] <= bestTime ) {
+			continue;
+		}
+
+		cls = level.lastSpawnClass[index];
+		if ( !G_Q3F_IsValidDisguiseTarget( index, cls ) ) {
+			cls = G_Q3F_FirstValidDisguiseClass( index );
+		}
+		if ( cls == Q3F_CLASS_NULL ) {
+			continue;
+		}
+
+		bestTeam = index;
+		bestTime = level.lastSpawnTime[index];
+	}
+
+	if ( bestTeam == Q3F_TEAM_FREE ) {
+		return qfalse;
+	}
+
+	*team		 = bestTeam;
+	*playerclass = level.lastSpawnClass[bestTeam];
+	if ( !G_Q3F_IsValidDisguiseTarget( *team, *playerclass ) ) {
+		*playerclass = G_Q3F_FirstValidDisguiseClass( *team );
+	}
+	return ( *playerclass != Q3F_CLASS_NULL );
+}
+
+static qboolean G_Q3F_GetLastDisguise( gentity_t *ent, int *team, int *playerclass ) {
+	if ( !G_Q3F_IsValidDisguiseTarget( ent->client->pers.lastDisguiseTeam, ent->client->pers.lastDisguiseClass ) ) {
+		return qfalse;
+	}
+	*team		 = ent->client->pers.lastDisguiseTeam;
+	*playerclass = ent->client->pers.lastDisguiseClass;
+	return qtrue;
+}
+
+static qboolean G_Q3F_GetPreferredDisguiseTeam( gentity_t *ent, int playerclass, int filter, int *team ) {
+	int index;
+	int bestTeam  = Q3F_TEAM_FREE;
+	int bestCount = -1;
+	int spawnTeam, spawnClass;
+
+	if ( ent->client->pers.lastDisguiseTeam &&
+		 G_Q3F_IsValidDisguiseTarget( ent->client->pers.lastDisguiseTeam, playerclass ) &&
+		 G_Q3F_TeamMatchesDisguiseFilter( ent, ent->client->pers.lastDisguiseTeam, filter ) ) {
+		*team = ent->client->pers.lastDisguiseTeam;
+		return qtrue;
+	}
+
+	if ( filter != 2 && G_Q3F_GetLastEnemySpawn( ent, &spawnTeam, &spawnClass ) &&
+		 G_Q3F_IsValidDisguiseTarget( spawnTeam, playerclass ) ) {
+		*team = spawnTeam;
+		return qtrue;
+	}
+
+	for ( index = Q3F_TEAM_RED; index < Q3F_TEAM_SPECTATOR; index++ ) {
+		int count;
+		if ( !G_Q3F_IsValidDisguiseTarget( index, playerclass ) ||
+			 !G_Q3F_TeamMatchesDisguiseFilter( ent, index, filter ) ) {
+			continue;
+		}
+		count = TeamCount( ( int )( ent - g_entities ), index );
+		if ( count > bestCount ) {
+			bestCount = count;
+			bestTeam  = index;
+		}
+	}
+
+	if ( bestTeam == Q3F_TEAM_FREE ) {
+		return qfalse;
+	}
+	*team = bestTeam;
+	return qtrue;
+}
+
+qboolean G_Q3F_StartAgentDisguiseTarget( gentity_t *ent, int agentteam, int agentclass ) {
+	disguising_t dt;
+	int			 oldteam, oldclass;
+
+	if ( !ent->client ) {
+		return qfalse;
+	}
+	if ( !G_Q3F_IsValidDisguiseTarget( agentteam, agentclass ) ) {
+		trap_SendServerCommand( ent->s.number, "print \"That disguise is not available.\n\"" );
+		return qfalse;
+	}
+
+	oldteam	 = G_Q3F_DisguiseEffectiveTeam( ent );
+	oldclass = G_Q3F_DisguiseEffectiveClass( ent );
+	if ( oldteam == agentteam && oldclass == agentclass ) {
+		ent->client->agentAutoDisguiseTime = 0;
+		return qtrue;
+	}
+
+	if ( oldteam != agentteam && oldclass != agentclass ) {
+		dt = DISGUISING_BOTH;
+	} else if ( oldclass != agentclass ) {
+		dt = DISGUISING_CLASS;
+	} else {
+		dt = DISGUISING_TEAM;
+	}
+
+	G_Q3F_StartAgentDisguise( ent, agentclass, agentteam, dt );
+	return qtrue;
+}
+
+static qboolean G_Q3F_AgentCarryingRevealItem( gentity_t *ent ) {
+	gentity_t *goalitem;
+
+	for ( goalitem = g_entities; goalitem < &g_entities[level.num_entities]; goalitem++ ) {
+		if ( !goalitem->inuse ) {
+			continue;
+		}
+		if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && ( goalitem->activator == ent ) && goalitem->mapdata &&
+			 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
+			 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+void G_Q3F_NotePlayerSpawn( gentity_t *ent ) {
+	int playerclass;
+
+	if ( !ent->client || Q3F_IsSpectator( ent->client ) ) {
+		return;
+	}
+
+	playerclass = ent->client->ps.persistant[PERS_CURRCLASS];
+	if ( !G_Q3F_IsValidDisguiseTarget( ent->client->sess.sessionTeam, playerclass ) ) {
+		return;
+	}
+
+	level.lastSpawnTime[ent->client->sess.sessionTeam]	= level.time;
+	level.lastSpawnClass[ent->client->sess.sessionTeam] = playerclass;
+}
+
+void G_Q3F_AgentCoverBlown( gentity_t *ent ) {
+	int delay;
+
+	if ( !ent->client ) {
+		return;
+	}
+
+	ent->client->agentAutoDisguiseTime = 0;
+	if ( !g_agentAutoDisguise.integer || ent->client->pers.autoDisguiseReveal <= 0 ) {
+		return;
+	}
+
+	delay = g_agentAutoDisguiseRevealDelay.integer;
+	if ( delay < 0 ) {
+		delay = 0;
+	}
+	ent->client->agentAutoDisguiseTime	  = level.time + delay;
+	ent->client->agentAutoDisguiseTrigger = 2;
+}
+
+void G_Q3F_AgentAutoDisguiseThink( gentity_t *ent ) {
+	gclient_t *client;
+	int		   team		   = 0;
+	int		   playerclass = 0;
+	int		   mode;
+
+	if ( !ent->client ) {
+		return;
+	}
+
+	client = ent->client;
+	if ( !client->agentAutoDisguiseTime || level.time < client->agentAutoDisguiseTime ) {
+		return;
+	}
+
+	if ( !g_agentAutoDisguise.integer ) {
+		client->agentAutoDisguiseTime = 0;
+		return;
+	}
+
+	if ( client->ps.stats[STAT_HEALTH] <= 0 || Q3F_IsSpectator( client ) ||
+		 client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
+		client->agentAutoDisguiseTime = 0;
+		return;
+	}
+
+	if ( level.ceaseFire || client->ps.powerups[PW_QUAD] > level.time || G_Q3F_AgentCarryingRevealItem( ent ) ) {
+		client->agentAutoDisguiseTime = level.time + 1000;
+		return;
+	}
+
+	if ( G_Q3F_IsDisguised( ent ) ||
+		 ( client->agentdata && ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE &&
+		   client->agentdata->s.time2 > level.time ) ) {
+		client->agentAutoDisguiseTime = 0;
+		return;
+	}
+
+	if ( client->agentAutoDisguiseTrigger == 1 ) {
+		if ( client->pers.autoDisguiseSpawn <= 0 ) {
+			client->agentAutoDisguiseTime = 0;
+			return;
+		}
+		mode = client->pers.autoDisguiseSpawn;
+	} else if ( client->agentAutoDisguiseTrigger == 2 ) {
+		if ( client->pers.autoDisguiseReveal <= 0 ) {
+			client->agentAutoDisguiseTime = 0;
+			return;
+		}
+		mode = client->pers.autoDisguiseReveal;
+	} else {
+		client->agentAutoDisguiseTime = 0;
+		return;
+	}
+	if ( mode != 1 && mode != 2 ) {
+		client->agentAutoDisguiseTime = 0;
+		return;
+	}
+
+	if ( mode == 1 ) {
+		if ( !G_Q3F_GetLastDisguise( ent, &team, &playerclass ) &&
+			 !G_Q3F_GetLastEnemySpawn( ent, &team, &playerclass ) ) {
+			client->agentAutoDisguiseTime = 0;
+			trap_SendServerCommand( ent->s.number, "print \"No disguise is available for auto-disguise.\n\"" );
+			return;
+		}
+	} else {
+		if ( !G_Q3F_GetLastEnemySpawn( ent, &team, &playerclass ) &&
+			 !G_Q3F_GetLastDisguise( ent, &team, &playerclass ) ) {
+			client->agentAutoDisguiseTime = 0;
+			trap_SendServerCommand( ent->s.number, "print \"No disguise is available for auto-disguise.\n\"" );
+			return;
+		}
+	}
+
+	client->agentAutoDisguiseTime = 0;
+	if ( !G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass ) ) {
+		trap_SendServerCommand( ent->s.number, "print \"Auto-disguise target is no longer available.\n\"" );
+	}
+}
+
 static void G_Q3F_AgentThink( gentity_t *ent ) {
 	// Work out if we still require this ent, and whether a
 	// ClientUserinfoChanged() call is required.
@@ -949,11 +1311,14 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 	// Start disguising (only if we're not _already_ disguising or vice versa)
 	// This is rather verbose (in that it sends messages to the player).
 
-	gentity_t *goalitem;
+	int targetclass, targetteam, morphtime;
 
 	if ( !ent->client ) {
 		return;
 	}
+
+	ent->client->agentAutoDisguiseTime = 0;
+
 	if ( ent->client->agentdata &&
 		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE &&
 		 ent->client->agentdata->s.time2 > level.time ) {
@@ -961,17 +1326,19 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 		return; // We're already disguising
 	}
 
-	for ( goalitem = g_entities; goalitem < &g_entities[level.num_entities]; goalitem++ ) {
-		if ( !goalitem->inuse ) {
-			continue;
-		}
-		if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && ( goalitem->activator == ent ) && goalitem->mapdata &&
-			 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
-			 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
-			trap_SendServerCommand( ent->s.number, "print \"You cannot disguise now.\n\"" );
-			return;
-		}
+	if ( G_Q3F_AgentCarryingRevealItem( ent ) ) {
+		trap_SendServerCommand( ent->s.number, "print \"You cannot disguise now.\n\"" );
+		return;
 	}
+
+	targetclass = agentclass ? agentclass : ent->client->ps.persistant[PERS_CURRCLASS];
+	targetteam	= agentteam ? agentteam : ent->client->sess.sessionTeam;
+	if ( !G_Q3F_IsValidDisguiseTarget( targetteam, targetclass ) ) {
+		trap_SendServerCommand( ent->s.number, "print \"That disguise is not available.\n\"" );
+		return;
+	}
+
+	morphtime = ( dt == DISGUISING_BOTH ) ? Q3F_AGENT_MORPH_TIME_BOTH : Q3F_AGENT_MORPH_TIME;
 
 	// Not in the middle of anything, start now.
 	if ( ent->client->agentdata ) {
@@ -989,16 +1356,19 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 		ent->client->agentdata->s.frame	   = 0;
 	}
 
+	ent->client->pers.lastDisguiseClass = targetclass;
+	ent->client->pers.lastDisguiseTeam	= targetteam;
+
 	ent->client->agentdata->s.eType			 = ET_Q3F_AGENTDATA;
 	ent->client->agentdata->classname		 = "agentdata";
 	ent->client->agentdata->s.otherEntityNum = ent - level.gentities;
 	ent->client->agentdata->activator		 = ent;
 	ent->client->agentdata->s.time			 = level.time;
-	ent->client->agentdata->s.time2			 = level.time + Q3F_AGENT_MORPH_TIME;
+	ent->client->agentdata->s.time2			 = level.time + morphtime;
 	ent->client->agentdata->s.modelindex2 =
 		( ent->client->agentdata->s.modelindex2 & ~Q3F_AGENT_DISGUISEMASK ) | Q3F_AGENT_DISGUISE; // Disguise on
-	ent->client->agentdata->s.torsoAnim		  = agentclass ? agentclass : ent->client->ps.persistant[PERS_CURRCLASS];
-	ent->client->agentdata->s.weapon		  = agentteam ? agentteam : ent->client->sess.sessionTeam;
+	ent->client->agentdata->s.torsoAnim		  = targetclass;
+	ent->client->agentdata->s.weapon		  = targetteam;
 	ent->client->agentdata->s.otherEntityNum2 = dt;
 	ent->client->agentdata->think			  = G_Q3F_AgentThink;
 	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
@@ -1060,8 +1430,6 @@ void G_Q3F_StopAgentDisguise( gentity_t *ent ) {
 void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 	// Start becoming invisible
 
-	gentity_t *goalitem;
-
 	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return;
 	}
@@ -1071,16 +1439,9 @@ void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 		return; // We're already going invisible
 	}
 
-	for ( goalitem = g_entities; goalitem < &g_entities[level.num_entities]; goalitem++ ) {
-		if ( !goalitem->inuse ) {
-			continue;
-		}
-		if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && ( goalitem->activator == ent ) && goalitem->mapdata &&
-			 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
-			 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
-			trap_SendServerCommand( ent->s.number, "print \"You cannot become invisible now.\n\"" );
-			return;
-		}
+	if ( G_Q3F_AgentCarryingRevealItem( ent ) ) {
+		trap_SendServerCommand( ent->s.number, "print \"You cannot become invisible now.\n\"" );
+		return;
 	}
 
 	if ( !ent->client->agentdata ) {
@@ -1102,7 +1463,8 @@ void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
 	trap_LinkEntity( ent->client->agentdata );
 
-	ent->client->ps.eFlags |= EF_Q3F_INVISIBLE; // Lock us in place
+	ent->client->ps.eFlags |= EF_Q3F_INVISIBLE;
+	ent->client->agentCloakNextTime = level.time + Q3F_AGENT_CLOAK_COOLDOWN;
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
 
 #ifdef _DEBUG
@@ -1138,8 +1500,8 @@ void G_Q3F_StopAgentInvisible( gentity_t *ent ) {
 	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
 	trap_LinkEntity( ent->client->agentdata );
 
-	ent->client->ps.eFlags |= EF_Q3F_DISGUISE;	 // Tell it we've a disguise
-	ent->client->ps.eFlags &= ~EF_Q3F_INVISIBLE; // ... but don't lock us in place
+	ent->client->ps.eFlags |= EF_Q3F_DISGUISE; // Tell it we've a disguise
+	ent->client->ps.eFlags &= ~EF_Q3F_INVISIBLE;
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
 
 #ifdef _DEBUG
@@ -1150,9 +1512,12 @@ void G_Q3F_StopAgentInvisible( gentity_t *ent ) {
 void G_Q3F_DisguiseCommand( gentity_t *ent ) {
 	//	We've recieved a 'disguise' command.
 
-	char commandbuff[64];
-	int	 index, numargs, i;
+	char arg1[64], arg2[64], arg3[64];
+	int	 numargs, team, playerclass, filter, index, matchingTeams, onlyTeam;
 
+	if ( !ent->client ) {
+		return;
+	}
 	if ( ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		trap_SendServerCommand( ent->s.number, "print \"Only agents can disguise themselves.\n\"" );
 		return;
@@ -1166,77 +1531,210 @@ void G_Q3F_DisguiseCommand( gentity_t *ent ) {
 	}
 
 	numargs = trap_Argc();
-	trap_Argv( 1, commandbuff, 64 );
+	arg1[0] = arg2[0] = arg3[0] = '\0';
+	if ( numargs > 1 ) {
+		trap_Argv( 1, arg1, sizeof( arg1 ) );
+	}
+	if ( numargs > 2 ) {
+		trap_Argv( 2, arg2, sizeof( arg2 ) );
+	}
+	if ( numargs > 3 ) {
+		trap_Argv( 3, arg3, sizeof( arg3 ) );
+	}
 
-	if ( !Q_stricmp( commandbuff, "class" ) && numargs == 3 ) {
-		// Change class
+	if ( numargs < 2 || !arg1[0] ) {
+		G_Q3F_SendDisguiseMenu( ent );
+		return;
+	}
 
-		trap_Argv( 2, commandbuff, 64 );
-		for ( index = Q3F_CLASS_RECON; index < Q3F_CLASS_MAX; index++ ) {
-			if ( !Q_stricmp( bg_q3f_classlist[index]->commandstring, commandbuff ) ) {
-				break;
+	if ( !Q_stricmp( arg1, "menu" ) ) {
+		if ( numargs == 2 ) {
+			G_Q3F_SendDisguiseMenu( ent );
+		} else if ( !Q_stricmp( arg2, "class" ) ) {
+			team = ( numargs > 3 ) ? G_Q3F_GetTeamNum( arg3 ) : G_Q3F_DisguiseEffectiveTeam( ent );
+			if ( !G_Q3F_TeamHasDisguiseClasses( team ) ) {
+				trap_SendServerCommand( ent->s.number, "print \"That team has no disguise classes.\n\"" );
+				return;
 			}
-		}
-		if ( index == Q3F_CLASS_MAX ) {
-			trap_SendServerCommand( ent->s.number, va( "print \"Unknown class '%s'.\n\"", commandbuff ) );
-			return;
-		}
-		if ( index ==
-			 ( ent->client->agentclass ? ent->client->agentclass : ent->client->ps.persistant[PERS_CURRCLASS] ) ) {
-			return;
-		}
-		if ( ( ent->client->agentteam ? ent->client->agentteam : ent->client->sess.sessionTeam ) != Q3F_CLASS_AGENT &&
-			 !g_q3f_teamlist[ent->client->agentteam ? ent->client->agentteam : ent->client->sess.sessionTeam]
-				  .classmaximums[index] ) {
-			trap_SendServerCommand( ent->s.number, va( "print \"Class '%s' is unavailable.\n\"", commandbuff ) );
-			return;
-		}
-		G_Q3F_StartAgentDisguise( ent, index, ent->client->agentteam, DISGUISING_CLASS );
-	} else if ( !Q_stricmp( commandbuff, "team" ) && numargs == 3 ) {
-		trap_Argv( 2, commandbuff, 64 );
-		// RR2DO2
-		for ( index = -1, i = Q3F_TEAM_FREE + 1; i < Q3F_TEAM_SPECTATOR; i++ ) {
-			if ( !Q_stricmp( g_q3f_teamlist[i].name, commandbuff ) && ( g_q3f_allowedteams & ( 1 << i ) ) ) {
-				// is this team enabled?
-				index = G_Q3F_GetTeamNum( commandbuff );
-				break;
+			G_Q3F_SendClassMenu( ent, team );
+		} else if ( !Q_stricmp( arg2, "team" ) ) {
+			filter = 0;
+			if ( numargs > 3 ) {
+				if ( !Q_stricmp( arg3, "enemy" ) ) {
+					filter = 1;
+				} else if ( !Q_stricmp( arg3, "friendly" ) ) {
+					filter = 2;
+				}
 			}
-		}
-		// RR2DO2
-
-		if ( index > -1 ) {
-			if ( index != ( ent->client->agentteam ? ent->client->agentteam : ent->client->sess.sessionTeam ) ) {
-				G_Q3F_StartAgentDisguise( ent, ent->client->agentclass, index, DISGUISING_TEAM );
-			}
+			G_Q3F_SendDisguiseTeamMenu( ent, filter );
+		} else if ( !Q_stricmp( arg2, "auto" ) ) {
+			trap_SendServerCommand( ent->s.number, "menu disguiseauto" );
 		} else {
-			trap_SendServerCommand( ent->s.number, va( "print \"Unknown/invalid team '%s'.\n\"", commandbuff ) );
+			trap_SendServerCommand( ent->s.number, "print \"Unknown disguise menu option.\n\"" );
 		}
-	} else if ( !Q_stricmp( commandbuff, "reset" ) && numargs == 2 ) {
-		// Stop disguising
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "reset" ) ) {
 		if ( !G_Q3F_IsDisguised( ent ) ) {
 			trap_SendServerCommand( ent->s.number, "print \"You are not disguised.\n\"" );
 		}
+		ent->client->agentAutoDisguiseTime = 0;
 		G_Q3F_StopAgentDisguise( ent );
-	} else if ( !Q_stricmp( commandbuff, "menu" ) ) {
-		// Throw a menu
-
-		if ( numargs > 2 ) {
-			trap_Argv( 2, commandbuff, 64 );
-			if ( !Q_stricmp( commandbuff, "class" ) ) {
-				G_Q3F_SendClassMenu( ent,
-									 ent->client->agentteam ? ent->client->agentteam : ent->client->sess.sessionTeam );
-			} else if ( !Q_stricmp( commandbuff, "team" ) ) {
-				G_Q3F_SendTeamMenu( ent, qtrue );
-			} else {
-				trap_SendServerCommand( ent->s.number, "print \"Unknown disguise menu option.\n\"" );
-			}
-		} else {
-			trap_SendServerCommand( ent->s.number, "menu disguise" );
-		}
-	} else {
-		trap_SendServerCommand( ent->s.number,
-								"print \"Usage: disguise class|team|reset|menu [classname|teamname]\n\"" );
+		return;
 	}
+
+	if ( !Q_stricmp( arg1, "last" ) ) {
+		if ( !G_Q3F_GetLastDisguise( ent, &team, &playerclass ) ) {
+			trap_SendServerCommand( ent->s.number, "print \"No previous disguise available.\n\"" );
+			return;
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "lastspawn" ) || !Q_stricmp( arg1, "spawn" ) ) {
+		if ( !G_Q3F_GetLastEnemySpawn( ent, &team, &playerclass ) ) {
+			trap_SendServerCommand( ent->s.number, "print \"No enemy spawn is available to copy.\n\"" );
+			return;
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "lastclass" ) ) {
+		playerclass = ent->client->pers.lastDisguiseClass;
+		team		= G_Q3F_DisguiseEffectiveTeam( ent );
+		if ( !G_Q3F_IsValidDisguiseTarget( team, playerclass ) ) {
+			team = ent->client->pers.lastDisguiseTeam;
+			if ( !G_Q3F_IsValidDisguiseTarget( team, playerclass ) ) {
+				trap_SendServerCommand( ent->s.number, "print \"No previous class available.\n\"" );
+				return;
+			}
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "lastteam" ) ) {
+		team = ent->client->pers.lastDisguiseTeam;
+		if ( !G_Q3F_TeamHasDisguiseClasses( team ) ) {
+			trap_SendServerCommand( ent->s.number, "print \"No previous team available.\n\"" );
+			return;
+		}
+		playerclass = ent->client->pers.lastDisguiseClass;
+		if ( !G_Q3F_IsValidDisguiseTarget( team, playerclass ) ) {
+			playerclass = G_Q3F_ResolveDisguiseClassForTeam( ent, team );
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "class" ) ) {
+		if ( numargs != 3 ) {
+			trap_SendServerCommand( ent->s.number, "print \"Usage: disguise class <classname>\n\"" );
+			return;
+		}
+		playerclass = G_Q3F_FindClassByName( arg2 );
+		if ( playerclass == Q3F_CLASS_NULL ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"Unknown class '%s'.\n\"", arg2 ) );
+			return;
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, G_Q3F_DisguiseEffectiveTeam( ent ), playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "team" ) ) {
+		if ( numargs != 3 ) {
+			trap_SendServerCommand( ent->s.number, "print \"Usage: disguise team <teamname>\n\"" );
+			return;
+		}
+		team = G_Q3F_GetTeamNum( arg2 );
+		if ( !G_Q3F_TeamHasDisguiseClasses( team ) ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"Unknown/invalid team '%s'.\n\"", arg2 ) );
+			return;
+		}
+		playerclass = G_Q3F_ResolveDisguiseClassForTeam( ent, team );
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( !Q_stricmp( arg1, "enemy" ) || !Q_stricmp( arg1, "friendly" ) ) {
+		filter = !Q_stricmp( arg1, "enemy" ) ? 1 : 2;
+		if ( numargs == 2 ) {
+			matchingTeams = 0;
+			onlyTeam	  = 0;
+			for ( index = Q3F_TEAM_RED; index < Q3F_TEAM_SPECTATOR; index++ ) {
+				if ( G_Q3F_TeamHasDisguiseClasses( index ) && G_Q3F_TeamMatchesDisguiseFilter( ent, index, filter ) ) {
+					matchingTeams++;
+					onlyTeam = index;
+				}
+			}
+			if ( matchingTeams == 1 ) {
+				G_Q3F_SendClassMenu( ent, onlyTeam );
+			} else {
+				G_Q3F_SendDisguiseTeamMenu( ent, filter );
+			}
+			return;
+		}
+		playerclass = G_Q3F_FindClassByName( arg2 );
+		if ( playerclass == Q3F_CLASS_NULL ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"Unknown class '%s'.\n\"", arg2 ) );
+			return;
+		}
+		if ( !G_Q3F_GetPreferredDisguiseTeam( ent, playerclass, filter, &team ) ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"No %s team allows class '%s'.\n\"", arg1, arg2 ) );
+			return;
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	if ( numargs == 2 ) {
+		playerclass = G_Q3F_FindClassByName( arg1 );
+		if ( playerclass != Q3F_CLASS_NULL ) {
+			if ( !G_Q3F_GetPreferredDisguiseTeam( ent, playerclass, 1, &team ) &&
+				 !G_Q3F_GetPreferredDisguiseTeam( ent, playerclass, 2, &team ) ) {
+				trap_SendServerCommand( ent->s.number, va( "print \"No team allows class '%s'.\n\"", arg1 ) );
+				return;
+			}
+			G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+			return;
+		}
+
+		team = G_Q3F_GetTeamNum( arg1 );
+		if ( G_Q3F_TeamHasDisguiseClasses( team ) ) {
+			G_Q3F_SendClassMenu( ent, team );
+			return;
+		}
+
+		trap_SendServerCommand( ent->s.number, va( "print \"Unknown disguise target '%s'.\n\"", arg1 ) );
+		return;
+	}
+
+	if ( numargs == 3 ) {
+		team		= G_Q3F_GetTeamNum( arg1 );
+		playerclass = G_Q3F_FindClassByName( arg2 );
+		if ( !G_Q3F_TeamHasDisguiseClasses( team ) ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"Unknown/invalid team '%s'.\n\"", arg1 ) );
+			return;
+		}
+		if ( playerclass == Q3F_CLASS_NULL ) {
+			trap_SendServerCommand( ent->s.number, va( "print \"Unknown class '%s'.\n\"", arg2 ) );
+			return;
+		}
+		if ( !G_Q3F_IsValidDisguiseTarget( team, playerclass ) ) {
+			trap_SendServerCommand( ent->s.number,
+									va( "print \"Class '%s' is unavailable on team '%s'.\n\"", arg2, arg1 ) );
+			return;
+		}
+		G_Q3F_StartAgentDisguiseTarget( ent, team, playerclass );
+		return;
+	}
+
+	trap_SendServerCommand( ent->s.number,
+							"print \"Usage: disguise [<team> <class>|<class>|enemy|friendly|last|lastspawn|"
+							"reset|menu]...\n\"" );
 }
 
 void G_Q3F_RunAgentData( gentity_t *ent ) {
@@ -1292,8 +1790,15 @@ void G_Q3F_InvisibleCommand( gentity_t *ent ) {
 			trap_SendServerCommand( ent->s.number, "print \"You require cells to become invisible.\n\"" );
 			return;
 		}
-		if ( ent->client->ps.groundEntityNum == ENTITYNUM_NONE || VectorLength( ent->client->ps.velocity ) > 20 ) {
-			trap_SendServerCommand( ent->s.number, "print \"You must be standing still to become invisible.\n\"" );
+		if ( level.time < ent->client->agentCloakNextTime ) {
+			int remaining = ( ent->client->agentCloakNextTime - level.time + 999 ) / 1000;
+			trap_SendServerCommand( ent->s.number, va( "print \"Invisibility will be available in %d second%s.\n\"",
+													   remaining, remaining == 1 ? "" : "s" ) );
+			return;
+		}
+		if ( ent->client->ps.groundEntityNum == ENTITYNUM_NONE && ent->waterlevel == 0 ) {
+			trap_SendServerCommand( ent->s.number,
+									"print \"You must be on the ground or in water to become invisible.\n\"" );
 			return;
 		}
 		G_Q3F_StartAgentInvisible( ent );
@@ -1313,29 +1818,91 @@ void G_Q3F_InvisibleCommand( gentity_t *ent ) {
 */
 
 void G_Q3F_SendAgentClassMenu( gentity_t *player, int teamnum ) {
-	int	 index; //, classsize, size;
+	int	 index;
 	char buff[MAX_INFO_STRING];
-	// qboolean unlimited;
+	int	 currentTeam, currentClass;
+
+	if ( !player->client || !G_Q3F_TeamHasDisguiseClasses( teamnum ) ) {
+		return;
+	}
+
+	currentTeam	 = G_Q3F_DisguiseEffectiveTeam( player );
+	currentClass = G_Q3F_DisguiseEffectiveClass( player );
 
 	buff[0] = 0;
-
 	for ( index = 1; index < Q3F_CLASS_MAX; index++ ) {
+		const char *color = "";
+
 		if ( !g_q3f_teamlist[teamnum].classmaximums[index] ) {
 			Q_strcat( buff, sizeof( buff ), "\"\" " );
 			continue;
 		}
-		// size = G_Q3F_ClassCount( teamnum, index );
-		// classsize = g_q3f_teamlist[teamnum].classmaximums[index];
-		// unlimited = classsize < 0 || classsize > MAX_CLIENTS;
-		Q_strcat( buff, sizeof( buff ),
-				  va( "\"%s%s\"",
-					  ( ( index == player->client->sess.sessionClass )
-							? "^5"
-							: ( index == player->client->ps.persistant[PERS_CURRCLASS] ? "^2" : "" ) ),
-					  g_q3f_teamlist[teamnum].classnames[index] ) );
+
+		if ( ( player->client->agentteam || player->client->agentclass ) && teamnum == currentTeam &&
+			 index == currentClass ) {
+			color = "^2";
+		} else if ( teamnum == player->client->pers.lastDisguiseTeam &&
+					index == player->client->pers.lastDisguiseClass ) {
+			color = "^5";
+		}
+
+		Q_strcat( buff, sizeof( buff ), va( "\"%s%s\"", color, g_q3f_teamlist[teamnum].classnames[index] ) );
 	}
 
-	trap_SendServerCommand( player->s.number, va( "menu disguiseclass %s", buff ) );
+	trap_SendServerCommand( player->s.number, va( "menu disguiseclass %d %s", teamnum, buff ) );
+}
+
+void G_Q3F_SendDisguiseMenu( gentity_t *player ) {
+	int index, teamMask, lastTeam, lastClass, spawnTeam, spawnClass, currentTeam, currentClass;
+
+	if ( !player->client ) {
+		return;
+	}
+
+	teamMask = 0;
+	for ( index = Q3F_TEAM_RED; index < Q3F_TEAM_SPECTATOR; index++ ) {
+		if ( G_Q3F_TeamHasDisguiseClasses( index ) ) {
+			teamMask |= ( 1 << index );
+		}
+	}
+
+	lastTeam  = 0;
+	lastClass = 0;
+	G_Q3F_GetLastDisguise( player, &lastTeam, &lastClass );
+
+	spawnTeam  = 0;
+	spawnClass = 0;
+	G_Q3F_GetLastEnemySpawn( player, &spawnTeam, &spawnClass );
+
+	currentTeam	 = 0;
+	currentClass = 0;
+	if ( player->client->agentteam || player->client->agentclass ) {
+		currentTeam	 = G_Q3F_DisguiseEffectiveTeam( player );
+		currentClass = G_Q3F_DisguiseEffectiveClass( player );
+	}
+
+	trap_SendServerCommand( player->s.number, va( "menu disguise %d %d %d %d %d %d %d", lastTeam, lastClass, spawnTeam,
+												  spawnClass, currentTeam, currentClass, teamMask ) );
+}
+
+void G_Q3F_SendDisguiseTeamMenu( gentity_t *player, int filter ) {
+	int	 index;
+	char buff[1500];
+
+	if ( !player->client ) {
+		return;
+	}
+
+	buff[0] = 0;
+	for ( index = Q3F_TEAM_RED; index < Q3F_TEAM_SPECTATOR; index++ ) {
+		if ( G_Q3F_TeamHasDisguiseClasses( index ) && G_Q3F_TeamMatchesDisguiseFilter( player, index, filter ) ) {
+			Q_strcat( buff, sizeof( buff ), va( " \"%s\"", g_q3f_teamlist[index].description ) );
+		} else {
+			Q_strcat( buff, sizeof( buff ), " \"\"" );
+		}
+	}
+
+	trap_SendServerCommand( player->s.number, va( "menu disguiseteam %d%s", filter, buff ) );
 }
 
 void G_Q3F_SendClassInfo( gentity_t *player ) {

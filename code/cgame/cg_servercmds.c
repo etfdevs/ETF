@@ -417,7 +417,8 @@ void CG_ETF_RegisterClass( int classNum ) {
 		case Q3F_CLASS_FLAMETROOPER:
 			break;
 		case Q3F_CLASS_AGENT:
-			cgs.media.agentShader = trap_R_RegisterShader( "gfx/agenteffect" );
+			cgs.media.agentShader	   = trap_R_RegisterShader( "gfx/agenteffect" );
+			cgs.media.agentInvisShader = trap_R_RegisterShader( "gfx/agentinvis_move" );
 			break;
 		case Q3F_CLASS_ENGINEER:
 			CG_Q3F_RegisterSentry();

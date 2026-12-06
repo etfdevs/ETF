@@ -573,95 +573,185 @@ static void ClassMenu( void ) {
 	}
 }
 
+static int CG_Q3F_MenuArgInt( int arg ) {
+	char buffer[16];
+
+	trap_Argv( arg, buffer, sizeof( buffer ) );
+	return Q_atoi( buffer );
+}
+
+static const char *CG_Q3F_MenuTeamName( int team ) {
+	switch ( team ) {
+		case Q3F_TEAM_RED:
+			return cgs.redTeam;
+		case Q3F_TEAM_BLUE:
+			return cgs.blueTeam;
+		case Q3F_TEAM_YELLOW:
+			return cgs.yellowTeam;
+		case Q3F_TEAM_GREEN:
+			return cgs.greenTeam;
+		default:
+			return "";
+	}
+}
+
+static const char *CG_Q3F_MenuDisguiseTeamTag( int team ) {
+	int sessionTeam = cg.snap ? cg.snap->ps.persistant[PERS_TEAM] : Q3F_TEAM_SPECTATOR;
+
+	if ( team == sessionTeam ) {
+		return "Own";
+	}
+	if ( sessionTeam >= Q3F_TEAM_RED && sessionTeam <= Q3F_TEAM_GREEN &&
+		 ( cg.teamAllies[sessionTeam - Q3F_TEAM_RED] & ( 1 << team ) ) ) {
+		return "Ally";
+	}
+	return "Enemy";
+}
+
+static void CG_Q3F_MenuDisguiseTargetLabel( int team, int playerclass, char *buffer, int size ) {
+	const char *classname = "Unknown";
+
+	if ( playerclass > Q3F_CLASS_NULL && playerclass < Q3F_CLASS_MAX && bg_q3f_classlist[playerclass] ) {
+		classname = bg_q3f_classlist[playerclass]->title;
+	}
+	Com_sprintf( buffer, size, "%s %s", CG_Q3F_MenuTeamName( team ), classname );
+}
+
 static void DisguiseMenu( void ) {
 	// Throw up a 'disguise' menu
 
+	int	 index, team, lastTeam, lastClass, spawnTeam, spawnClass, currentTeam, teamMask;
+	char buffer[128];
+
+	lastTeam	= ( trap_Argc() > 2 ) ? CG_Q3F_MenuArgInt( 2 ) : 0;
+	lastClass	= ( trap_Argc() > 3 ) ? CG_Q3F_MenuArgInt( 3 ) : 0;
+	spawnTeam	= ( trap_Argc() > 4 ) ? CG_Q3F_MenuArgInt( 4 ) : 0;
+	spawnClass	= ( trap_Argc() > 5 ) ? CG_Q3F_MenuArgInt( 5 ) : 0;
+	currentTeam = ( trap_Argc() > 6 ) ? CG_Q3F_MenuArgInt( 6 ) : 0;
+	teamMask	= ( trap_Argc() > 8 ) ? CG_Q3F_MenuArgInt( 8 ) : 0;
+
 	CG_Q3F_MenuInit();
 
-	CG_Q3F_MenuAddOption( 0, "Change Class", NULL, "disguise menu class\n" );
-	CG_Q3F_MenuAddOption( 1, "Change Team", NULL, "disguise menu team\n" );
-	CG_Q3F_MenuAddOption( 2, "Remove disguise", NULL, "disguise reset\n" );
+	for ( index = 0; index < 4; index++ ) {
+		team = Q3F_TEAM_RED + index;
+		if ( !( teamMask & ( 1 << team ) ) || !( cgs.teams & ( 1 << team ) ) ) {
+			continue;
+		}
+
+		Com_sprintf( buffer, sizeof( buffer ), "%s^7 (%s)%s", CG_Q3F_MenuTeamName( team ),
+					 CG_Q3F_MenuDisguiseTeamTag( team ), ( currentTeam == team ) ? " ^2*" : "" );
+		CG_Q3F_MenuAddOption( index, buffer, NULL, va( "disguise menu class %s\n", teamnames[index] ) );
+	}
+
+	if ( lastTeam >= Q3F_TEAM_RED && lastTeam <= Q3F_TEAM_GREEN ) {
+		CG_Q3F_MenuDisguiseTargetLabel( lastTeam, lastClass, buffer, sizeof( buffer ) );
+		CG_Q3F_MenuAddOption( 4, va( "Last: %s", buffer ), NULL, "disguise last\n" );
+	}
+
+	if ( spawnTeam >= Q3F_TEAM_RED && spawnTeam <= Q3F_TEAM_GREEN ) {
+		CG_Q3F_MenuDisguiseTargetLabel( spawnTeam, spawnClass, buffer, sizeof( buffer ) );
+		CG_Q3F_MenuAddOption( 5, va( "Last spawn: %s", buffer ), NULL, "disguise lastspawn\n" );
+	}
+
+	if ( currentTeam ) {
+		CG_Q3F_MenuAddOption( 6, "Remove disguise", NULL, "disguise reset\n" );
+	}
 	CG_Q3F_MenuAddOption(
-		3, ( ( cg.snap->ps.eFlags & EF_Q3F_INVISIBLE ) ? "Deactivate invisibility" : "Activate invisibility" ), NULL,
+		7, ( ( cg.snap->ps.eFlags & EF_Q3F_INVISIBLE ) ? "Deactivate invisibility" : "Activate invisibility" ), NULL,
 		"invisible\n" );
+	CG_Q3F_MenuAddOption( 8, "Auto-disguise...", NULL, "disguise menu auto\n" );
 	CG_Q3F_MenuAddOption( 9, "Cancel", NULL, "cancel" );
 
 	Q_strncpyz( menu_menuname, "menubox_agentopts", sizeof( menu_menuname ) );
 }
 
 static void DisguiseTeamMenu( void ) {
-	// Throw up a list of teams
+	// Throw up a list of eligible teams.
 
-	int			  numteams, index;
-	char		  buffer[128];
-	int			  count, i;
-	clientInfo_t *ci;
+	int	 index, team, nameStart;
+	char buffer[128];
 
+	nameStart = 3;
 	CG_Q3F_MenuInit();
-	numteams = trap_Argc() - 2;
 
-	for ( index = 0; index < numteams; index++ ) {
-		trap_Argv( index + 2, buffer, 126 );
-		if ( *buffer ) {
-			//			char buf[32];
-			char teamnamebuffer[64];
-
-			count = 0;
-			for ( i = 0; i < MAX_CLIENTS; i++ ) {
-				ci = &cgs.clientinfo[i];
-				if ( !ci->infoValid ) {
-					continue;
-				}
-				if ( ci->team == Q3F_TEAM_RED + index ) {
-					count++;
-				}
-			}
-			trap_Cvar_VariableStringBuffer( va( "cg_%steam", teamnames[index] ), teamnamebuffer, 64 );
-			CG_Q3F_MenuAddOption( index, teamnamebuffer, va( "^%c%i", colourcodes[index], count ),
-								  va( "disguise team %s\n", teamnames[index] ) );
-			/*			Com_sprintf(buf, sizeof(buf), "^%c%s", colourcodes[index], teamnames[index]);
-						CG_Q3F_MenuAddOption(index, buf, va("^%c%i", colourcodes[index], count), va("disguise team %s",
-			   teamnames[index]));*/
-		} else {
-			CG_Q3F_MenuSetDisabled( index );
+	for ( index = 0; index < 4; index++ ) {
+		trap_Argv( nameStart + index, buffer, sizeof( buffer ) );
+		if ( !*buffer ) {
+			continue;
 		}
+
+		team = Q3F_TEAM_RED + index;
+		Com_sprintf( buffer, sizeof( buffer ), "%s^7 (%s)", CG_Q3F_MenuTeamName( team ),
+					 CG_Q3F_MenuDisguiseTeamTag( team ) );
+		CG_Q3F_MenuAddOption( index, buffer, NULL, va( "disguise menu class %s\n", teamnames[index] ) );
 	}
 
-	// Always allow a cancel menu
-	CG_Q3F_MenuAddOption( 9, "Cancel", NULL, "cancel" );
+	CG_Q3F_MenuAddOption( 9, "Back", NULL, "disguise menu" );
 
 	Q_strncpyz( menu_menuname, "menubox_agentteam", sizeof( menu_menuname ) );
 }
 
 static void DisguiseClassMenu( void ) {
-	// Accepts a bitmask of acceptable classes.
+	// Accepts a team number followed by ten class-name entries.
 
-	int	 index, count;
+	int	 index, count, team, row;
 	char buffer[128];
 
-	count = trap_Argc() - 2;
+	count = trap_Argc() - 3;
 	if ( count <= 0 ) {
 		return; // No class menu
 	}
 
-	CG_Q3F_MenuInit();
-
-	for ( index = 0; index < count; index++ ) {
-		trap_Argv( index + 2, buffer, 128 );
-		if ( *buffer ) {
-			CG_Q3F_MenuAddOption( index, buffer, NULL,
-								  va( "disguise class %s\n", bg_q3f_classlist[index + 1]->commandstring ) );
-		} else {
-			CG_Q3F_MenuSetDisabled( index );
-		}
+	team = ( trap_Argc() > 2 ) ? CG_Q3F_MenuArgInt( 2 ) : 0;
+	if ( team < Q3F_TEAM_RED || team > Q3F_TEAM_GREEN ) {
+		return;
 	}
 
-	// If we don't have a Civilian listed, allow us to Cancel
-	if ( !*menustrings[9] ) {
-		CG_Q3F_MenuAddOption( 9, "Cancel", NULL, "cancel" );
+	CG_Q3F_MenuInit();
+
+	row = 0;
+	for ( index = 0; index < count && index < 10; index++ ) {
+		trap_Argv( index + 3, buffer, sizeof( buffer ) );
+		if ( !*buffer || index + 1 >= Q3F_CLASS_MAX || !bg_q3f_classlist[index + 1] ) {
+			continue;
+		}
+		CG_Q3F_MenuAddOption(
+			row++, buffer, NULL,
+			va( "disguise %s %s\n", teamnames[team - 1], bg_q3f_classlist[index + 1]->commandstring ) );
+	}
+
+	if ( row < 10 ) {
+		CG_Q3F_MenuAddOption( row, "Back", NULL, "disguise menu" );
 	}
 
 	Q_strncpyz( menu_menuname, "menubox_agentclass", sizeof( menu_menuname ) );
+}
+
+static void DisguiseAutoMenu( void ) {
+	static const char *modeNames[] = { "Off", "Last disguise", "Last enemy spawn" };
+	int				   spawnMode, revealMode, nextSpawn, nextReveal;
+
+	spawnMode  = cg_autoDisguiseSpawn.integer;
+	revealMode = cg_autoDisguiseReveal.integer;
+	if ( spawnMode < 0 || spawnMode > 2 ) {
+		spawnMode = 0;
+	}
+	if ( revealMode < 0 || revealMode > 2 ) {
+		revealMode = 0;
+	}
+
+	nextSpawn  = ( spawnMode + 1 ) % 3;
+	nextReveal = ( revealMode + 1 ) % 3;
+
+	CG_Q3F_MenuInit();
+
+	CG_Q3F_MenuAddOption( 0, va( "On spawn: %s", modeNames[spawnMode] ), NULL,
+						  va( "cg_autoDisguiseSpawn %d; disguise menu auto\n", nextSpawn ) );
+	CG_Q3F_MenuAddOption( 1, va( "When cover is blown: %s", modeNames[revealMode] ), NULL,
+						  va( "cg_autoDisguiseReveal %d; disguise menu auto\n", nextReveal ) );
+	CG_Q3F_MenuAddOption( 9, "Back", NULL, "disguise menu" );
+
+	Q_strncpyz( menu_menuname, "menubox_agentauto", sizeof( menu_menuname ) );
 }
 
 /*static void MapHelpMenu(void)
@@ -1013,6 +1103,8 @@ void CG_Q3F_MenuCommand( void ) {
 		DisguiseClassMenu();
 	} else if ( !Q_stricmp( "disguiseteam", cmdbuff ) ) {
 		DisguiseTeamMenu();
+	} else if ( !Q_stricmp( "disguiseauto", cmdbuff ) ) {
+		DisguiseAutoMenu();
 		/*	} else if( !Q_stricmp( "maphelp", cmdbuff ) ) {
 				MapHelpMenu();*/
 	} else if ( !Q_stricmp( "charge", cmdbuff ) ) {

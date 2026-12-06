@@ -3330,7 +3330,7 @@ qboolean G_Q3F_SpecialCommand( gentity_t *ent ) {
 			//			trap_SendServerCommand( ent->s.number, "menu charge" );
 			//								return( qtrue );
 		case Q3F_CLASS_AGENT:
-			trap_SendServerCommand( ent->s.number, "menu disguise" );
+			G_Q3F_SendDisguiseMenu( ent );
 			return ( qtrue );
 		case Q3F_CLASS_ENGINEER:
 			if ( ent->client->sentry && G_Q3F_SentryCancel( ent->client->sentry ) ) {

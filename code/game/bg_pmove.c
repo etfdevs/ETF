@@ -1298,10 +1298,15 @@ static void PM_NoclipMove( void ) {
 ================
 PM_FootstepForSurface
 
-Returns an event number apropriate for the groundsurface
+Returns an event number appropriate for the ground surface
 ================
 */
 static int PM_FootstepForSurface( void ) {
+	// Cloaked agents move silently, even when disguised as a louder class.
+	if ( pm->ps->eFlags & EF_Q3F_INVISIBLE ) {
+		return ( 0 );
+	}
+
 	if ( pml.groundTrace.surfaceFlags & SURF_NOSTEPS ) {
 		return 0;
 	}
@@ -2864,6 +2869,13 @@ static void PmoveSingle( pmove_t *pmove ) {
 
 	// Set the maximum speed
 	pml.maxSpeed = pm->ps->speed;
+	if ( pm->ps->eFlags & EF_Q3F_INVISIBLE ) {
+		// Agent cloak speed cap. Use an absolute cap so slower disguises keep
+		// their own (lower) speed.
+		if ( pml.maxSpeed > Q3F_AGENT_CLOAK_MAXSPEED ) {
+			pml.maxSpeed = Q3F_AGENT_CLOAK_MAXSPEED;
+		}
+	}
 	if ( pm->ps->eFlags & EF_Q3F_AIMING ) {
 		if ( pm->ps->weapon == WP_SNIPER_RIFLE ) {
 			pml.maxSpeed *= pm_sniperAimScale;
