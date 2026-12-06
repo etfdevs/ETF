@@ -586,7 +586,8 @@ cg.time should be between oldFrameTime and frameTime after exit
 */
 void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf, int newAnimation,
 					  float speedScale, qboolean isweapon ) {
-	int			 f, numFrames;
+	int			 numFrames;
+	float		 f;
 	animation_t *anim;
 
 	// debugging tool to get no animations
@@ -634,7 +635,7 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 		} else {
 			lf->frameTime = lf->oldFrameTime + anim->frameLerp;
 		}
-		f = ( lf->frameTime - lf->animationTime ) / anim->frameLerp;
+		f = ( float )( lf->frameTime - lf->animationTime ) / anim->frameLerp;
 		f *= speedScale; // adjust for haste, etc
 
 		numFrames = anim->numFrames;
@@ -644,7 +645,7 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 		if ( f >= numFrames ) {
 			f -= numFrames;
 			if ( anim->loopFrames ) {
-				f %= anim->loopFrames;
+				f = fmodf( f, anim->loopFrames );
 				f += anim->numFrames - anim->loopFrames;
 			} else {
 				f = numFrames - 1;
@@ -654,11 +655,11 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 			}
 		}
 		if ( anim->reversed ) {
-			lf->frame = anim->firstFrame + anim->numFrames - 1 - f;
+			lf->frame = anim->firstFrame + anim->numFrames - 1 - ( int )f;
 		} else if ( anim->flipflop && f >= anim->numFrames ) {
-			lf->frame = anim->firstFrame + anim->numFrames - 1 - ( f % anim->numFrames );
+			lf->frame = anim->firstFrame + anim->numFrames - 1 - ( int )fmodf( f, anim->numFrames );
 		} else {
-			lf->frame = anim->firstFrame + f;
+			lf->frame = anim->firstFrame + ( int )f;
 		}
 		if ( cg.time > lf->frameTime ) {
 			lf->frameTime = cg.time;
@@ -690,17 +691,49 @@ CG_ClearLerpFrame
 */
 static void CG_ClearLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf,
 							   int animationNumber ) {
+	int anim = animationNumber & ~ANIM_TOGGLEBIT;
+
 	lf->frameTime = lf->oldFrameTime = cg.time;
 
-	if ( !F2RScript ) {
+	// The reset path follows this with a memset(), so an animation number that
+	// has not been initialized yet (common on spawn/round transition) must not
+	// turn into a fatal CG_SetLerpFrameAnimation error.
+	if ( !F2RScript || anim < 1 || anim > ANI_NUM ) {
 		lf->oldFrame = lf->frame = lf->backlerp = 0;
 		return;
 	}
 
-	CG_SetLerpFrameAnimation( cent, ci, F2RScript, lf, animationNumber, qfalse );
+	CG_SetLerpFrameAnimation( cent, ci, F2RScript, lf, anim, qfalse );
 	if ( lf->animation ) {
 		lf->oldFrame = lf->frame = lf->animation->firstFrame;
 	}
+}
+
+/*
+==================
+CG_Q3F_GetTorsoAnimScale
+
+Returns the playback scale for a torso animation.  Reload animations are paced
+by the ammo ticks rather than by haste; other animations use defaultScale.
+==================
+*/
+static float CG_Q3F_GetTorsoAnimScale( int timingWeaponNum, int animWeaponNum, int animNumber, F2RDef_t *F2RScript,
+									   float defaultScale ) {
+	float		 reloadScale;
+	int			 anim = animNumber & ~ANIM_TOGGLEBIT;
+	animation_t *animDef;
+
+	if ( !F2RScript || anim < 1 || anim > ANI_NUM ) {
+		return defaultScale;
+	}
+
+	animDef = F2RScript->animations[anim - 1];
+	if ( BG_Q3F_GetReloadAnimScale( BG_Q3F_GetWeapon( animWeaponNum ), BG_Q3F_GetWeapon( timingWeaponNum ), animDef,
+									&reloadScale ) ) {
+		return reloadScale;
+	}
+
+	return defaultScale;
 }
 
 /*
@@ -712,6 +745,7 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 	clientInfo_t *ci;
 	int			  clientNum;
 	float		  speedScale;
+	float		  torsoSpeedScale;
 	F2RDef_t	 *F2RScript;
 	int			  fakeplayerclass;
 	qboolean	  gasEffect = qfalse;
@@ -818,7 +852,9 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 		animNumber = BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( cent->currentState.weapon, ci->cls, weapNumber,
 																 fakeplayerclass, animNumber );
 
-		CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.torso, animNumber, speedScale, qfalse );
+		torsoSpeedScale =
+			CG_Q3F_GetTorsoAnimScale( cent->currentState.weapon, weapNumber, animNumber, F2RScript, speedScale );
+		CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.torso, animNumber, torsoSpeedScale, qfalse );
 		torso->animNumber = animNumber;
 	} else {
 		if ( cent->currentState.eType == ET_Q3F_CORPSE ) {
@@ -826,7 +862,13 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 		} else {
 			F2RScript = CG_Q3F_TorsoF2RScript( ci->cls );
 		}
-		CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.torso, cent->currentState.torsoAnim, speedScale, qfalse );
+
+		torsoSpeedScale = speedScale;
+		if ( cent->currentState.eType != ET_Q3F_CORPSE ) {
+			torsoSpeedScale = CG_Q3F_GetTorsoAnimScale( cent->currentState.weapon, cent->currentState.weapon,
+														cent->currentState.torsoAnim, F2RScript, speedScale );
+		}
+		CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.torso, cent->currentState.torsoAnim, torsoSpeedScale, qfalse );
 		torso->animNumber = cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT;
 	}
 
