@@ -333,6 +333,39 @@ static void TestFireRateTauntHighFpsFixed( void ) {
 	CHECK( fires >= 15 && fires <= 20 );
 }
 
+static void TestNoclipDoesNotFire( void ) {
+	int startAmmo;
+	int startClip;
+
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	pm.pmove_fixed = 1;
+	pm.pmove_msec  = 8;
+	ps.pm_type	   = PM_NOCLIP;
+
+	startAmmo = ps.ammo[AMMO_SHELLS];
+	startClip = Q3F_GetClipValue( WP_SHOTGUN, &ps );
+
+	// Under pmove_fixed this command is an overlapping partial frame. It must
+	// not run weapon logic just because a full movement frame is skipped.
+	Step( 1, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.ammo[AMMO_SHELLS] == startAmmo );
+	CHECK( Q3F_GetClipValue( WP_SHOTGUN, &ps ) == startClip );
+	CHECK( ps.weaponstate == WEAPON_READY );
+
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.ammo[AMMO_SHELLS] == startAmmo );
+
+	// Leaving noclip must restore normal weapon processing.
+	ps.pm_type = PM_NORMAL;
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 1 );
+	CHECK( ps.ammo[AMMO_SHELLS] == startAmmo - BG_Q3F_GetWeapon( WP_SHOTGUN )->numammo );
+	CHECK( Q3F_GetClipValue( WP_SHOTGUN, &ps ) == startClip - BG_Q3F_GetWeapon( WP_SHOTGUN )->numammo );
+}
+
 static void TestReloadCompletes( void ) {
 	int elapsed;
 
@@ -538,6 +571,8 @@ int main( void ) {
 	TestFireRateHighFpsFixed();
 	printf( "fire rate (taunt + pmove_fixed high fps)\n" );
 	TestFireRateTauntHighFpsFixed();
+	printf( "noclip does not fire\n" );
+	TestNoclipDoesNotFire();
 	printf( "reload completes\n" );
 	TestReloadCompletes();
 	printf( "reload animations\n" );

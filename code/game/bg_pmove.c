@@ -2975,6 +2975,15 @@ static void PmoveFixedPartial( pmove_t *pmove ) {
 
 	PM_UpdateViewAngles( pm->ps, &pm->cmd );
 
+	// Mirror PmoveSingle's early-outs: these states never reach animation or
+	// weapon processing on a full movement frame.
+	if ( pm->ps->pm_type == PM_NOCLIP || pm->ps->pm_type == PM_SPECTATOR || pm->ps->pm_type == PM_LIMITEDSPECTATOR ||
+		 pm->ps->pm_type == PM_ADMINSPECTATOR || pm->ps->pm_type == PM_FREEZE || pm->ps->pm_type == PM_INTERMISSION ||
+		 pm->ps->pm_type == PM_SPINTERMISSION ) {
+		pm->retflags |= PMRF_PMOVE_PARTIAL;
+		return;
+	}
+
 	PM_Animate();
 
 	PM_Weapon();

@@ -1180,6 +1180,14 @@ void ClientThink_real( gentity_t *ent ) {
 		return;
 	}
 
+	// noclip can be toggled between client frames, so apply it before the pmove
+	// instead of waiting for ClientTimerActions at the end of the frame.
+	if ( client->noclip ) {
+		client->ps.pm_type = PM_NOCLIP;
+	} else if ( client->ps.pm_type == PM_NOCLIP ) {
+		client->ps.pm_type = PM_NORMAL;
+	}
+
 	// set up for pmove
 	oldEventSequence = client->ps.eventSequence;
 
