@@ -582,7 +582,7 @@ typedef enum {
 	IT_ARMOR,	// EFX: rotate + minlight
 	IT_HEALTH,	// EFX: static external sphere + rotating internal
 	IT_POWERUP, // instant on, timer based
-				// EFX: rotate + external ring that rotates
+	// EFX: rotate + external ring that rotates
 	IT_HOLDABLE, // single use, holdable item
 	IT_PERSISTANT_POWERUP,
 	// EFX: rotate + bob
