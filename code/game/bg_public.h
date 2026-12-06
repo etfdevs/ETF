@@ -760,9 +760,15 @@ extern const char *eventnames[EV_MAX];
 #define Q3F_GOAL_SHRINKTIME 500 // Time for flags to shrink in/out
 
 #define Q3F_AGENT_MORPH_TIME		  4000
+#define Q3F_AGENT_MORPH_TIME_BOTH	  ( Q3F_AGENT_MORPH_TIME * 2 )
 #define Q3F_AGENT_UNMORPH_TIME		  500
 #define Q3F_AGENT_INVISIBLE_TIME	  1000 // RR2DO2: was 4000
 #define Q3F_AGENT_VISIBLE_TIME		  500
+#define Q3F_AGENT_CLOAK_MAXSPEED	  220.0f // Maximum movement speed while invisible
+#define Q3F_AGENT_CLOAK_BREAKSPEED	  300.0f // Z-weighted speed that breaks invisibility
+#define Q3F_AGENT_CLOAK_COOLDOWN	  5000	 // Minimum time between successful cloaks
+#define Q3F_AGENT_CLOAK_DRAIN_IDLE	  1		 // Cells per second while stationary
+#define Q3F_AGENT_CLOAK_DRAIN_MOVING  2		 // Cells per second while moving
 #define Q3F_AGENT_VISIBLEONDEATH_TIME 700
 #define Q3F_AGENT_EXCESS_TIME		  500 // Time for data entity to remain after effect
 #define Q3F_AGENT_DISGUISE			  1

@@ -963,7 +963,8 @@ void CG_PredictPlayerState( void ) {
 		}
 
 		if ( cg_pmove.retflags & PMRF_RELOAD_END ) {
-			cg.reloadendtime = cg.time;
+			cg.reloadendtime   = cg.time;
+			cg.reloadendweapon = cg_pmove.ps->weapon;
 		}
 
 		moved = qtrue;

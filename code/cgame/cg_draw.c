@@ -616,8 +616,7 @@ void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t head
 		VectorCopy( CG_TeamColor( tc ), colour );
 		colour[3] = .75f;
 		CG_FillRect( x, y, w, h, colour );
-		CG_Draw3DModel( x, y, w, h, *CG_Q3F_HeadModel( cls ), 0 /**CG_Q3F_HeadSkin( cls )*/, origin,
-						headAngles ); // headskin was tc rather than cls
+		CG_Draw3DModel( x, y, w, h, *CG_Q3F_HeadModel( cls ), 0, origin, headAngles );
 	} else if ( cg_drawIcons.integer ) {
 		VectorCopy( CG_TeamColor( tc ), colour );
 		colour[3] = .75f;

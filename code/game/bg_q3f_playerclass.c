@@ -746,6 +746,10 @@ int BG_Q3F_GetRemappedWeaponFromWeaponNum( int classNum, int otherClassNum, int 
 		return weapNum;
 	}
 
+	if ( otherClassNum <= Q3F_CLASS_NULL || otherClassNum >= Q3F_CLASS_MAX ) {
+		return weapNum;
+	}
+
 	if ( classNum == otherClassNum ) {
 		return weapNum;
 	}

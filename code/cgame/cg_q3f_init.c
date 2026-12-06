@@ -971,7 +971,8 @@ static void CG_Q3F_InitPhaseClasses( void ) {
 														 // enabled durinng play
 				break;
 			case Q3F_CLASS_AGENT:
-				cgs.media.agentShader = trap_R_RegisterShader( "gfx/agenteffect" );
+				cgs.media.agentShader	   = trap_R_RegisterShader( "gfx/agenteffect" );
+				cgs.media.agentInvisShader = trap_R_RegisterShader( "gfx/agentinvis_move" );
 				break;
 			case Q3F_CLASS_ENGINEER:
 				CG_Q3F_RegisterSentry();
@@ -1248,7 +1249,8 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 	}
 
 	// not reloading
-	cg.reloadendtime = 0;
+	cg.reloadendtime   = 0;
+	cg.reloadendweapon = WP_NONE;
 
 	// Start the main init going.
 #ifdef _DEBUG

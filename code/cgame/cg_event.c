@@ -2085,16 +2085,24 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			DEBUGNAME( "EV_CHANGE_WEAPON" );
 			trap_S_StartSound( NULL, es->number, CHAN_AUTO, cgs.media.selectSound );
 
+			// A pending reload-end raise belongs to the weapon being lowered.
+			if ( es->number == cg.snap->ps.clientNum ) {
+				cg.reloadendtime   = 0;
+				cg.reloadendweapon = WP_NONE;
+			}
+
 			// minigun spinning
 			if ( cent->pe.barrelSpinning && cent->currentState.weapon == WP_MINIGUN ) {
 				trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_WEAPON,
 								   cgs.media.sfx_minigun_winddown );
-				cent->pe.minigunTime = cg.time;
-			} else {
-				cent->pe.barrelSpinning = 0;
 			}
-			cent->pe.barrelAngle = 0;
-			cent->pe.minigunTime = 0;
+
+			cent->pe.barrelSpinning = qfalse;
+			cent->pe.barrelCoasting = qfalse;
+			cent->pe.barrelAngle	= 0;
+			cent->pe.barrelTime		= cg.time;
+			cent->pe.flameFiring	= qfalse;
+			cent->pe.minigunTime	= 0;
 			//		cg.shudderStart = 0;
 			break;
 		case EV_COCK_WEAPON:

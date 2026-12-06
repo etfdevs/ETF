@@ -925,75 +925,80 @@ static void CG_CalculateWeaponPosition( vec3_t origin, vec3_t angles ) {
 
 /*
 ======================
-CG_MachinegunSpinAngle
+CG_BarrelSpinAngle
+
+Shared spin/coast calculation for barrel models.  The minigun additionally
+plays wind-up/wind-down sounds and tracks pe.minigunTime.
 ======================
 */
 #define SPIN_SPEED 0.9
 #define COAST_TIME 1000
-static float CG_MachinegunSpinAngle( centity_t *cent ) {
-	int	  delta;
-	float angle;
-	float speed;
+static float CG_BarrelSpinAngle( centity_t *cent, qboolean playMinigunSounds ) {
+	qboolean firing = !!( cent->currentState.eFlags & EF_FIRING );
+	int		 delta;
+	float	 speed;
 
-	delta = cg.time - cent->pe.barrelTime;
-	if ( cent->pe.barrelSpinning ) {
-		angle = cent->pe.barrelAngle + delta * SPIN_SPEED;
-	} else {
-		if ( delta > COAST_TIME ) {
-			delta = COAST_TIME;
+	if ( cent->pe.barrelTime > cg.time ) {
+		cent->pe.barrelTime = cg.time;
+	}
+
+	if ( firing ) {
+		if ( !cent->pe.barrelSpinning ) {
+			// If the spin restarts during the coast, keep the current angle.
+			if ( cent->pe.barrelCoasting ) {
+				delta = cg.time - cent->pe.barrelTime;
+				if ( delta > COAST_TIME ) {
+					delta = COAST_TIME;
+				}
+				speed					= 0.5f * ( SPIN_SPEED + ( float )( COAST_TIME - delta ) / COAST_TIME );
+				cent->pe.barrelAngle	= AngleMod( cent->pe.barrelAngle + delta * speed );
+				cent->pe.barrelCoasting = qfalse;
+			}
+
+			cent->pe.barrelSpinning = qtrue;
+			cent->pe.barrelTime		= cg.time;
+
+			if ( playMinigunSounds ) {
+				trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_WEAPON,
+								   cgs.media.sfx_minigun_windup );
+				cent->pe.minigunTime = cg.time;
+			}
 		}
 
-		speed = 0.5 * ( SPIN_SPEED + ( float )( COAST_TIME - delta ) / COAST_TIME );
-		angle = cent->pe.barrelAngle + delta * speed;
+		return cent->pe.barrelAngle + ( cg.time - cent->pe.barrelTime ) * SPIN_SPEED;
 	}
 
-	if ( cent->pe.barrelSpinning == !( cent->currentState.eFlags & EF_FIRING ) ) {
-		cent->pe.barrelTime		= cg.time;
-		cent->pe.barrelAngle	= AngleMod( angle );
-		cent->pe.barrelSpinning = !!( cent->currentState.eFlags & EF_FIRING );
-	}
-
-	return angle;
-}
-
-/*
-======================
-CG_MinigunSpinAngle
-======================
-*/
-static float CG_MinigunSpinAngle( centity_t *cent ) {
-	int	  delta;
-	float angle;
-	float speed;
-
-	delta = cg.time - cent->pe.barrelTime;
 	if ( cent->pe.barrelSpinning ) {
-		angle = cent->pe.barrelAngle + delta * SPIN_SPEED;
-	} else {
-		if ( delta > COAST_TIME ) {
-			delta = COAST_TIME;
-		}
-
-		speed = 0.5 * ( SPIN_SPEED + ( float )( COAST_TIME - delta ) / COAST_TIME );
-		angle = cent->pe.barrelAngle + delta * speed;
-	}
-
-	if ( cent->pe.barrelSpinning == !( cent->currentState.eFlags & EF_FIRING ) ) {
+		// Capture the angle at the moment the spin stops, then coast.
+		cent->pe.barrelAngle	= AngleMod( cent->pe.barrelAngle + ( cg.time - cent->pe.barrelTime ) * SPIN_SPEED );
 		cent->pe.barrelTime		= cg.time;
-		cent->pe.barrelAngle	= AngleMod( angle );
-		cent->pe.barrelSpinning = !!( cent->currentState.eFlags & EF_FIRING );
+		cent->pe.barrelSpinning = qfalse;
+		cent->pe.barrelCoasting = qtrue;
 
-		if ( cent->pe.barrelSpinning ) {
-			trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_WEAPON, cgs.media.sfx_minigun_windup );
-			cent->pe.minigunTime = cg.time;
-		} else {
+		if ( playMinigunSounds ) {
 			trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_WEAPON,
 							   cgs.media.sfx_minigun_winddown );
 			cent->pe.minigunTime = 0;
 		}
 	}
 
-	return angle;
+	if ( cent->pe.barrelCoasting ) {
+		delta = cg.time - cent->pe.barrelTime;
+
+		if ( delta >= COAST_TIME ) {
+			// Freeze at the angle the coast formula reached, then hold it.
+			cent->pe.barrelAngle	= AngleMod( cent->pe.barrelAngle + COAST_TIME * ( 0.5f * SPIN_SPEED ) );
+			cent->pe.barrelTime		= cg.time;
+			cent->pe.barrelCoasting = qfalse;
+			return cent->pe.barrelAngle;
+		}
+
+		speed = 0.5f * ( SPIN_SPEED + ( float )( COAST_TIME - delta ) / COAST_TIME );
+		return cent->pe.barrelAngle + delta * speed;
+	}
+
+	// Never spun, or the coast has finished.
+	return cent->pe.barrelAngle;
 }
 
 /*
@@ -1103,7 +1108,8 @@ The main player will have this called for BOTH cases, so effects like light and
 sound should only be done on the world model case.
 =============
 */
-void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata ) {
+void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata,
+						 qboolean movingWhileInvis, float moveOpacity ) {
 	// Golliwog: Modified so agent disguise affects weapon as well.
 
 	refEntity_t	  gun;
@@ -1117,14 +1123,16 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	qboolean	  scaleup, drawmodel, newmodel;
 	float		  shaderalpha;
 	int			  agentclass;
+	int			  realClassNum;
+	int			  gasClass		 = 0;
 	int			  muzzlecontents = 0;
 	qboolean	  gasEffect		 = qfalse;
 
-	ci = &cgs.clientinfo[ps ? ps->clientNum : cent->currentState.number];
+	ci			 = &cgs.clientinfo[ps ? ps->clientNum : cent->currentState.clientNum];
+	realClassNum = ps ? ps->persistant[PERS_CURRCLASS] : cent->currentState.otherEntityNum2;
 
-	if ( !ps && cent->currentState.eType != ET_Q3F_CORPSE && cg.gasEndTime && cent->currentState.number < MAX_CLIENTS &&
-		 cg.gasPlayerClass[cent->currentState.number] != 0xff && cent->currentState.number != cg.snap->ps.clientNum ) {
-		gasEffect = qtrue;
+	if ( !ps ) {
+		gasEffect = CG_Q3F_GetGasOverride( cent, &gasClass, NULL );
 	}
 
 	if ( ps && !agentdata && cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
@@ -1133,36 +1141,30 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	if ( agentdata && !gasEffect ) {
 		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
 									&agentdata->currentState );
-		if ( newmodel ) {
-			cg.agentLastClass = agentclass = agentdata->currentState.torsoAnim;
-		} else {
-			agentclass = cg.agentLastClass;
-		}
+		agentclass = CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
 	} else {
-		drawmodel	= qtrue;
-		shaderalpha = 0;
-		newmodel	= qfalse;
-		// ci = NULL;		// RR2DO2: what's the need for this?
-		cg.agentLastClass = agentclass = 0;
+		drawmodel		 = qtrue;
+		shaderalpha		 = 0;
+		newmodel		 = qfalse;
+		agentclass		 = 0;
+		movingWhileInvis = qfalse;
 	}
 
-	realWeaponNum = weaponNum = cent->currentState.weapon;
+	realWeaponNum = weaponNum = ps ? ps->weapon : cent->currentState.weapon;
 
 	if ( gasEffect ) {
-		weaponNum =
-			BG_Q3F_GetRemappedWeaponFromWeaponNum( ci->cls, cg.gasPlayerClass[cent->currentState.number], weaponNum );
+		weaponNum = BG_Q3F_GetRemappedWeaponFromWeaponNum( realClassNum, gasClass, weaponNum );
 	}
 	// Golliwog: Agent weapon 'masquerades'
 	else if ( agentclass ) {
 		// Change the weapon we want to render
-		weaponNum = BG_Q3F_GetRemappedWeaponFromWeaponNum( ci->cls, agentclass, weaponNum );
+		weaponNum = BG_Q3F_GetRemappedWeaponFromWeaponNum( realClassNum, agentclass, weaponNum );
 	}
 	// Golliwog.
 
 	// Golliwog: Minigun special effects
-	scaleup = ps && !cg.renderingThirdPerson && !cg.renderingFlyBy && !cg.rendering2ndRefDef && weaponNum == WP_MINIGUN;
+	scaleup = ps && CG_IsFirstPersonView() && weaponNum == WP_MINIGUN;
 
-	// CG_RegisterWeapon( weaponNum );
 	weapon = &cg_weapons[weaponNum];
 
 	// add the weapon
@@ -1179,19 +1181,15 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 
 	// JT - Custom override for other classes 'axes'.
 	if ( weaponNum == WP_AXE ) {
-		switch ( agentclass ? agentclass
-							: ( gasEffect ? cg.gasPlayerClass[cent->currentState.number]
-										  : cent->currentState.otherEntityNum2 ) ) {
-			case Q3F_CLASS_AGENT:
-				gun.hModel = cg_extendedweapons[Q3F_WP_KNIFE].weaponModel;
-				break;
-			case Q3F_CLASS_PARAMEDIC:
-				gun.hModel = cg_extendedweapons[Q3F_WP_BIOAXE].weaponModel;
-				break;
-			case Q3F_CLASS_ENGINEER:
-				gun.hModel = cg_extendedweapons[Q3F_WP_WRENCH].weaponModel;
-				break;
+		int axeClass = realClassNum;
+
+		if ( agentclass ) {
+			axeClass = agentclass;
+		} else if ( gasEffect ) {
+			axeClass = gasClass;
 		}
+
+		gun.hModel = CG_Q3F_GetWeaponStruct( axeClass, WP_AXE )->weaponModel;
 	}
 
 	if ( !gun.hModel ) {
@@ -1235,10 +1233,10 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 
 	// RR2DO2: flamethrower windup/winddown sounds
 	if ( realWeaponNum == WP_FLAMETHROWER ) {
-		if ( cent->pe.barrelSpinning == !( cent->currentState.eFlags & EF_FIRING ) ) {
-			cent->pe.barrelSpinning = !!( cent->currentState.eFlags & EF_FIRING );
+		if ( cent->pe.flameFiring == !( cent->currentState.eFlags & EF_FIRING ) ) {
+			cent->pe.flameFiring = !!( cent->currentState.eFlags & EF_FIRING );
 
-			if ( cent->pe.barrelSpinning ) {
+			if ( cent->pe.flameFiring ) {
 				trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_WEAPON,
 								   cgs.media.sfx_flamethrower_windup );
 			} else {
@@ -1247,11 +1245,6 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 			}
 		}
 	}
-
-	// if( weaponNum == WP_AXE )
-	//	CG_PositionEntityOnTag( &gun, parent, "tag_melee", 0, NULL );
-	// else
-	//	CG_PositionEntityOnTag( &gun, parent, "tag_weapon", 0, NULL );
 
 	{
 		orientation_t lerped;
@@ -1289,13 +1282,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 		CG_AddWeaponWithPowerups( &gun, &cent->currentState, team );
 	}
 
-	// Special effect for when the agent is diguising
-	if ( shaderalpha ) {
-		memcpy( gun.shaderRGBA, cg_q3f_agentcolours[ci->team - Q3F_TEAM_RED], 3 );
-		gun.shaderRGBA[3] = 255.0 * shaderalpha;
-		gun.customShader  = cgs.media.agentShader;
-		trap_R_AddRefEntityToScene( &gun, cent );
-	}
+	CG_Q3F_AddAgentOverlay( &gun, cent, ci->team, shaderalpha, movingWhileInvis, moveOpacity );
 
 	// add the spinning barrel
 	if ( weapon->barrelModel ) {
@@ -1311,10 +1298,8 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 		// grenade and pipe launcher have their own rendering
 		if ( realWeaponNum == WP_GRENADE_LAUNCHER || realWeaponNum == WP_PIPELAUNCHER ) {
 			angles[ROLL] = CG_GrenadeLauncherSpinAngle( cent );
-		} else if ( realWeaponNum == WP_MINIGUN ) {
-			angles[ROLL] = CG_MinigunSpinAngle( cent );
 		} else {
-			angles[ROLL] = CG_MachinegunSpinAngle( cent );
+			angles[ROLL] = CG_BarrelSpinAngle( cent, realWeaponNum == WP_MINIGUN );
 		}
 		AnglesToAxis( angles, barrel.axis );
 
@@ -1324,29 +1309,14 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 			VectorScale( barrel.axis[0], 1.1, barrel.axis[0] );
 			VectorScale( barrel.axis[1], 1.1, barrel.axis[1] );
 			VectorScale( barrel.axis[2], 1.1, barrel.axis[2] );
-			gun.nonNormalizedAxes = qtrue;
+			barrel.nonNormalizedAxes = qtrue;
 		}
 
 		if ( drawmodel ) {
 			CG_AddWeaponWithPowerups( &barrel, &cent->currentState, team );
 		}
 
-		if ( shaderalpha ) {
-			memcpy( barrel.shaderRGBA, cg_q3f_agentcolours[ci->team - Q3F_TEAM_RED], 3 );
-			barrel.shaderRGBA[3] = 255.0 * shaderalpha;
-			barrel.customShader	 = cgs.media.agentShader;
-			trap_R_AddRefEntityToScene( &barrel, cent );
-		}
-	}
-
-	// make sure we aren't looking at cg.predictedPlayerEntity for LG
-	nonPredictedCent = &cg_entities[cent->currentState.clientNum];
-
-	// if the index of the nonPredictedCent is not the same as the clientNum
-	// then this is a fake player (like on teh single player podiums), so
-	// go ahead and use the cent
-	if ( ( nonPredictedCent - cg_entities ) != cent->currentState.clientNum ) {
-		nonPredictedCent = cent;
+		CG_Q3F_AddAgentOverlay( &barrel, cent, ci->team, shaderalpha, movingWhileInvis, moveOpacity );
 	}
 
 	if ( cent->currentState.eFlags & EF_Q3F_AIMING ) {
@@ -1359,8 +1329,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 
 	// canabis, laser beam
 	if ( weaponNum == WP_SNIPER_RIFLE && cent->currentState.eFlags & EF_Q3F_AIMING &&
-		 ( ps || cg.renderingThirdPerson || cg.renderingFlyBy || cg.rendering2ndRefDef ||
-		   cent->currentState.number != cg.predictedPlayerState.clientNum ) ) {
+		 ( ps || !CG_IsFirstPersonSelf( cent ) ) ) {
 		refEntity_t laserbeam;
 		float		held;
 		float	   *teamcolor;
@@ -1377,7 +1346,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 
 		held = 0.3 + 0.7 * held;
 
-		teamcolor = CG_TeamColor( ci->team );
+		teamcolor = CG_TeamColor( team );
 		VectorScale( teamcolor, held, color );
 		color[3] = 1;
 		memset( &laserbeam, 0, sizeof( laserbeam ) );
@@ -1451,8 +1420,6 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	angles[ROLL]  = ETF_crandom() * 10;
 	AnglesToAxis( angles, flash.axis );
 
-	ci = &cgs.clientinfo[cent->currentState.clientNum];
-
 	// colorize the railgun blast
 	if ( weaponNum == WP_RAILGUN ) {
 		flash.shaderRGBA[0] = 255;
@@ -1483,14 +1450,13 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	}
 
 	// RR2DO2: minigun muzzleflash
-	if ( weaponNum == WP_MINIGUN && ci->cls != Q3F_CLASS_AGENT ) {
+	if ( weaponNum == WP_MINIGUN && realClassNum != Q3F_CLASS_AGENT ) {
 		flash.hModel = cgs.media.minigunFlashTag;
 		flash.renderfx |= RF_NOCELSHADING;
 		trap_R_AddRefEntityToScene( &flash, cent );
 	}
 
-	if ( ps || cg.renderingThirdPerson || cg.renderingFlyBy || cg.rendering2ndRefDef ||
-		 cent->currentState.number != cg.predictedPlayerState.clientNum ) {
+	if ( ps || !CG_IsFirstPersonSelf( cent ) ) {
 		int radius;
 		// Keeg copied in from ET's code for flamethrower
 		if ( ( cent->currentState.eFlags & EF_FIRING ) && !( cent->currentState.eFlags & EF_DEAD ) ) {
@@ -1518,8 +1484,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 
 		// use our own muzzle point as dlight origin
 		// and put it a bit closer to vieworigin to avoid bad normals near walls
-		if ( ps && cent->currentState.number == cg.predictedPlayerState.clientNum && !cg.renderingFlyBy &&
-			 !cg.rendering2ndRefDef ) {
+		if ( ps && CG_IsFirstPersonSelf( cent ) ) {
 			vec3_t	start, end, muzzle, forward, up;
 			trace_t tr;
 			AngleVectors( cg.refdefViewAngles, forward, NULL, up );
@@ -1564,11 +1529,11 @@ after a reload.  Uses the hand model's WPCHANGE_END duration instead of a fixed
 window.
 ==================
 */
-static qboolean CG_Q3F_ReloadRaiseActive( const weaponInfo_t *weapon ) {
+static qboolean CG_Q3F_ReloadRaiseActive( const weaponInfo_t *weapon, int weaponNum ) {
 	animation_t *anim;
 	int			 duration;
 
-	if ( !weapon || !weapon->F2RScript || cg.reloadendtime <= 0 ) {
+	if ( !weapon || !weapon->F2RScript || cg.reloadendtime <= 0 || cg.reloadendweapon != weaponNum ) {
 		return qfalse;
 	}
 
@@ -1594,19 +1559,21 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	clientInfo_t *ci;
 	float		  fovOffset;
 	vec3_t		  angles;
-	weaponInfo_t *weapon;
-	weapon_t	  weaponNum;
-	// bg_q3f_playerclass_t *cls;
-	// int starttime, endtime;
-	int		  agentclass;
-	qboolean  drawmodel, newmodel;
-	float	  shaderalpha;
-	F2RDef_t *F2RScript;
-	int		  animNumber;
-	float	  weapFov = cg_fovViewmodel.integer ? cg_fovViewmodel.value : cg_fov.value;
+	weaponInfo_t *handWeapon;
+	weapon_t	  weaponNum, realWeaponNum;
+	int			  realClassNum;
+	int			  agentclass;
+	qboolean	  drawmodel, newmodel;
+	float		  shaderalpha;
+	qboolean	  movingWhileInvis = qfalse;
+	float		  moveOpacity	   = 0.0f;
+	F2RDef_t	 *F2RScript;
+	int			  animNumber;
+	float		  weapFov = cg_fovViewmodel.integer ? cg_fovViewmodel.value : cg_fov.value;
 
 	// RR2DO2: added players without a class
-	if ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR || ps->persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+	if ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+		 !CG_Q3F_IsValidPlayerClass( ps->persistant[PERS_CURRCLASS] ) ) {
 		return;
 	}
 
@@ -1615,7 +1582,7 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	}
 
 	// no gun if in third person view or a camera is active
-	if ( cg.renderingThirdPerson || cg.renderingFlyBy || cg.rendering2ndRefDef ) {
+	if ( !CG_IsFirstPersonView() ) {
 		return;
 	}
 
@@ -1650,10 +1617,10 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 		fovOffset = 0;
 	}
 
-	cent = &cg.predictedPlayerEntity; // &cg_entities[cg.snap->ps.clientNum];
-	// CG_RegisterWeapon( ps->weapon );
-	weaponNum = cent->currentState.weapon;
-	weapon	  = &cg_weapons[ps->weapon];
+	cent		  = &cg.predictedPlayerEntity; // &cg_entities[cg.snap->ps.clientNum];
+	realWeaponNum = weaponNum = ps->weapon;
+	realClassNum			  = ps->persistant[PERS_CURRCLASS];
+	ci						  = &cgs.clientinfo[cent->currentState.clientNum];
 	memset( &hand, 0, sizeof( hand ) );
 
 	// set up gun position
@@ -1671,138 +1638,35 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 		VectorScale( hand.axis[0], fracWeapFOV, hand.axis[0] );
 	}
 
-	// map torso animations to weapon animations
-	/*if ( cg_gun_frame.integer ) {
-		// development tool
-		hand.frame = hand.oldframe = cg_gun_frame.integer;
-		hand.backlerp = 0;
-	} else {
-		// get clientinfo for animation map
-		ci = &cgs.clientinfo[ cent->currentState.clientNum ];
-		hand.frame = CG_MapTorsoToWeaponFrame( ci, cent->pe.torso.frame, weaponNum );	// RR2DO2
-		hand.oldframe = CG_MapTorsoToWeaponFrame( ci, cent->pe.torso.oldFrame, weaponNum );	// RR2DO2
-		hand.backlerp = cent->pe.torso.backlerp;
-	}*/
-
 	// disguised agent hand models fix
 	agentclass = 0;
-	ci		   = &cgs.clientinfo[cent->currentState.clientNum];
 
-	if ( cent->currentState.otherEntityNum2 == Q3F_CLASS_AGENT && cg.agentDataEntity &&
-		 cg.agentDataEntity->currentValid ) {
+	if ( realClassNum == Q3F_CLASS_AGENT && cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
 		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
 									&cg.agentDataEntity->currentState );
-		if ( newmodel ) {
-			agentclass = cg.agentDataEntity->currentState.torsoAnim;
-		} else {
-			agentclass = cg.agentLastClass;
-		}
+		agentclass = CG_Q3F_GetAgentClassFromModelState( &cg.agentDataEntity->currentState, newmodel );
 
 		if ( agentclass ) {
 			// Change the weapon we want to render
-			weaponNum = BG_Q3F_GetRemappedWeaponFromWeaponNum( ci->cls, agentclass, weaponNum );
-			weapon	  = &cg_weapons[weaponNum];
-
-			// Get weapon animation number
-			animNumber = cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT;
-
-			// Override animations when we are reloading
-			// move weapon in view
-			if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
-				animNumber = ANI_INTERACT_WPCHANGE_END;
-			}
-			// move weapon out of view
-			else if ( cg.predictedPlayerState.weaponstate == WEAPON_RDROPPING ||
-					  cg.predictedPlayerState.weaponstate == WEAPON_RELOADING ) {
-				animNumber = ANI_INTERACT_WPCHANGE_START;
-			}
-			// Map any special animations to idle animations
-			else if ( animNumber == ANI_DEATH_1 || animNumber == ANI_DEAD_1 || animNumber == ANI_DEATH_2 ||
-					  animNumber == ANI_DEAD_2 || animNumber == ANI_SIGNAL_POINT || animNumber == ANI_SIGNAL_STOP ||
-					  animNumber == ANI_SIGNAL_BECON || animNumber == ANI_SIGNAL_LOOK ||
-					  animNumber == ANI_SIGNAL_WAVEYES || animNumber == ANI_SIGNAL_WAVENO ||
-					  animNumber == ANI_SIGNAL_TAUNT || animNumber == ANI_INTERACT_OPERATING ||
-					  animNumber == ANI_INTERACT_THROW || animNumber == ANI_SPECIAL ) {
-				animNumber = PM_GetIdleAnim( cent->currentState.weapon, ci->cls );
-			}
-
-			F2RScript  = CG_Q3F_TorsoF2RScript( agentclass );
-			animNumber = BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( cent->currentState.weapon, ci->cls, weaponNum,
-																	 agentclass, animNumber );
-		} else {
-			// Default weapon animation number
-			animNumber = cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT;
-
-			// Override animations when we are reloading
-			// move weapon in view
-			if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
-				animNumber = ANI_INTERACT_WPCHANGE_END;
-			}
-			// move weapon out of view
-			else if ( cg.predictedPlayerState.weaponstate == WEAPON_RDROPPING ||
-					  cg.predictedPlayerState.weaponstate == WEAPON_RELOADING ) {
-				animNumber = ANI_INTERACT_WPCHANGE_START;
-			}
-			// Map any special animations to idle animations
-			else if ( animNumber == ANI_DEATH_1 || animNumber == ANI_DEAD_1 || animNumber == ANI_DEATH_2 ||
-					  animNumber == ANI_DEAD_2 || animNumber == ANI_SIGNAL_POINT || animNumber == ANI_SIGNAL_STOP ||
-					  animNumber == ANI_SIGNAL_BECON || animNumber == ANI_SIGNAL_LOOK ||
-					  animNumber == ANI_SIGNAL_WAVEYES || animNumber == ANI_SIGNAL_WAVENO ||
-					  animNumber == ANI_SIGNAL_TAUNT || animNumber == ANI_INTERACT_OPERATING ||
-					  animNumber == ANI_INTERACT_THROW || animNumber == ANI_SPECIAL ) {
-				animNumber = PM_GetIdleAnim( cent->currentState.weapon, ci->cls );
-			} else {
-				animNumber = cent->currentState.torsoAnim; // maintain the togglebit
-			}
-		}
-	} else {
-		// Default weapon animation number
-		animNumber = cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT;
-
-		// Override animations when we are reloading
-		// move weapon in view
-		if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
-			animNumber = ANI_INTERACT_WPCHANGE_END;
-		}
-		// move weapon out of view
-		else if ( cg.predictedPlayerState.weaponstate == WEAPON_RDROPPING ||
-				  cg.predictedPlayerState.weaponstate == WEAPON_RELOADING ) {
-			animNumber = ANI_INTERACT_WPCHANGE_START;
-		}
-		// Map any special animations to idle animations
-		else if ( animNumber == ANI_DEATH_1 || animNumber == ANI_DEAD_1 || animNumber == ANI_DEATH_2 ||
-				  animNumber == ANI_DEAD_2 || animNumber == ANI_SIGNAL_POINT || animNumber == ANI_SIGNAL_STOP ||
-				  animNumber == ANI_SIGNAL_BECON || animNumber == ANI_SIGNAL_LOOK || animNumber == ANI_SIGNAL_WAVEYES ||
-				  animNumber == ANI_SIGNAL_WAVENO || animNumber == ANI_SIGNAL_TAUNT ||
-				  animNumber == ANI_INTERACT_OPERATING || animNumber == ANI_INTERACT_THROW ||
-				  animNumber == ANI_SPECIAL ) {
-			animNumber = PM_GetIdleAnim( cent->currentState.weapon, ci->cls );
-		} else {
-			animNumber = cent->currentState.torsoAnim; // maintain the togglebit
+			weaponNum = BG_Q3F_GetRemappedWeaponFromWeaponNum( realClassNum, agentclass, weaponNum );
 		}
 	}
 
-	if ( weaponNum == WP_AXE ) {
-		switch ( agentclass ? agentclass : cent->currentState.otherEntityNum2 ) {
-			case Q3F_CLASS_AGENT:
-				hand.hModel = cg_extendedweapons[Q3F_WP_KNIFE].handsModel;
-				F2RScript	= cg_extendedweapons[Q3F_WP_KNIFE].F2RScript;
-				break;
-			case Q3F_CLASS_PARAMEDIC:
-				hand.hModel = cg_extendedweapons[Q3F_WP_BIOAXE].handsModel;
-				F2RScript	= cg_extendedweapons[Q3F_WP_BIOAXE].F2RScript;
-				break;
-			case Q3F_CLASS_ENGINEER:
-				hand.hModel = cg_extendedweapons[Q3F_WP_WRENCH].handsModel;
-				F2RScript	= cg_extendedweapons[Q3F_WP_WRENCH].F2RScript;
-				break;
-			default:
-				hand.hModel = weapon->handsModel;
-				F2RScript	= weapon->F2RScript;
-		}
+	// Use the same apparent class/weapon that CG_AddPlayerWeapon renders.
+	handWeapon	= CG_Q3F_GetWeaponStruct( agentclass ? agentclass : realClassNum, weaponNum );
+	hand.hModel = handWeapon->handsModel;
+	F2RScript	= handWeapon->F2RScript;
+
+	// Get the weapon animation number, overriding it while reloading.
+	// CG_Q3F_GetRemappedAnimNumber preserves ANIM_TOGGLEBIT and maps
+	// torso-only animations to the weapon idle.
+	if ( CG_Q3F_ReloadRaiseActive( handWeapon, realWeaponNum ) ) {
+		animNumber = ANI_INTERACT_WPCHANGE_END;
+	} else if ( ps->weaponstate == WEAPON_RDROPPING || ps->weaponstate == WEAPON_RELOADING ) {
+		animNumber = ANI_INTERACT_WPCHANGE_START;
 	} else {
-		hand.hModel = weapon->handsModel;
-		F2RScript	= weapon->F2RScript;
+		animNumber =
+			CG_Q3F_GetRemappedAnimNumber( ps->torsoAnim, realWeaponNum, realClassNum, weaponNum, agentclass, qtrue );
 	}
 
 	hand.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON | RF_MINLIGHT;
@@ -1814,8 +1678,14 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	hand.frame	  = cent->pe.hands.frame;
 	hand.backlerp = cent->pe.hands.backlerp;
 
+	if ( cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
+		movingWhileInvis =
+			CG_Q3F_AgentMovingInvis( &cent->currentState, &cg.agentDataEntity->currentState, &moveOpacity );
+	}
+
 	// add everything onto the hand
-	CG_AddPlayerWeapon( &hand, ps, &cg.predictedPlayerEntity, ps->persistant[PERS_TEAM], NULL );
+	CG_AddPlayerWeapon( &hand, ps, &cg.predictedPlayerEntity, ps->persistant[PERS_TEAM], NULL, movingWhileInvis,
+						moveOpacity );
 }
 
 /*

@@ -35,11 +35,11 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 // cg_players.c -- handle the media and animation for player entities
+#include "cg_local.h"
 #include "../game/bg_q3f_playerclass.h"
 #include "../game/bg_q3f_weapon.h"
-#include "cg_local.h"
 
-char *cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
+const char *cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
 	"*death1.wav",	 "*death2.wav",	   "*death3.wav",	"*jump1.wav",  "*pain25_1.wav", "*pain50_1.wav",
 	"*pain75_1.wav", "*pain100_1.wav", "*falling1.wav", "*gasp.wav",   "*drown.wav",	"*fall1.wav",
 	"*taunt.wav",	 "*drown1.wav",	   "*drown2.wav",	"*drown3.wav", "*drown4.wav",	"*burn1.wav",
@@ -104,6 +104,91 @@ CLIENT INFO
 =============================================================================
 */
 
+/*
+==================
+CG_Q3F_IsValidPlayerClass
+
+Returns qtrue for a real playable class index.  Q3F_CLASS_NULL and values
+outside the class tables are rejected.
+==================
+*/
+qboolean CG_Q3F_IsValidPlayerClass( int classNum ) { return classNum > Q3F_CLASS_NULL && classNum < Q3F_CLASS_MAX; }
+
+/*
+==================
+CG_Q3F_IsValidTeam
+
+Returns qtrue for the playable team range used by the class colour tables.
+==================
+*/
+static qboolean CG_Q3F_IsValidTeam( int teamNum ) { return teamNum >= Q3F_TEAM_RED && teamNum <= Q3F_TEAM_GREEN; }
+
+/*
+==================
+CG_Q3F_GetGasOverride
+
+Returns qtrue when the local player's gas hallucination should replace this
+entity's appearance.  When requested, classNum/teamNum receive the validated
+hallucinated class/team (0 if unavailable).
+==================
+*/
+qboolean CG_Q3F_GetGasOverride( const centity_t *cent, int *classNum, int *teamNum ) {
+	int clientNum;
+
+	if ( classNum ) {
+		*classNum = 0;
+	}
+	if ( teamNum ) {
+		*teamNum = 0;
+	}
+
+	if ( !cg.snap || !cg.gasEndTime || cent->currentState.eType == ET_Q3F_CORPSE ) {
+		return qfalse;
+	}
+
+	clientNum = cent->currentState.number;
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS || clientNum == cg.snap->ps.clientNum ) {
+		return qfalse;
+	}
+
+	if ( !CG_Q3F_IsValidPlayerClass( cg.gasPlayerClass[clientNum] ) ) {
+		return qfalse;
+	}
+
+	if ( classNum ) {
+		*classNum = cg.gasPlayerClass[clientNum];
+	}
+	if ( teamNum && CG_Q3F_IsValidTeam( cg.gasPlayerTeam[clientNum] ) ) {
+		*teamNum = cg.gasPlayerTeam[clientNum];
+	}
+
+	return qtrue;
+}
+
+/*
+==================
+CG_IsFirstPersonView
+
+Returns qtrue when the main view is first person (not third person, fly-by,
+or a second refdef).
+==================
+*/
+qboolean CG_IsFirstPersonView( void ) {
+	return !cg.renderingThirdPerson && !cg.renderingFlyBy && !cg.rendering2ndRefDef;
+}
+
+/*
+==================
+CG_IsFirstPersonSelf
+
+Returns qtrue when this entity is the local player being rendered in first
+person.  Mirrors/third-person/fly-by views return qfalse.
+==================
+*/
+qboolean CG_IsFirstPersonSelf( const centity_t *cent ) {
+	return cg.snap && cent->currentState.number == cg.snap->ps.clientNum && CG_IsFirstPersonView();
+}
+
 qhandle_t *CG_Q3F_LegsModel( int classNum ) { return ( &cgs.media.modelcache[classNum][0] ); }
 
 qhandle_t *CG_Q3F_TorsoModel( int classNum ) { return ( &cgs.media.modelcache[classNum][1] ); }
@@ -114,15 +199,11 @@ qhandle_t *CG_Q3F_LegsSkin( int classNum ) { return ( &cgs.media.skincache[class
 
 qhandle_t *CG_Q3F_TorsoSkin( int classNum ) { return ( &cgs.media.skincache[classNum][1] ); }
 
-qhandle_t *CG_Q3F_HeadSkin( int classNum ) { return ( &cgs.media.skincache[classNum][2] ); }
-
 qhandle_t *CG_Q3F_ModelIcon( int classNum ) { return ( &cgs.media.modeliconcache[classNum] ); }
 
 F2RDef_t *CG_Q3F_LegsF2RScript( int classNum ) { return ( cgs.media.f2rcache[classNum][0] ); }
 
 F2RDef_t *CG_Q3F_TorsoF2RScript( int classNum ) { return ( cgs.media.f2rcache[classNum][1] ); }
-
-F2RDef_t *CG_Q3F_HeadF2RScript( int classNum ) { return ( cgs.media.f2rcache[classNum][2] ); }
 
 byte *CG_Q3F_LegsColour( int classNum, int teamNum ) {
 	return ( &cgs.media.skincolours[classNum][teamNum - Q3F_TEAM_RED][0][0] );
@@ -500,30 +581,96 @@ PLAYER ANIMATION
 =============================================================================
 */
 
-qboolean CG_Q3F_UseFakeAgentModel( int modelpart ) {
-	entityState_t *agentstate;
-	// int modelswitchtime;
-	float starttime, endtime, currfrac;
+/*
+==================
+CG_Q3F_GetAgentClassFromModelState
 
-	if ( !agentdata ) {
-		return ( qfalse );
-	}
-
-	agentstate = &agentdata->currentState;
-
+Returns the apparent class that the agent morph model uses for this state, or
+0 when the real player class should be used.  This mirrors the class choice in
+CG_Q3F_AddRefEntityWithAgentEffect.
+==================
+*/
+int CG_Q3F_GetAgentClassFromModelState( const entityState_t *agentstate, qboolean newmodel ) {
 	if ( !agentstate ) {
-		return ( qfalse );
+		return 0;
 	}
 
-	// modelswitchtime = agentstate->time + (agentstate->time2 - agentstate->time) * 0.625 * (4.0f + (float)modelpart)
-	// / 6.0f;
-	starttime = agentstate->time + ( agentstate->time2 - agentstate->time ) * ( ( float )modelpart / 6.0f );
-	endtime	  = agentstate->time + ( agentstate->time2 - agentstate->time ) * ( ( 4.0f + ( float )modelpart ) / 6.0f );
-	currfrac  = ( ( float )( cg.time - starttime ) ) / ( float )( endtime - starttime );
+	// Disguise-end always fades back to the real class; never keep the old
+	// disguise class around for the reverse morph.
+	if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISEEND ) {
+		return CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
+	}
 
-	return ( ( agentstate->modelindex2 & 1 ) && !( agentstate->modelindex2 & 2 ) &&
-			 //( cg.time >= modelswitchtime ||
-			 ( 0.625 < currfrac || ( agentstate->torsoAnim && agentstate->otherEntityNum2 == DISGUISING_TEAM ) ) );
+	if ( newmodel ) {
+		return CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
+	}
+
+	// Before the new model takes over, a disguise->disguise transition keeps
+	// rendering (and animating) the old disguise class.
+	if ( ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) && ( agentstate->legsAnim || agentstate->frame ) ) {
+		return CG_Q3F_IsValidPlayerClass( agentstate->legsAnim ) ? agentstate->legsAnim : 0;
+	}
+
+	return 0;
+}
+
+/*
+==================
+CG_Q3F_GetAgentClass
+
+Returns the apparent class for a model section (0 = legs, 1 = torso, 2 = head),
+or 0 when the real player class should be used.  The section-based morph timing
+matches the model switch in CG_Q3F_CalcAgentVisibility, so animation and
+first-person hands stay in sync with the rendered body.
+==================
+*/
+static int CG_Q3F_GetAgentClass( const centity_t *agentdata, int section ) {
+	qboolean drawmodel, newmodel;
+	float	 shaderalpha;
+
+	if ( !agentdata || !agentdata->currentValid ) {
+		return 0;
+	}
+
+	CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, section / 6.0f, ( section + 4.0f ) / 6.0f,
+								&agentdata->currentState );
+	return CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
+}
+
+/*
+===============
+CG_Q3F_FindFallbackAnimation
+
+Returns a usable animation from the same F2R script when the requested one is
+missing.  Prefer the current pose, then the standing idle, then any weapon
+idle, then any available animation.
+===============
+*/
+static animation_t *CG_Q3F_FindFallbackAnimation( F2RDef_t *F2RScript, lerpFrame_t *lf ) {
+	int i;
+
+	// Keep the previous pose when it belongs to the same script.
+	if ( lf->animation && lf->animblock == F2RScript->animations[0] ) {
+		return lf->animation;
+	}
+
+	if ( F2RScript->animations[ANI_MOVE_IDLESTAND - 1] ) {
+		return F2RScript->animations[ANI_MOVE_IDLESTAND - 1];
+	}
+
+	for ( i = ANI_WEAPON_AXE_IDLE - 1; i < ANI_NUM; i++ ) {
+		if ( F2RScript->animations[i] ) {
+			return F2RScript->animations[i];
+		}
+	}
+
+	for ( i = 0; i < ANI_NUM; i++ ) {
+		if ( F2RScript->animations[i] ) {
+			return F2RScript->animations[i];
+		}
+	}
+
+	return NULL;
 }
 
 /*
@@ -533,37 +680,34 @@ CG_SetLerpFrameAnimation
 may include ANIM_TOGGLEBIT
 ===============
 */
-static void CG_SetLerpFrameAnimation( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf,
-									  int newAnimation, qboolean isweapon ) {
+static qboolean CG_SetLerpFrameAnimation( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf,
+										  int newAnimation, qboolean isweapon ) {
 	int		 num	= cent && cent->currentValid ? cent->currentState.clientNum : -1;
 	qboolean corpse = cent && cent->currentValid &&
 							  ( cent->currentState.eType == ET_Q3F_CORPSE || ( cent->currentState.eFlags & EF_DEAD ) )
 						  ? qtrue
 						  : qfalse;
 	animation_t *anim;
+	int			 animID;
 
 	lf->animationNumber = newAnimation;
-	newAnimation &= ~ANIM_TOGGLEBIT;
+	animID				= newAnimation & ~ANIM_TOGGLEBIT;
 
-	if ( newAnimation < 1 || newAnimation > ANI_NUM ) {
-		if ( isweapon ) {
-			CG_Error( "CG_SetLerpFrameAnimation: Bad animation number: %i (VIEWWEAPON) [client id %d %s %s]",
-					  newAnimation, num, ci->name, corpse ? " corpse" : "" );
-		} else {
-			CG_Error( "CG_SetLerpFrameAnimation: Bad animation number: %i [client id %d %s%s]", newAnimation, num,
-					  ci->name, corpse ? " corpse" : "" );
-		}
+	if ( animID < 1 || animID > ANI_NUM ) {
+		lf->animation = NULL;
+		return qfalse;
 	}
 
-	anim = F2RScript->animations[newAnimation - 1];
+	anim = F2RScript->animations[animID - 1];
 
 	if ( !anim ) {
-		if ( isweapon ) {
-			CG_Error( "CG_SetLerpFrameAnimation: Missing animation number %i in '%s' (VIEWWEAPON) [client id %d %s%s]",
-					  newAnimation, F2RScript->F2RFile, num, ci->name, corpse ? " corpse" : "" );
-		} else {
-			CG_Error( "CG_SetLerpFrameAnimation: Missing animation number %i in '%s' [client id %d %s%s]", newAnimation,
-					  F2RScript->F2RFile, num, ci->name, corpse ? " corpse" : "" );
+		Com_DPrintf( "CG_SetLerpFrameAnimation: Missing animation number %i in '%s'%s [client id %d %s%s]\n", animID,
+					 F2RScript->F2RFile, isweapon ? " (VIEWWEAPON)" : "", num, ci->name, corpse ? " corpse" : "" );
+
+		anim = CG_Q3F_FindFallbackAnimation( F2RScript, lf );
+		if ( !anim ) {
+			lf->animation = NULL;
+			return qfalse;
 		}
 	}
 
@@ -571,8 +715,10 @@ static void CG_SetLerpFrameAnimation( centity_t *cent, clientInfo_t *ci, F2RDef_
 	lf->animationTime = lf->frameTime + anim->initialLerp;
 
 	if ( cg_debugAnim.integer ) {
-		CG_Printf( BOX_PRINT_MODE_CHAT, "Anim: %i\n", newAnimation );
+		CG_Printf( BOX_PRINT_MODE_CHAT, "Anim: %i\n", animID );
 	}
+
+	return qtrue;
 }
 
 /*
@@ -596,10 +742,28 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 		return;
 	}
 
+	// The server/prediction can hand us an uninitialized animation number on
+	// spawn or round transitions.  Reset the lerp state instead of indexing
+	// outside the F2R animation table.
+	if ( ( newAnimation & ~ANIM_TOGGLEBIT ) < 1 || ( newAnimation & ~ANIM_TOGGLEBIT ) > ANI_NUM ) {
+		lf->frameTime = lf->oldFrameTime = cg.time;
+		lf->oldFrame = lf->frame = 0;
+		lf->backlerp			 = 0;
+		lf->animation			 = NULL;
+		lf->animationNumber		 = newAnimation;
+		return;
+	}
+
 	// see if the animation sequence is switching
 	if ( newAnimation != lf->animationNumber || !lf->animation || F2RScript->animations[0] != lf->animblock ) {
 		// If we've switched
-		CG_SetLerpFrameAnimation( cent, ci, F2RScript, lf, newAnimation, isweapon );
+		if ( !CG_SetLerpFrameAnimation( cent, ci, F2RScript, lf, newAnimation, isweapon ) ) {
+			lf->frameTime = lf->oldFrameTime = cg.time;
+			lf->oldFrame = lf->frame = 0;
+			lf->backlerp			 = 0;
+			lf->animation			 = NULL;
+			return;
+		}
 
 		if ( F2RScript->animations[0] != lf->animblock ) {
 			// We've done a agent switch, so do a 'fast switch' instead of lerping
@@ -685,31 +849,6 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 }
 
 /*
-===============
-CG_ClearLerpFrame
-===============
-*/
-static void CG_ClearLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf,
-							   int animationNumber ) {
-	int anim = animationNumber & ~ANIM_TOGGLEBIT;
-
-	lf->frameTime = lf->oldFrameTime = cg.time;
-
-	// The reset path follows this with a memset(), so an animation number that
-	// has not been initialized yet (common on spawn/round transition) must not
-	// turn into a fatal CG_SetLerpFrameAnimation error.
-	if ( !F2RScript || anim < 1 || anim > ANI_NUM ) {
-		lf->oldFrame = lf->frame = lf->backlerp = 0;
-		return;
-	}
-
-	CG_SetLerpFrameAnimation( cent, ci, F2RScript, lf, anim, qfalse );
-	if ( lf->animation ) {
-		lf->oldFrame = lf->frame = lf->animation->firstFrame;
-	}
-}
-
-/*
 ==================
 CG_Q3F_GetTorsoAnimScale
 
@@ -737,23 +876,83 @@ static float CG_Q3F_GetTorsoAnimScale( int timingWeaponNum, int animWeaponNum, i
 }
 
 /*
+==================
+CG_Q3F_IsTorsoOnlyAnim
+
+Returns qtrue for animations that belong to the upper body/player model and
+must not be played by the first-person hands model.
+==================
+*/
+static qboolean CG_Q3F_IsTorsoOnlyAnim( int animNumber ) {
+	switch ( animNumber & ~ANIM_TOGGLEBIT ) {
+		case ANI_DEATH_1:
+		case ANI_DEAD_1:
+		case ANI_DEATH_2:
+		case ANI_DEAD_2:
+		case ANI_SIGNAL_POINT:
+		case ANI_SIGNAL_STOP:
+		case ANI_SIGNAL_BECON:
+		case ANI_SIGNAL_LOOK:
+		case ANI_SIGNAL_WAVEYES:
+		case ANI_SIGNAL_WAVENO:
+		case ANI_SIGNAL_TAUNT:
+		case ANI_INTERACT_OPERATING:
+		case ANI_INTERACT_THROW:
+		case ANI_SPECIAL:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
+/*
+==================
+CG_Q3F_GetRemappedAnimNumber
+
+Maps an animation number from the real class/weapon numbering into the
+apparent (fake/gas) class/weapon numbering while preserving ANIM_TOGGLEBIT.
+mapTorsoOnly also maps animations that the view hands must not play (death,
+signals, interactions, ANI_SPECIAL) to the weapon idle animation.
+==================
+*/
+int CG_Q3F_GetRemappedAnimNumber( int animNumber, int realWeaponNum, int realClassNum, int fakeWeaponNum,
+								  int fakeClassNum, qboolean mapTorsoOnly ) {
+	int toggle = animNumber & ANIM_TOGGLEBIT;
+	int anim   = animNumber & ~ANIM_TOGGLEBIT;
+
+	if ( mapTorsoOnly ? CG_Q3F_IsTorsoOnlyAnim( anim ) : ( anim == ANI_SPECIAL ) ) {
+		anim = PM_GetIdleAnim( realWeaponNum, realClassNum );
+	}
+
+	if ( fakeClassNum ) {
+		anim = BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( realWeaponNum, realClassNum, fakeWeaponNum, fakeClassNum,
+														   anim );
+	}
+
+	return anim | toggle;
+}
+
+/*
 ===============
 CG_PlayerAnimation
 ===============
 */
-static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t *torso ) {
+static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, refEntity_t *torso ) {
 	clientInfo_t *ci;
 	int			  clientNum;
 	float		  speedScale;
 	float		  torsoSpeedScale;
 	F2RDef_t	 *F2RScript;
 	int			  fakeplayerclass;
+	int			  realClass;
+	int			  gasClass	= 0;
 	qboolean	  gasEffect = qfalse;
 
 	clientNum = cent->currentState.clientNum;
 
 	if ( cg_noPlayerAnims.integer ) {
 		legs->oldframe = legs->frame = torso->oldframe = torso->frame = legs->animNumber = torso->animNumber = 0;
+		legs->backlerp = torso->backlerp = 0;
 		return;
 	}
 
@@ -765,32 +964,28 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 
 	ci = &cgs.clientinfo[clientNum];
 
-	if ( cent->currentState.eType != ET_Q3F_CORPSE && cg.gasEndTime && cent->currentState.number < MAX_CLIENTS &&
-		 cg.gasPlayerClass[cent->currentState.number] != 0xff && cent->currentState.number != cg.snap->ps.clientNum ) {
-		gasEffect = qtrue;
-	}
+	gasEffect = CG_Q3F_GetGasOverride( cent, &gasClass, NULL );
+
+	// `cls` is the class whose model is being drawn (a gas class while
+	// hallucinating), but the animation tables are keyed by the player's real
+	// class before any gas/disguise remap.
+	realClass = ( gasEffect && CG_Q3F_IsValidPlayerClass( ci->cls ) ) ? ci->cls : cls;
 
 	fakeplayerclass = 0;
 	if ( cent->currentState.eType == ET_Q3F_CORPSE ) {
 		F2RScript = CG_Q3F_LegsF2RScript( cent->currentState.modelindex2 );
 	} else if ( gasEffect ) {
-		fakeplayerclass = cg.gasPlayerClass[cent->currentState.number];
-		F2RScript		= CG_Q3F_LegsF2RScript( cg.gasPlayerClass[cent->currentState.number] );
+		fakeplayerclass = gasClass;
+		F2RScript		= CG_Q3F_LegsF2RScript( fakeplayerclass );
 	} else {
 		// get our disguised information
 		// if we are doing disguise->disguise, grab the old disguise class/team
 
 		if ( agentdata ) {
-			if ( ( agentdata->currentState.modelindex2 & Q3F_AGENT_DISGUISE ) &&
-				 ( agentdata->currentState.legsAnim ) ) {
-				fakeplayerclass = agentdata->currentState.legsAnim;
-			}
-			if ( CG_Q3F_UseFakeAgentModel( 0 ) ) {
-				fakeplayerclass = agentdata->currentState.torsoAnim;
-			}
+			fakeplayerclass = CG_Q3F_GetAgentClass( agentdata, 0 );
 		}
 
-		F2RScript = fakeplayerclass ? CG_Q3F_LegsF2RScript( fakeplayerclass ) : CG_Q3F_LegsF2RScript( ci->cls );
+		F2RScript = fakeplayerclass ? CG_Q3F_LegsF2RScript( fakeplayerclass ) : CG_Q3F_LegsF2RScript( realClass );
 	}
 
 	// do the shuffle turn frames locally
@@ -800,6 +995,7 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 	} else {
 		// remap leg anims if needed
 		if ( fakeplayerclass ) {
+			int toggle	   = cent->currentState.legsAnim & ANIM_TOGGLEBIT;
 			int animNumber = cent->currentState.legsAnim & ~ANIM_TOGGLEBIT;
 
 			// if ANI_SPECIAL, default to the idle animation of the current selected weapon
@@ -807,7 +1003,7 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 				animNumber = ANI_MOVE_IDLESTAND;
 			}
 
-			CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.legs, animNumber, speedScale, qfalse );
+			CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.legs, animNumber | toggle, speedScale, qfalse );
 			legs->animNumber = animNumber;
 		} else {
 			CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.legs, cent->currentState.legsAnim, speedScale, qfalse );
@@ -821,46 +1017,29 @@ static void CG_PlayerAnimation( centity_t *cent, refEntity_t *legs, refEntity_t 
 
 	// if we are doing disguise->disguise, grab the old disguise class/team
 	fakeplayerclass = 0;
-	if ( cent->currentState.eType != ET_Q3F_CORPSE && !gasEffect ) {
-		if ( agentdata ) {
-			if ( ( agentdata->currentState.modelindex2 & Q3F_AGENT_DISGUISE ) &&
-				 ( agentdata->currentState.legsAnim ) ) {
-				fakeplayerclass = agentdata->currentState.legsAnim;
-			}
-			if ( CG_Q3F_UseFakeAgentModel( 1 ) ) {
-				fakeplayerclass = agentdata->currentState.torsoAnim;
-			}
-		}
-	}
-	if ( cent->currentState.eType != ET_Q3F_CORPSE && gasEffect ) {
-		fakeplayerclass = cg.gasPlayerClass[cent->currentState.number];
+	if ( gasEffect ) {
+		fakeplayerclass = gasClass;
+	} else if ( cent->currentState.eType != ET_Q3F_CORPSE && agentdata ) {
+		fakeplayerclass = CG_Q3F_GetAgentClass( agentdata, 1 );
 	}
 
 	// remap torso anims if needed
 	if ( fakeplayerclass ) {
-		//		bg_q3f_playerclass_t *cls = bg_q3f_classlist[fakeplayerclass];
-		int animNumber = cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT;
-		int weapNumber = BG_Q3F_GetRemappedWeaponFromWeaponNum( ci->cls, fakeplayerclass, cent->currentState.weapon );
-
-		// if ANI_SPECIAL, default to the idle animation of the current selected weapon
-		if ( animNumber == ANI_SPECIAL ) {
-			animNumber = PM_GetIdleAnim( weapNumber, fakeplayerclass );
-		}
+		int weapNumber = BG_Q3F_GetRemappedWeaponFromWeaponNum( realClass, fakeplayerclass, cent->currentState.weapon );
+		int animNumber = CG_Q3F_GetRemappedAnimNumber( cent->currentState.torsoAnim, cent->currentState.weapon,
+													   realClass, weapNumber, fakeplayerclass, qfalse );
 
 		F2RScript = CG_Q3F_TorsoF2RScript( fakeplayerclass );
-
-		animNumber = BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( cent->currentState.weapon, ci->cls, weapNumber,
-																 fakeplayerclass, animNumber );
 
 		torsoSpeedScale =
 			CG_Q3F_GetTorsoAnimScale( cent->currentState.weapon, weapNumber, animNumber, F2RScript, speedScale );
 		CG_RunLerpFrame( cent, ci, F2RScript, &cent->pe.torso, animNumber, torsoSpeedScale, qfalse );
-		torso->animNumber = animNumber;
+		torso->animNumber = animNumber & ~ANIM_TOGGLEBIT;
 	} else {
 		if ( cent->currentState.eType == ET_Q3F_CORPSE ) {
 			F2RScript = CG_Q3F_TorsoF2RScript( cent->currentState.modelindex2 );
 		} else {
-			F2RScript = CG_Q3F_TorsoF2RScript( ci->cls );
+			F2RScript = CG_Q3F_TorsoF2RScript( realClass );
 		}
 
 		torsoSpeedScale = speedScale;
@@ -983,31 +1162,18 @@ Handles seperate torso motion
   if < 45 degrees, also show in torso
 ===============
 */
-static void CG_PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t torso[3], vec3_t head[3] ) {
+static void CG_PlayerAngles( centity_t *cent, int cls, vec3_t legs[3], vec3_t torso[3], vec3_t head[3] ) {
 	vec3_t	   legsAngles, torsoAngles, headAngles;
 	float	   dest;
 	static int movementOffsets[8] = { 0, 22, 45, -22, 0, 22, -45, -22 };
 	vec3_t	   velocity;
 	float	   speed;
 	int		   dir;
-	int		   cls;
 
 	VectorCopy( cent->lerpAngles, headAngles );
 	headAngles[YAW] = AngleMod( headAngles[YAW] );
 	VectorClear( legsAngles );
 	VectorClear( torsoAngles );
-
-	if ( cent->currentState.eType == ET_Q3F_CORPSE ) {
-		cls = cent->currentState.modelindex2;
-	} else {
-		if ( cg.gasEndTime && cent->currentState.number < MAX_CLIENTS &&
-			 cg.gasPlayerClass[cent->currentState.number] != 0xff &&
-			 cent->currentState.number != cg.snap->ps.clientNum ) {
-			cls = cg.gasPlayerClass[cent->currentState.number];
-		} else {
-			cls = cent->currentState.otherEntityNum2;
-		}
-	}
 
 	// --------- yaw -------------
 
@@ -1202,8 +1368,7 @@ static void CG_PlayerFloatSprite( centity_t *cent, qhandle_t shader ) {
 	int			rf;
 	refEntity_t ent;
 
-	if ( cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson && !cg.renderingFlyBy &&
-		 !cg.rendering2ndRefDef ) {
+	if ( CG_IsFirstPersonSelf( cent ) ) {
 		rf = RF_THIRD_PERSON; // only show in mirrors
 	} else {
 		rf = 0;
@@ -1240,8 +1405,7 @@ static void CG_PlayerFloatSprite_TeamColoured( centity_t *cent, qhandle_t shader
 	int			rf;
 	refEntity_t ent;
 
-	if ( cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson && !cg.renderingFlyBy &&
-		 !cg.rendering2ndRefDef ) {
+	if ( CG_IsFirstPersonSelf( cent ) ) {
 		rf = RF_THIRD_PERSON; // only show in mirrors
 	} else {
 		rf = 0;
@@ -1278,6 +1442,7 @@ Float sprites over the player's head
 ===============
 */
 static void CG_PlayerSprites( centity_t *cent, centity_t *_agentdata ) {
+	int clientNum = cent->currentState.clientNum;
 	int team;
 
 	// Lagged icon should always show up :/
@@ -1291,7 +1456,7 @@ static void CG_PlayerSprites( centity_t *cent, centity_t *_agentdata ) {
 		return;
 	}
 
-	team = cgs.clientinfo[cent->currentState.number].team;
+	team = cgs.clientinfo[clientNum].team;
 
 	if ( !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], team ) ) {
 		if ( _agentdata && _agentdata->currentState.weapon ) {
@@ -1305,18 +1470,9 @@ static void CG_PlayerSprites( centity_t *cent, centity_t *_agentdata ) {
 	}
 
 	if ( ( cent->currentState.eFlags & EF_Q3F_INVISIBLE ) &&
-		 !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], cgs.clientinfo[cent->currentState.number].team ) ) {
-		// if( (cent->currentState.eFlags & EF_Q3F_INVISIBLE) && (cgs.clientinfo[ cent->currentState.number ].team !=
-		// cgs.clientinfo[cg.clientNum].team) ) {
+		 !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], cgs.clientinfo[clientNum].team ) ) {
 		return;
 	}
-
-	/*
-		if ( cent->currentState.eFlags & EF_CONNECTION ) {
-			CG_PlayerFloatSprite( cent, cgs.media.connectionShader );
-			return;
-		}
-	*/
 
 	if ( ( cent->currentState.eFlags & EF_TALK ) ) {
 		// Golliwog: Only show to teammates
@@ -1644,7 +1800,7 @@ void CG_LightVerts( vec3_t normal, int numVerts, polyVert_t *verts, qboolean kee
 #endif
 }
 
-byte cg_q3f_agentcolours[5][3] = {
+const byte cg_q3f_agentcolours[5][3] = {
 	{ 0xFF, 0x80, 0x80 }, // RED
 	{ 0x80, 0x80, 0xFF }, // BLUE
 	{ 0xFF, 0xFF, 0x80 }, // YELLOW
@@ -1652,32 +1808,28 @@ byte cg_q3f_agentcolours[5][3] = {
 	{ 0xFF, 0xFF, 0xFF }, // FREE
 };
 
-/*byte cg_q3f_teamcolours[5][3] = {
-	{ 0x96, 0x14, 0x14 },		// RED
-	{ 0x14, 0x14, 0x96 },		// BLUE
-	{ 0xFF, 0x96, 0x14 },		// YELLOW
-	{ 0x14, 0x96, 0x14 },		// GREEN
-	{ 0xFF, 0xFF, 0xFF },		// FREE
-};*/
-
 void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboolean *newmodel, float fracstart,
-								 float fracend, entityState_t *agentstate ) {
+								 float fracend, const entityState_t *agentstate ) {
 	// Golliwog: Calculate the visibility of the entity. The morph covers:
 	// normal -> fadeout -> fadein -> new, where fracstart and fracend are the fade
 	// start and end points.
 
 	float	 morphalpha, invisalpha, currfrac;
-	qboolean drawmorph, drawinvis /*, hasmorph, hasinvis*/;
+	qboolean drawmorph, drawinvis;
+	qboolean fullyInvisible = qfalse;
 	int		 starttime = 0, endtime = 0;
 
-	drawinvis = qtrue;
-	//	hasinvis = qfalse;
+	// Default outputs, used by the "fully invisible" early return below.
+	*drawmodel	 = qtrue;
+	*shaderalpha = 0.0f;
+	*newmodel	 = qfalse;
+
+	drawinvis  = qtrue;
 	invisalpha = 0;
 
 	if ( agentstate->modelindex2 & Q3F_AGENT_INVIS ) {
 		// We want the agent invisible effect
 
-		//		hasinvis = qtrue;
 		starttime = agentstate->origin2[0];
 		if ( agentstate->modelindex2 & Q3F_AGENT_INVISEND ) {
 			// Going to visible.
@@ -1709,10 +1861,10 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 				// so it properly flags the model to be drawn solid.
 				invisalpha = 0;
 			} else {
-				/* Fully invisble stop it */
-				*shaderalpha = 0;
-				*drawmodel	 = qfalse;
-				return;
+				/* Fully invisible, but still work out the disguise model below
+				   so the movement silhouette uses the right model. */
+				fullyInvisible = qtrue;
+				invisalpha	   = 0;
 			}
 		}
 		if ( invisalpha > 1 ) {
@@ -1720,12 +1872,10 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 		}
 	}
 
-	drawmorph = qtrue;
-	//	hasmorph = qfalse;
+	drawmorph  = qtrue;
 	morphalpha = 0;
 	*newmodel  = qfalse;
 	if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) {
-		//		hasmorph = qtrue;
 		if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISEEND ) {
 			// Going backwards, normal fade, or else not disguising
 			starttime = agentstate->time;
@@ -1737,7 +1887,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 		}
 
 		if ( cg.time >= starttime ) {
-			if ( cg.time >= endtime ) {
+			if ( cg.time >= endtime || endtime <= starttime ) {
 				*newmodel = qtrue;
 			} else {
 				// Mid-morph, calculate the alpha
@@ -1774,7 +1924,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 	}
 
 	if ( agentstate->torsoAnim && agentstate->otherEntityNum2 == DISGUISING_TEAM ) {
-		if ( starttime && endtime ) {
+		if ( starttime && endtime && endtime > starttime ) {
 			currfrac = ( ( float )( cg.time - starttime ) ) / ( float )( endtime - starttime );
 		} else {
 			currfrac = 1.0;
@@ -1782,6 +1932,14 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 		if ( currfrac > 0.5 ) {
 			*newmodel = qtrue;
 		}
+	}
+
+	if ( fullyInvisible ) {
+		// Keep the disguise-derived model selection, but don't draw the normal
+		// or coloured agent effect while the cloak is fully active.
+		*drawmodel	 = qfalse;
+		*shaderalpha = 0.0f;
+		return;
 	}
 
 	if ( drawmorph && drawinvis ) {
@@ -1794,12 +1952,69 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 
 		*drawmodel	 = qfalse;
 		*shaderalpha = morphalpha ? ( invisalpha ? ( invisalpha * morphalpha ) : morphalpha ) : invisalpha;
-		//*shaderalpha = hasmorph ? (hasinvis ? (invisalpha * morphalpha) : morphalpha) : invisalpha;
+	}
+}
+
+qboolean CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const entityState_t *agentState,
+								  float *moveOpacity ) {
+	float speedSquared;
+
+	*moveOpacity = 0.0f;
+
+	// Only show the movement tell while the cloak is fully active, not while
+	// fading in or out.
+	if ( ( agentState->modelindex2 & Q3F_AGENT_INVISMASK ) != Q3F_AGENT_INVIS ||
+		 cg.time < agentState->origin2[0] + Q3F_AGENT_INVISIBLE_TIME ) {
+		return qfalse;
+	}
+
+	// Calculate speed from the player's trajectory delta
+	speedSquared = VectorLengthSquared( playerState->pos.trDelta );
+	if ( speedSquared > ( 20.0f * 20.0f ) ) {
+		*moveOpacity = ( sqrtf( speedSquared ) / Q3F_AGENT_CLOAK_MAXSPEED ) * 0.4f;
+		if ( *moveOpacity > 0.4f ) {
+			*moveOpacity = 0.4f;
+		}
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+/*
+==================
+CG_Q3F_AddAgentOverlay
+
+Adds the agent morph shader overlay, or the movement silhouette while fully
+invisible, to an already-positioned refEntity.  The agent overlay colour is
+always the real player's team colour, never the apparent/gas team used for
+powerup shaders.
+==================
+*/
+void CG_Q3F_AddAgentOverlay( refEntity_t *ent, centity_t *cent, int realTeam, float shaderalpha,
+							 qboolean movingWhileInvis, float moveOpacity ) {
+	if ( shaderalpha > 0 ) {
+		// Invalid team data falls back to the neutral white entry rather than
+		// indexing before the colour table.
+		int colorIndex = CG_Q3F_IsValidTeam( realTeam ) ? realTeam - Q3F_TEAM_RED : 4;
+
+		memcpy( ent->shaderRGBA, cg_q3f_agentcolours[colorIndex], 3 );
+		ent->shaderRGBA[3] = 255.0f * shaderalpha;
+		ent->customShader  = cgs.media.agentShader;
+		trap_R_AddRefEntityToScene( ent, cent );
+	} else if ( movingWhileInvis ) {
+		// Draw the faint black silhouette if they are moving while fully invisible
+		ent->shaderRGBA[0] = 0;
+		ent->shaderRGBA[1] = 0;
+		ent->shaderRGBA[2] = 0;
+		ent->shaderRGBA[3] = 255.0f * moveOpacity;
+		ent->customShader  = cgs.media.agentInvisShader;
+		trap_R_AddRefEntityToScene( ent, cent );
 	}
 }
 
 qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, entityState_t *state, int team,
-											 int section ) {
+											 int section, qboolean movingWhileInvis, float moveOpacity ) {
 	// Render with agent effect
 	// Effect is divided into 6 units, with each of the 3 parts covering 4 units.
 	// Frame bit 0: disguise
@@ -1812,7 +2027,8 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 	float		   shaderalpha;
 	qboolean	   drawmodel, newmodel, oldnewmodel;
 	entityState_t *agentstate;
-	int			   playerclass, playerteam;
+	int			   playerclass = 0, playerteam = 0;
+	int			   realTeam, realClass;
 
 	if ( state->powerups & ( 1 << PW_INVIS ) ) {
 		// Do nothing if 'invisible'
@@ -1821,6 +2037,13 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 	}
 
 	agentstate = &agentdata->currentState;
+	realClass  = CG_Q3F_IsValidPlayerClass( state->otherEntityNum2 ) ? state->otherEntityNum2 : 0;
+
+	if ( state->clientNum >= 0 && state->clientNum < MAX_CLIENTS ) {
+		realTeam = cgs.clientinfo[state->clientNum].team;
+	} else {
+		realTeam = Q3F_TEAM_FREE;
+	}
 
 	// This should never happen anymore
 	if ( !cgs.media.agentShader ) {
@@ -1834,61 +2057,37 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 	oldnewmodel = qfalse;
 	if ( ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) && ( agentstate->legsAnim || agentstate->frame ) ) {
 		oldnewmodel = qtrue;
-		playerclass = agentstate->legsAnim;
-		playerteam	= agentstate->frame;
+		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->legsAnim ) ? agentstate->legsAnim : 0;
+		playerteam	= CG_Q3F_IsValidTeam( agentstate->frame ) ? agentstate->frame : 0;
 	}
 
 	if ( newmodel ) {
-		playerclass = agentstate->torsoAnim;
-		playerteam	= agentstate->weapon;
-		/*if( agentstate->torsoAnim ) {
-			ent->hModel	= cgs.media.modelcache[agentstate->torsoAnim][section];
-			ent->customSkin = cgs.media.skincache[agentstate->torsoAnim ? agentstate->torsoAnim :
-		cent->currentState.otherEntityNum2][section];
-		}
-		if( agentstate->torsoAnim || agentstate->weapon ) {
-			switch( section ) {
-				case 0: memcpy( ent->shaderRGBA, CG_Q3F_LegsColour( ( agentstate->torsoAnim ? agentstate->torsoAnim :
-		cent->currentState.otherEntityNum2 ), ( agentstate->weapon ? agentstate->weapon :
-		cgs.clientinfo[cent->currentState.number].team ) ), 3 ); break; case 1:	memcpy( ent->shaderRGBA,
-		CG_Q3F_TorsoColour( ( agentstate->torsoAnim ? agentstate->torsoAnim : cent->currentState.otherEntityNum2 ), (
-		agentstate->weapon ? agentstate->weapon : cgs.clientinfo[cent->currentState.number].team ) ), 3 ); break; case
-		2:	memcpy( ent->shaderRGBA, CG_Q3F_HeadColour( ( agentstate->torsoAnim ? agentstate->torsoAnim :
-		cent->currentState.otherEntityNum2 ), ( agentstate->weapon ? agentstate->weapon :
-		cgs.clientinfo[cent->currentState.number].team ) ), 3 ); break;
-			}
-			ent->shaderRGBA[3] = 255.0;
-		}*/
+		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
+		playerteam	= CG_Q3F_IsValidTeam( agentstate->weapon ) ? agentstate->weapon : 0;
 	}
 
 	if ( newmodel || oldnewmodel ) {
+		int colorClass = playerclass ? playerclass : realClass;
+		int colorTeam  = playerteam ? playerteam : realTeam;
+
+		if ( !CG_Q3F_IsValidTeam( colorTeam ) ) {
+			colorTeam = Q3F_TEAM_RED;
+		}
+
 		if ( playerclass ) {
-			ent->hModel = cgs.media.modelcache[playerclass][section];
-			ent->customSkin =
-				cgs.media.skincache[playerclass ? playerclass : cent->currentState.otherEntityNum2][section];
+			ent->hModel		= cgs.media.modelcache[playerclass][section];
+			ent->customSkin = cgs.media.skincache[playerclass][section];
 		}
 		if ( playerclass || playerteam ) {
 			switch ( section ) {
 				case 0:
-					memcpy( ent->shaderRGBA,
-							CG_Q3F_LegsColour(
-								( playerclass ? playerclass : cent->currentState.otherEntityNum2 ),
-								( playerteam ? playerteam : cgs.clientinfo[cent->currentState.number].team ) ),
-							3 );
+					memcpy( ent->shaderRGBA, CG_Q3F_LegsColour( colorClass, colorTeam ), 3 );
 					break;
 				case 1:
-					memcpy( ent->shaderRGBA,
-							CG_Q3F_TorsoColour(
-								( playerclass ? playerclass : cent->currentState.otherEntityNum2 ),
-								( playerteam ? playerteam : cgs.clientinfo[cent->currentState.number].team ) ),
-							3 );
+					memcpy( ent->shaderRGBA, CG_Q3F_TorsoColour( colorClass, colorTeam ), 3 );
 					break;
 				case 2:
-					memcpy( ent->shaderRGBA,
-							CG_Q3F_HeadColour(
-								( playerclass ? playerclass : cent->currentState.otherEntityNum2 ),
-								( playerteam ? playerteam : cgs.clientinfo[cent->currentState.number].team ) ),
-							3 );
+					memcpy( ent->shaderRGBA, CG_Q3F_HeadColour( colorClass, colorTeam ), 3 );
 					break;
 			}
 			ent->shaderRGBA[3] = 255.0;
@@ -1899,17 +2098,13 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 		CG_AddRefEntityWithPowerups( ent, state, team );
 	}
 
-	if ( shaderalpha > 0 ) {
-		memcpy( ent->shaderRGBA, cg_q3f_agentcolours[team - Q3F_TEAM_RED], 3 );
-		ent->shaderRGBA[3] = 255.0 * shaderalpha;
-		ent->customShader  = cgs.media.agentShader;
-		trap_R_AddRefEntityToScene( ent, cent );
-	}
+	CG_Q3F_AddAgentOverlay( ent, cent, realTeam, shaderalpha, movingWhileInvis, moveOpacity );
 
 	return ( newmodel );
 }
 
-void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int renderfx ) {
+void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int cls, int team, int renderfx, qboolean movingWhileInvis,
+						 float moveOpacity ) {
 	int			i;
 	float		shaderalpha;
 	qboolean	drawmodel, newmodel;
@@ -1918,32 +2113,20 @@ void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int renderfx ) {
 	drawmodel	= qtrue;
 	shaderalpha = 0.f;
 
-	if ( ci->cls == Q3F_CLASS_CIVILIAN ) {
+	if ( cls == Q3F_CLASS_CIVILIAN ) {
 		return;
 	}
 
-	if ( cg.gasEndTime && cent->currentState.number < MAX_CLIENTS &&
-		 cg.gasPlayerClass[cent->currentState.number] != 0xff && cent->currentState.number != cg.snap->ps.clientNum ) {
-		if ( cg.gasPlayerClass[cent->currentState.number] == Q3F_CLASS_CIVILIAN ) {
-			return;
-		}
-	}
-
 	if ( agentdata ) {
-		int agentclass = 0;
-		if ( ( agentdata->currentState.modelindex2 & Q3F_AGENT_DISGUISE ) && ( agentdata->currentState.legsAnim ) ) {
-			agentclass = agentdata->currentState.legsAnim;
-		}
-		if ( CG_Q3F_UseFakeAgentModel( 1 ) ) {
-			agentclass = agentdata->currentState.torsoAnim;
-		}
+		int agentclass;
+
+		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
+									&agentdata->currentState );
+		agentclass = CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
 
 		if ( agentclass == Q3F_CLASS_CIVILIAN ) {
 			return;
 		}
-
-		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
-									&agentdata->currentState );
 	}
 
 	memset( &backpack, 0, sizeof( backpack ) );
@@ -1967,19 +2150,13 @@ void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int renderfx ) {
 	backpack.hModel	  = cgs.media.backpack;
 
 	if ( drawmodel ) {
-		// trap_R_AddRefEntityToScene( &backpack, cent );
-		CG_AddRefEntityWithPowerups( &backpack, &cent->currentState, ci->team );
+		CG_AddRefEntityWithPowerups( &backpack, &cent->currentState, team );
 	}
 
-	if ( shaderalpha ) {
-		memcpy( backpack.shaderRGBA, cg_q3f_agentcolours[ci->team - Q3F_TEAM_RED], 3 );
-		backpack.shaderRGBA[3] = 255.0 * shaderalpha;
-		backpack.customShader  = cgs.media.agentShader;
-		trap_R_AddRefEntityToScene( &backpack, cent );
-	}
+	CG_Q3F_AddAgentOverlay( &backpack, cent, ci->team, shaderalpha, movingWhileInvis, moveOpacity );
 }
 
-static void CG_AddPlayerEffects( centity_t *cent, /*const*/ refEntity_t *torso /*, const refEntity_t *head*/ ) {
+static void CG_AddPlayerEffects( centity_t *cent, refEntity_t *torso ) {
 	int	   clientNum = cent->currentState.clientNum;
 	vec3_t origin;
 
@@ -2016,8 +2193,7 @@ static void CG_AddPlayerEffects( centity_t *cent, /*const*/ refEntity_t *torso /
 	}
 
 	/* Don't show the rest of the effects when your in 1st person */
-	if ( cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson && !cg.renderingFlyBy &&
-		 !cg.rendering2ndRefDef ) {
+	if ( CG_IsFirstPersonSelf( cent ) ) {
 		return;
 	}
 
@@ -2075,11 +2251,13 @@ void CG_Player( centity_t *cent ) {
 	refEntity_t	  head;
 	int			  clientNum;
 	int			  renderfx;
-	qboolean	  shadow; //, newModel = qfalse;
-	float		  shadowPlane;
-	// centity_t		hallucination;
-	qboolean corpse;
-	int		 team, cls;
+	int			  i;
+	qboolean	  shadow	  = qfalse;
+	float		  shadowPlane = 0.0f;
+	qboolean	  corpse;
+	int			  team, cls;
+	qboolean	  movingWhileInvis = qfalse;
+	float		  moveOpacity	   = 0.0f;
 
 	// the client number is stored in clientNum.  It can't be derived
 	// from the entity number, because a single client may have
@@ -2110,7 +2288,7 @@ void CG_Player( centity_t *cent ) {
 		return;
 	}
 	// Golliwog: Check the class is valid too
-	if ( !( cgs.classes & ( 1 << cls ) ) ) {
+	if ( !CG_Q3F_IsValidPlayerClass( cls ) || !( cgs.classes & ( 1 << cls ) ) ) {
 		if ( cg_debugAnim.integer ) {
 			CG_Printf( BOX_PRINT_MODE_CHAT, "Invalid class (%d) for %d (%s)\n.", cls, clientNum,
 					   corpse ? "corpse" : "player" );
@@ -2122,8 +2300,8 @@ void CG_Player( centity_t *cent ) {
 		if ( cent->currentState.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) {
 			// We don't draw, but we might want a agent effect instead.
 
-			for ( renderfx = 0; renderfx < MAX_GENTITIES; renderfx++ ) {
-				agentdata = &cg_entities[renderfx];
+			for ( i = 0; i < MAX_GENTITIES; i++ ) {
+				agentdata = &cg_entities[i];
 
 				if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
 					 ( agentdata->currentState.otherEntityNum == cent->currentState.number ) ) {
@@ -2131,7 +2309,7 @@ void CG_Player( centity_t *cent ) {
 				}
 			}
 
-			if ( renderfx == MAX_GENTITIES ) {
+			if ( i == MAX_GENTITIES ) {
 				agentdata = NULL; // We might not have the control ent yet, or it's finished
 			}
 		} else {
@@ -2142,63 +2320,36 @@ void CG_Player( centity_t *cent ) {
 			cg.agentDataEntity = agentdata;
 		}
 
-		if ( cg.gasEndTime && cent->currentState.number < MAX_CLIENTS &&
-			 cent->currentState.number != cg.snap->ps.clientNum ) {
-			if ( cg.gasPlayerClass[cent->currentState.number] != 0xFF ) {
-				cls = cg.gasPlayerClass[cent->currentState.number];
-			}
-			if ( cg.gasPlayerTeam[cent->currentState.number] != 0xFF ) {
-				team = cg.gasPlayerTeam[cent->currentState.number];
+		{
+			int gasClass, gasTeam;
+
+			if ( CG_Q3F_GetGasOverride( cent, &gasClass, &gasTeam ) ) {
+				cls = gasClass;
+				if ( gasTeam ) {
+					team = gasTeam;
+				}
 			}
 		}
 
-		/*if( cg.gasEndTime &&
-			cent->currentState.number < MAX_CLIENTS &&
-			cg.gasPlayerClass[cent->currentState.number] != 0xFF &&
-			cent->currentState.number != cg.snap->ps.clientNum ) {
-			// We're hallucinating, create an 'agentdata' for the occasion.
-
-			if(	agentdata &&
-				//(agentdata->currentState.modelindex2 & 12) == 4 &&
-				//agentdata->currentState.origin2[0] < (cg.time + 4000) )
-				(agentdata->currentState.modelindex2 & 12) == Q3F_AGENT_INVIS &&
-				agentdata->currentState.origin2[0] < (cg.time + Q3F_AGENT_INVISIBLE_TIME) )
-				return;		// They're invisible
-			memset( &hallucination, 0, sizeof(hallucination) );
-			hallucination.currentState.eType = ET_Q3F_AGENTDATA;
-			hallucination.currentState.otherEntityNum = cent->currentState.number;
-			hallucination.currentState.modelindex2 = 1;
-			hallucination.currentState.time = cg.time - 1001;
-			hallucination.currentState.time2 = cg.time - 1;
-			hallucination.currentState.torsoAnim = cg.gasPlayerClass[cent->currentState.number];
-			hallucination.currentState.weapon = cg.gasPlayerTeam[cent->currentState.number];
-			// RR2DO2: FIXME: set .frame to a random valid team
-			hallucination.currentValid = qtrue;
-			agentdata = &hallucination;
-		} else {
-			hallucination.currentValid = qfalse;
-		}*/
-
 		if ( agentdata && ( agentdata->currentState.eType != ET_Q3F_AGENTDATA || !agentdata->currentValid ||
 							!( agentdata->currentState.otherEntityNum == cent->currentState.number ) ) ) {
-			//		CG_Printf( "Invalid Agentdata.\n" );
-			//		return;
 			agentdata = NULL;
 		}
 	} else {
 		agentdata = NULL;
 	}
 
+	if ( agentdata ) {
+		movingWhileInvis = CG_Q3F_AgentMovingInvis( &cent->currentState, &agentdata->currentState, &moveOpacity );
+	}
+
 	// get the player model information
 	renderfx = 0;
 	if ( cent->currentState.number == cg.snap->ps.clientNum ) {
-		if ( cent->currentState.number == cg.snap->ps.clientNum && !cg.renderingThirdPerson && !cg.renderingFlyBy &&
-			 !cg.rendering2ndRefDef ) {
+		if ( CG_IsFirstPersonSelf( cent ) ) {
 			renderfx = RF_THIRD_PERSON; // only draw in mirrors
-		} else {
-			if ( cg_cameraMode.integer ) {
-				return;
-			}
+		} else if ( cg_cameraMode.integer ) {
+			return;
 		}
 	}
 
@@ -2207,20 +2358,18 @@ void CG_Player( centity_t *cent ) {
 	memset( &head, 0, sizeof( head ) );
 
 	// get the rotation information
-	CG_PlayerAngles( cent, legs.axis, torso.axis, head.axis );
+	CG_PlayerAngles( cent, cls, legs.axis, torso.axis, head.axis );
 
 	// get the animation state (after rotation, to allow feet shuffle)
-	CG_PlayerAnimation( cent, &legs, &torso );
+	CG_PlayerAnimation( cent, cls, &legs, &torso );
 
 	if ( !corpse ) {
 		CG_PlayerSprites( cent, agentdata );
 	}
 
 	// no shadows when invisible (Golliwog: That includes agent invisible)
-	if ( ( cent->currentState.powerups & ( 1 << PW_INVIS ) ) || ( cent->currentState.eFlags & EF_Q3F_INVISIBLE ) ) {
-		shadow		= qfalse;
-		shadowPlane = 0;
-	} else {
+	if ( !( cent->currentState.powerups & ( 1 << PW_INVIS ) ) && !( cent->currentState.eFlags & EF_Q3F_INVISIBLE ) &&
+		 !corpse && !( cent->currentState.eFlags & EF_DEAD ) ) {
 		shadow = CG_ShadowMark( cent->lerpOrigin, 15, 128, &shadowPlane );
 	}
 
@@ -2251,7 +2400,7 @@ void CG_Player( centity_t *cent ) {
 	legs.shaderRGBA[3] = 255.0;
 
 	if ( agentdata ) {
-		CG_Q3F_AddRefEntityWithAgentEffect( &legs, cent, &cent->currentState, ci->team, 0 );
+		CG_Q3F_AddRefEntityWithAgentEffect( &legs, cent, &cent->currentState, team, 0, movingWhileInvis, moveOpacity );
 	} else {
 		CG_AddRefEntityWithPowerups( &legs, &cent->currentState, team );
 	}
@@ -2283,7 +2432,8 @@ void CG_Player( centity_t *cent ) {
 	torso.shaderRGBA[3] = 255.0;
 
 	if ( agentdata ) {
-		/*newModel = */ CG_Q3F_AddRefEntityWithAgentEffect( &torso, cent, &cent->currentState, ci->team, 1 );
+		/*newModel = */ CG_Q3F_AddRefEntityWithAgentEffect( &torso, cent, &cent->currentState, team, 1,
+															movingWhileInvis, moveOpacity );
 	} else {
 		CG_AddRefEntityWithPowerups( &torso, &cent->currentState, team );
 	}
@@ -2305,8 +2455,6 @@ void CG_Player( centity_t *cent ) {
 	if ( !head.hModel ) {
 		return;
 	}
-	// head.customSkin = *CG_Q3F_HeadSkin( ci->team );// FIXME paramter asks for skin but we're passing team wtf? ,
-	// changing for 1.7 to see if it breaks anything head.customSkin = *CG_Q3F_HeadSkin( ci->cls );
 
 	VectorCopy( cent->lerpOrigin, head.lightingOrigin );
 
@@ -2320,17 +2468,16 @@ void CG_Player( centity_t *cent ) {
 	head.shaderRGBA[3] = 255.0;
 
 	if ( agentdata ) {
-		CG_Q3F_AddRefEntityWithAgentEffect( &head, cent, &cent->currentState, ci->team, 2 );
+		CG_Q3F_AddRefEntityWithAgentEffect( &head, cent, &cent->currentState, team, 2, movingWhileInvis, moveOpacity );
 	} else {
-		CG_AddRefEntityWithPowerups( &head, &cent->currentState, ci->team );
+		CG_AddRefEntityWithPowerups( &head, &cent->currentState, team );
 	}
 
-	// EF_NODRAW
 	// add the gun / barrel / flash
 	//
 	// add weapon if the player is alive
 	if ( !( cent->currentState.eFlags & EF_DEAD ) ) {
-		CG_AddPlayerWeapon( &torso, NULL, cent, ci->team, agentdata );
+		CG_AddPlayerWeapon( &torso, NULL, cent, team, agentdata, movingWhileInvis, moveOpacity );
 	}
 
 	// add powerups floating behind the player
@@ -2339,20 +2486,13 @@ void CG_Player( centity_t *cent ) {
 		CG_AddPlayerEffects( cent, &torso );
 	}
 
-	// Golliwog: Store velocity and apparent team for later reference by sniper
-	/*cent->pe.visibleTeam	=	(agentdata != NULL && agentdata->currentState.weapon)
-								? agentdata->currentState.weapon : team;
-	cent->pe.visibleClass	=	(agentdata != NULL && newModel)
-								? agentdata->currentState.torsoAnim : cls;*/
-	// Golliwog.
-
 	// add backpack if the player is alive
 	if ( !( cent->currentState.eFlags & EF_DEAD ) ) {
-		CG_Q3F_AddBackPack( cent, ci, renderfx );
+		CG_Q3F_AddBackPack( cent, ci, cls, team, renderfx, movingWhileInvis, moveOpacity );
 	}
 	// add the bounding box (if cg_drawBBox is 1)
 	if ( cg_drawBBox.integer ) {
-		CG_AddBoundingBox( cent, CG_TeamColor( ci->team ) );
+		CG_AddBoundingBox( cent, CG_TeamColor( team ) );
 	}
 }
 
@@ -2370,24 +2510,25 @@ void CG_ResetPlayerEntity( centity_t *cent ) {
 	cent->extrapolated = qfalse;
 
 	if ( !( cent->currentState.eFlags & EF_DEAD ) ) {
-		CG_ClearLerpFrame( cent, &cgs.clientinfo[cent->currentState.clientNum],
-						   cgs.media.f2rcache[cgs.clientinfo[cent->currentState.clientNum].cls][0], &cent->pe.legs,
-						   cent->currentState.legsAnim );
-		CG_ClearLerpFrame( cent, &cgs.clientinfo[cent->currentState.clientNum],
-						   cgs.media.f2rcache[cgs.clientinfo[cent->currentState.clientNum].cls][1], &cent->pe.torso,
-						   cent->currentState.torsoAnim );
-
 		memset( &cent->pe.legs, 0, sizeof( cent->pe.legs ) );
-		cent->pe.legs.yawAngle	 = cent->rawAngles[YAW];
+		cent->pe.legs.yawAngle	 = cent->lerpAngles[YAW];
 		cent->pe.legs.yawing	 = qfalse;
 		cent->pe.legs.pitchAngle = 0;
 		cent->pe.legs.pitching	 = qfalse;
 
 		memset( &cent->pe.torso, 0, sizeof( cent->pe.torso ) );
-		cent->pe.torso.yawAngle	  = cent->rawAngles[YAW];
+		cent->pe.torso.yawAngle	  = cent->lerpAngles[YAW];
 		cent->pe.torso.yawing	  = qfalse;
-		cent->pe.torso.pitchAngle = cent->rawAngles[PITCH];
+		cent->pe.torso.pitchAngle = cent->lerpAngles[PITCH];
 		cent->pe.torso.pitching	  = qfalse;
+
+		// Barrel/minigun state lives outside the leg/torso lerp frames.
+		cent->pe.barrelTime		= cg.time;
+		cent->pe.barrelAngle	= 0;
+		cent->pe.barrelSpinning = qfalse;
+		cent->pe.barrelCoasting = qfalse;
+		cent->pe.flameFiring	= qfalse;
+		cent->pe.minigunTime	= 0;
 	}
 
 	BG_EvaluateTrajectory( &cent->currentState.pos, cg.time, cent->lerpOrigin );

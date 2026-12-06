@@ -250,7 +250,7 @@ typedef struct {
 } lerpFrame_t;
 
 typedef struct {
-	lerpFrame_t legs, torso, hands, flag;
+	lerpFrame_t legs, torso, hands;
 	int			painTime;
 	int			painDirection; // flip from 0 to 1
 
@@ -261,10 +261,8 @@ typedef struct {
 	float	 barrelAngle;
 	int		 barrelTime;
 	qboolean barrelSpinning;
-
-	// Golliwog: Apparent team and class (e.g. after spy effects)
-	// int				visibleTeam, visibleClass;
-	// Golliwog.
+	qboolean barrelCoasting;
+	qboolean flameFiring;
 } playerEntity_t;
 
 #define PE_EF_STUNNED	0x1
@@ -807,7 +805,6 @@ typedef struct {
 
 	// RR2DO2: agentdata
 	centity_t *agentDataEntity;
-	int		   agentLastClass;
 
 	// Golliwog: Autosentry / supplystation HUD markers
 	int		 sentryHealth, sentryDamageTime;
@@ -883,6 +880,7 @@ typedef struct {
 
 	// RR2DO2: reload animation
 	int reloadendtime;
+	int reloadendweapon;
 
 	// Keeger: crosshair colors
 	vec4_t	  xhairColor;
@@ -1202,6 +1200,7 @@ typedef struct {
 	qhandle_t armormeShader;
 
 	qhandle_t agentShader; // Spy morph shader
+	qhandle_t agentInvisShader;
 
 	qhandle_t minigunSmokeTag1;
 	qhandle_t minigunSmokeTag2;
@@ -1630,45 +1629,50 @@ const char *CG_Q3F_GetTeamColorString( int teamnum );
 //
 // cg_player.c
 //
+qboolean   CG_Q3F_IsValidPlayerClass( int classNum );
+qboolean   CG_Q3F_GetGasOverride( const centity_t *cent, int *classNum, int *teamNum );
 qhandle_t *CG_Q3F_LegsModel( int classNum );
 qhandle_t *CG_Q3F_TorsoModel( int classNum );
 qhandle_t *CG_Q3F_HeadModel( int classNum );
 qhandle_t *CG_Q3F_LegsSkin( int classNum );
 qhandle_t *CG_Q3F_TorsoSkin( int classNum );
-qhandle_t *CG_Q3F_HeadSkin( int classNum );
 qhandle_t *CG_Q3F_ModelIcon( int classNum );
 qhandle_t *CG_Q3F_TorsoModel( int classNum );
 qhandle_t *CG_Q3F_HeadModel( int classNum );
 F2RDef_t  *CG_Q3F_LegsF2RScript( int classNum );
 F2RDef_t  *CG_Q3F_TorsoF2RScript( int classNum );
-F2RDef_t  *CG_Q3F_HeadF2RScript( int classNum );
 byte	  *CG_Q3F_LegsColour( int classNum, int teamNum );
 byte	  *CG_Q3F_TorsoColour( int classNum, int teamNum );
 byte	  *CG_Q3F_HeadColour( int classNum, int teamNum );
 qboolean   CG_Q3F_RegisterClassModels( int classNum );
 qboolean   CG_Q3F_RegisterClassSounds( int classNum );
 
-void CG_Player( centity_t *cent );
-void CG_ResetPlayerEntity( centity_t *cent );
-void CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team );
-void CG_NewClientInfo( int clientNum );
+void	 CG_Player( centity_t *cent );
+qboolean CG_IsFirstPersonView( void );
+qboolean CG_IsFirstPersonSelf( const centity_t *cent );
+void	 CG_ResetPlayerEntity( centity_t *cent );
+void	 CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team );
+void	 CG_NewClientInfo( int clientNum );
 // void CG_Q3F_NewClientInfo( int clientNum );	// RR2DO2
 sfxHandle_t CG_CustomSound( int clientNum, const char *soundName );
 void		CG_TrailItem( centity_t *cent, qhandle_t hModel );
-qboolean	CG_Q3F_UseFakeAgentModel( int modelpart );
 void		CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboolean *newmodel, float fracstart,
-										float fracend, entityState_t *agentstate );
+										float fracend, const entityState_t *agentstate );
+qboolean	CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const entityState_t *agentState,
+									 float *moveOpacity );
+void		CG_Q3F_AddAgentOverlay( refEntity_t *ent, centity_t *cent, int realTeam, float shaderalpha,
+									qboolean movingWhileInvis, float moveOpacity );
+int			CG_Q3F_GetAgentClassFromModelState( const entityState_t *agentstate, qboolean newmodel );
 void		CG_LightVerts( vec3_t normal, int numVerts, polyVert_t *verts, qboolean keepSrcColor );
 void		CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf, int newAnimation,
 							 float speedScale, qboolean isweapon );
+int			CG_Q3F_GetRemappedAnimNumber( int animNumber, int realWeaponNum, int realClassNum, int fakeWeaponNum,
+										  int fakeClassNum, qboolean mapTorsoOnly );
 qhandle_t	CG_Q3F_ShaderForQuad( int team );
 float	   *CG_Q3F_LightForQuad( int team );
 
-extern byte	 cg_q3f_agentcolours[5][3]; // Golliwog: Agent colour array
-extern char *cg_customSoundNames[MAX_CUSTOM_SOUNDS];
-extern char *cg_customSoundPaths_Light[MAX_CUSTOM_SOUNDS];
-extern char *cg_customSoundPaths_Medium[MAX_CUSTOM_SOUNDS];
-extern char *cg_customSoundPaths_Heavy[MAX_CUSTOM_SOUNDS];
+extern const byte  cg_q3f_agentcolours[5][3]; // Golliwog: Agent colour array
+extern const char *cg_customSoundNames[MAX_CUSTOM_SOUNDS];
 
 //
 // cg_predict.c
@@ -1731,7 +1735,8 @@ void CG_Bullet( vec3_t origin, int sourceEntityNum, vec3_t normal, qboolean fles
 
 // void CG_RailTrail( clientInfo_t *ci, vec3_t start, vec3_t end );
 void CG_AddViewWeapon( playerState_t *ps );
-void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata );
+void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata,
+						 qboolean movingWhileInvis, float moveOpacity );
 void CG_BotDebugLine( vec3_t start, vec3_t end, vec3_t color );
 void CG_OutOfAmmoChange( void ); // should this be in pmove?
 

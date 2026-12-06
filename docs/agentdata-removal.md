@@ -2,6 +2,9 @@
 
 Status: **design only**, no live server/client switch yet.
 
+Last updated: **2026-12-06** — cgame animation/agent refactor status added in
+section 10.
+
 This document records the investigation into removing the agentdata entity system
 and moving the minimum required state onto the player entity. It also records
 related findings from #33, #40, #41, #42, and #43 so a future session does not
@@ -22,6 +25,20 @@ An agent currently owns a second, non-rendered entity:
   running each frame.
 - Client code repeatedly scans `cg_entities[]` for an
   `ET_Q3F_AGENTDATA` whose `otherEntityNum` matches the player entity.
+
+Cgame apparent-class/team resolution for disguise and gas is now centralized:
+
+- `CG_Q3F_GetAgentClassFromModelState()` chooses the apparent class from the
+  agent state (disguise-end, new morph, old disguise, or real class).
+- `CG_Q3F_GetAgentClass()` applies that to a model section using the same
+  timing as `CG_Q3F_CalcAgentVisibility()`.
+- `CG_Q3F_AddAgentOverlay()` owns the agent shader overlay and its real-team
+  colour invariant.
+- `CG_Q3F_GetGasOverride()` owns the gas hallucination class/team override.
+
+`CG_Q3F_UseFakeAgentModel()` and the global `cg.agentLastClass` cache have been
+removed.  These helpers currently read `agentdata->currentState`; they are the
+intended seam for moving the data onto the player entity.
 
 The body-queue-specific agentdata array was already removed for #33
 (commit `2443cf0`). Corpses now store team/class directly in the corpse
@@ -184,16 +201,27 @@ for live-player agent state unless you also split corpse handling.
    - `CG_Player`
    - `CG_PlayerAnimation`
    - `CG_PlayerSprites`
-   - `CG_AddPlayerWeapon`
+   - `CG_AddPlayerWeapon` / `CG_AddViewWeapon`
+   - `CG_Q3F_AddBackPack`
    - `CG_Q3F_CalcAgentVisibility`
-   - `CG_Q3F_UseFakeAgentModel`
+   - `CG_Q3F_GetAgentClassFromModelState` / `CG_Q3F_GetAgentClass`
+   - `CG_Q3F_AddAgentOverlay`
    - crosshair/HUD code in `cg_draw.c`, `cg_newdraw.c`, `cg_weapons.c`
 3. `cg_predict.c` should read the local player's snapshot entity state for
    `pm.agentclass`.
 4. Gas hallucinations continue using `cg.gasPlayerClass[]` /
-   `cg.gasPlayerTeam[]`; no fake agentdata entity is needed.
+   `cg.gasPlayerTeam[]`; no fake agentdata entity is needed.  This path is now
+   already centralized in `CG_Q3F_GetGasOverride()`.
 5. Keep an old-demo compatibility path that understands emitted
    `ET_Q3F_AGENTDATA` entities for demos recorded before the switch (#13).
+
+The important seam is that animation, weapon, backpack, and first-person hand
+code already call the apparent-class helpers instead of reading `agentdata`
+directly.  When the entity is removed, those helpers should take the player
+entity state (or a small synthesized agent state) as input; most call sites
+should not need to change.  `CG_Q3F_AddRefEntityWithAgentEffect()` still takes
+the global agentdata entity today and will need its input plumbed through the
+same way.
 
 ---
 
@@ -238,6 +266,12 @@ supported engine; ETF does not own the engine's delta-field table.
 - `gclient_t::agentclass`/`agentteam` are still useful server-side caches; do
   not remove them in the same step unless prepared to touch movement,
   weapon remapping, footsteps, and bot code.
+- `CG_Q3F_UseFakeAgentModel()` and `cg.agentLastClass` are gone.  Morph state
+  now flows through `CG_Q3F_GetAgentClassFromModelState()` /
+  `CG_Q3F_GetAgentClass()`, using the same section-based timing as the rendered
+  model.  The replacement player-entity state must preserve that timing.
+- Invalid apparent classes are now rejected by `CG_Q3F_IsValidPlayerClass()`;
+  any new packed fields must still be validated before asset indexing.
 
 ---
 
@@ -255,8 +289,10 @@ Current corpse storage:
 
 Working-tree fixes from this investigation:
 
-- `CG_ClearLerpFrame()` now ignores invalid/uninitialized animation numbers
-  instead of raising `CG_SetLerpFrameAnimation: Bad animation number`.
+- `CG_RunLerpFrame()` now rejects invalid/uninitialized animation numbers and
+  resets the lerp state instead of raising `CG_SetLerpFrameAnimation: Bad
+  animation number`.  `CG_ClearLerpFrame()` was removed; the reset path uses
+  direct lerp-frame memset.
 - Head rendering now uses the stored corpse `team`, not `ci->team`, for
   `CG_AddRefEntityWithPowerups` / agent effects.
 - `CG_ResetEntity()` now resets `cent->pe.legs` / `torso` for recycled
@@ -301,17 +337,26 @@ spawn count for them) rather than treating them as active players.
 
 ### #40 / #41 — animation errors at round start / gas
 
-Both point at the fatal `CG_SetLerpFrameAnimation()` validation. Likely inputs:
+Both pointed at the fatal `CG_SetLerpFrameAnimation()` validation.  That path
+has been reworked:
 
-- transient `0`/invalid `legsAnim`/`torsoAnim` during spawn/round transitions
-  (#40);
-- gas hallucination class/team remapping producing a bad or missing animation
-  (#41).
+- `CG_RunLerpFrame()` validates the animation number (including `0`/spawn
+  transients) before indexing the F2R table and resets the lerp state if it is
+  out of range.
+- `CG_SetLerpFrameAnimation()` returns `qboolean` and no longer calls
+  `CG_Error`.  A missing animation is logged with `Com_DPrintf` and falls back
+  to the current pose, `ANI_MOVE_IDLESTAND`, the first weapon idle, or the first
+  available animation.
+- Gas/disguise remapping now preserves `ANIM_TOGGLEBIT`, and apparent classes
+  are validated with `CG_Q3F_IsValidPlayerClass()`.
+- `CG_ClearLerpFrame()` was removed; reset paths memset the leg/torso lerp
+  frames directly.
 
-The reset-path animation guard above is safe. If errors persist, capture the
-full `CG_SetLerpFrameAnimation` message (client id/name/corpse plus animation
-number) and add gas class/team + current class/weapon context before changing
-the gas mapping.
+If a missing-animation warning still appears, it now includes the client
+id/name/corpse flag and animation number, and the client should keep running
+with a fallback pose.  That points at incomplete F2R content rather than a
+client-side fatal path.  Gas mapping can still be tightened if a specific
+class/weapon pair produces visible wrong-pose fallbacks.
 
 ### #42 — ready-up prompt after match goes live
 
@@ -358,3 +403,73 @@ See `tests/README.md`.
 - Config: `-DETF_BUILD_TESTS=ON`.
 - Covers reload interrupts, weapon swaps, fire timing, pmove_fixed, and taunt
   suppression.
+
+---
+
+## 10. Cgame animation/agent refactor status (2026-12-06)
+
+This section records the cgame-side work that the eventual agentdata removal
+must account for.
+
+### Apparent class/team helpers
+
+- `CG_Q3F_GetAgentClassFromModelState(const entityState_t *agentstate,
+  qboolean newmodel)` is now the single apparent-class decision point.
+  - `DISGUISEEND` always returns the real class from `torsoAnim`.
+  - `newmodel` returns the new disguise class (`torsoAnim`).
+  - A forward disguise-to-disguise transition returns the old class
+    (`legsAnim`).
+  - Otherwise it returns `0` (use the real class).
+  - Classes are validated with `CG_Q3F_IsValidPlayerClass()` before being
+    returned.
+- `CG_Q3F_GetAgentClass(const centity_t *agentdata, int section)` applies the
+  section-based morph timing used by `CG_Q3F_CalcAgentVisibility()`.
+  Callers: `CG_PlayerAnimation` (legs section 0, torso section 1).
+- `CG_Q3F_AddAgentOverlay()` owns the agent shader overlay / invisible movement
+  silhouette.  The overlay colour always uses the real player's team, never the
+  gas/apparent team.
+- `CG_Q3F_GetGasOverride()` owns the gas hallucination check and returns the
+  validated hallucinated class/team.
+- `CG_Q3F_UseFakeAgentModel()` and `cg.agentLastClass` no longer exist.  Weapon,
+  backpack, first-person hand, and animation code all derive the apparent class
+  from the helpers above.
+
+### Agentdata dependency for the future removal
+
+The helpers still read `agentdata->currentState` today.  When
+`ET_Q3F_AGENTDATA` is removed, the data source should be replaced with the
+player entity's packed agent state (or a small synthesized `entityState_t`)
+before calling these helpers.  The rest of the cgame should not need to know
+where the state came from.
+
+Remaining direct agentdata consumers:
+
+- `CG_Player` scans `cg_entities[]` and sets `cg.agentDataEntity`.
+- `CG_CustomSound` scans for a matching agentdata entity.
+- `cg_event.c` (`EV_COCK_WEAPON`) scans for a matching agentdata entity.
+- `cg_predict.c` reads `cg.agentDataEntity`.
+- `CG_Q3F_AddRefEntityWithAgentEffect()` still takes the global agentdata
+  entity for its morph/team overlay.
+
+### Animation and weapon state
+
+- `CG_RunLerpFrame()` rejects invalid animation numbers before F2R indexing and
+  resets the lerp frame instead of erroring.
+- `CG_SetLerpFrameAnimation()` no longer calls `CG_Error` for a missing
+  animation; it logs with `Com_DPrintf` and falls back to a safe animation.
+- `ANIM_TOGGLEBIT` is preserved through disguise/gas remapping.
+- `CG_ClearLerpFrame()` was removed; reset paths memset the lerp frames.
+- `cg.reloadendtime` now has a matching `cg.reloadendweapon`; reload-end raises
+  are cleared on weapon change.
+- Barrel/minigun state now uses `barrelCoasting`, and flamethrower wind-up/down
+  sounds use `flameFiring` instead of sharing `barrelSpinning`.
+
+### Dead-code cleanup
+
+- Removed unused `CG_Q3F_HeadF2RScript`, `CG_Q3F_HeadSkin`, and the unused
+  `lerpFrame_t flag` member.
+- Removed the old `CG_AddViewWeapon` `cg_gun_frame` block, `CG_Player` old
+  hallucination block, and the commented fallback block in
+  `CG_Q3F_AddRefEntityWithAgentEffect`.
+- Consolidated first-person-self checks into `CG_IsFirstPersonView()` /
+  `CG_IsFirstPersonSelf()`.
