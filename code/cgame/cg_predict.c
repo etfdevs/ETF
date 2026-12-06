@@ -962,6 +962,10 @@ void CG_PredictPlayerState( void ) {
 			// numPredicted++; // debug code
 		}
 
+		if ( cg_pmove.retflags & PMRF_RELOAD_END ) {
+			cg.reloadendtime = cg.time;
+		}
+
 		moved = qtrue;
 		// add push trigger movement effects
 		//		CG_TouchTriggerPrediction();

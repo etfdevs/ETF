@@ -43,9 +43,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 weaponInfo_t *CG_Q3F_GetWeaponStruct( int clsnum, int weapon );
 
-// RR2DO2: we use this in bg
-void CG_Q3F_EndReload( void ) { cg.reloadendtime = cg.time; }
-
 /*
 ==========================
 CG_MiniGunEjectBrass
@@ -1559,6 +1556,32 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 }
 
 /*
+==================
+CG_Q3F_ReloadRaiseActive
+
+Returns qtrue while the first-person weapon raise animation should be forced
+after a reload.  Uses the hand model's WPCHANGE_END duration instead of a fixed
+window.
+==================
+*/
+static qboolean CG_Q3F_ReloadRaiseActive( const weaponInfo_t *weapon ) {
+	animation_t *anim;
+	int			 duration;
+
+	if ( !weapon || !weapon->F2RScript || cg.reloadendtime <= 0 ) {
+		return qfalse;
+	}
+
+	anim = weapon->F2RScript->animations[ANI_INTERACT_WPCHANGE_END - 1];
+	if ( !anim || anim->frameLerp <= 0 || anim->numFrames <= 0 ) {
+		return qfalse;
+	}
+
+	duration = anim->numFrames * anim->frameLerp;
+	return ( cg.reloadendtime + duration > cg.time );
+}
+
+/*
 ==============
 CG_AddViewWeapon
 
@@ -1685,7 +1708,7 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 
 			// Override animations when we are reloading
 			// move weapon in view
-			if ( cg.reloadendtime + 80 > cg.time ) {
+			if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
 				animNumber = ANI_INTERACT_WPCHANGE_END;
 			}
 			// move weapon out of view
@@ -1712,7 +1735,7 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 
 			// Override animations when we are reloading
 			// move weapon in view
-			if ( cg.reloadendtime + 80 > cg.time ) {
+			if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
 				animNumber = ANI_INTERACT_WPCHANGE_END;
 			}
 			// move weapon out of view
@@ -1738,7 +1761,7 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 
 		// Override animations when we are reloading
 		// move weapon in view
-		if ( cg.reloadendtime + 80 > cg.time ) {
+		if ( CG_Q3F_ReloadRaiseActive( weapon ) ) {
 			animNumber = ANI_INTERACT_WPCHANGE_END;
 		}
 		// move weapon out of view

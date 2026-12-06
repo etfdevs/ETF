@@ -291,6 +291,76 @@ bg_q3f_weapon_t *BG_Q3F_GetWeapon( int weaponnum ) {
 	return ( bg_q3f_weapons[weaponnum] ? bg_q3f_weapons[weaponnum] : bg_q3f_weapons[Q3F_WEAP_NONE] );
 }
 
+/*
+==================
+BG_Q3F_GetReloadStepTime
+
+Returns the time for one reload step.  A step can load more than one round
+(numammo), so spread the full reload time over the number of steps required to
+fill the clip.
+==================
+*/
+int BG_Q3F_GetReloadStepTime( const bg_q3f_weapon_t *wp ) {
+	int steps;
+
+	if ( wp->clipsize <= 0 ) {
+		return wp->reloadtime;
+	}
+
+	if ( wp->numammo <= 0 ) {
+		return wp->reloadtime / wp->clipsize;
+	}
+
+	steps = ( wp->clipsize + wp->numammo - 1 ) / wp->numammo;
+	return wp->reloadtime / steps;
+}
+
+/*
+==================
+BG_Q3F_GetReloadAnimScale
+
+Returns qtrue and a playback scale if anim is the reload animation for
+animWeapon.  timingWeapon supplies the reload duration; the two differ for agent
+disguises.  Full-clip animations scale to the whole reload, while short loops
+whose duration is close to one reload step scale to that step.
+==================
+*/
+qboolean BG_Q3F_GetReloadAnimScale( const bg_q3f_weapon_t *animWeapon, const bg_q3f_weapon_t *timingWeapon,
+									const animation_t *anim, float *scale ) {
+	float natural, step, total;
+
+	if ( !animWeapon || !timingWeapon || !anim || !scale ) {
+		return qfalse;
+	}
+
+	if ( animWeapon->clipsize <= 0 || anim->animNumber != animWeapon->animNumber[2] ) {
+		return qfalse; // Not a reload animation.
+	}
+
+	if ( anim->numFrames <= 0 || anim->frameLerp <= 0 ) {
+		return qfalse;
+	}
+
+	natural = ( float )anim->numFrames * anim->frameLerp;
+	step	= ( float )BG_Q3F_GetReloadStepTime( timingWeapon );
+	total	= ( float )timingWeapon->reloadtime;
+
+	if ( step <= 0.0f || total <= 0.0f ) {
+		return qfalse;
+	}
+
+	// Per-shell reload animations are short loops whose duration is close to
+	// one reload step.  One-shot and full-clip looping animations (shotgun,
+	// super shotgun, recon shotgun) are closer to the whole reload.
+	if ( anim->loopFrames == anim->numFrames && fabs( natural - step ) < fabs( natural - total ) ) {
+		*scale = natural / step;
+	} else {
+		*scale = natural / total;
+	}
+
+	return qtrue;
+}
+
 int Q3F_GetAmmoTypeForWeapon( int weaponnum ) { return ( BG_Q3F_GetWeapon( weaponnum )->ammotype ); }
 
 int Q3F_GetClipSizeForWeapon( int weaponnum ) { return ( BG_Q3F_GetWeapon( weaponnum )->clipsize ); }

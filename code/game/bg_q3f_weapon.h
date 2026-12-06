@@ -46,6 +46,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "../api/et/q_shared.h"
 
+struct animation_s;
+
 #define Q3F_MINIGUN_WARMUP_TIME 700
 
 // #define BG_Q3F_FLAME_BLUE_LENGTH		32 // for use with flamethrowerflame
@@ -102,6 +104,9 @@ extern bg_q3f_weapon_t *bg_q3f_weapons[];
 
 // Client and server functions
 bg_q3f_weapon_t *BG_Q3F_GetWeapon( int weaponnum ); // Get a pointer to a class structure
+int				 BG_Q3F_GetReloadStepTime( const bg_q3f_weapon_t *wp );
+qboolean		 BG_Q3F_GetReloadAnimScale( const bg_q3f_weapon_t *animWeapon, const bg_q3f_weapon_t *timingWeapon,
+											const struct animation_s *anim, float *scale );
 int	 BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( int weapNum, int classNum, int otherWeapNum, int otherClassNum,
 												 int animNumber );
 int	 Q3F_GetAmmoTypeForWeapon( int weaponnum );

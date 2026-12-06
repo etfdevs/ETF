@@ -23,10 +23,17 @@ Covered scenarios:
 - sustained fire with/without `+gesture taunt`, including held and spammed
   gesture input
 - taunt suppression while the gesture is held, and the `EV_TAUNT` event
-- `pmove_fixed` 0 and 1, including 1 ms command intervals
+- `pmove_fixed` 0 and 1, including 1 ms command intervals and a zero `pmove_msec` fallback
+- talk-button suppression of fire and reload on `pmove_fixed` partial frames
 - complete per-shell reloads
 - firing out of a reload, and swapping weapons out of a reload
 - reload requests that race a weapon swap
+- clip-underflow, per-step timing, and reload-clip clamp guards for multi-ammo weapons
+- airborne sniper fire suppression
+- holdable slot bounds
+- weapon animation lookup bounds and class variants
+- reload animation playback scale for per-shell and full-clip reloads
+- reload-end pmove retflag consumed by cgame
 - animation state through reload, fire interruption, and swap interruption
 - reload timing diagnostics
 

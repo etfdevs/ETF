@@ -35,7 +35,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 // bg_pmove.c -- both games player movement code
-// takes a playerstate and a usercmd as input and returns a modifed playerstate
+// takes a playerstate and a usercmd as input and returns a modified playerstate
 
 #include "../api/et/q_shared.h"
 #include "bg_public.h"
@@ -170,7 +170,7 @@ static void PM_ContinueLegsAnim( int anim ) {
 }
 
 static void PM_ForceTorsoAnim( int anim ) {
-	pm->ps->legsTimer = 0;
+	pm->ps->torsoTimer = 0;
 	PM_StartTorsoAnim( anim );
 }
 
@@ -179,56 +179,32 @@ static void PM_ForceLegsAnim( int anim ) {
 	PM_StartLegsAnim( anim );
 }
 
-int PM_GetIdleAnim( int weaponNum, int classNum ) {
+/*
+===================
+PM_GetWeaponAnim
+
+Returns the animation for a weapon slot, remapping the generic axe animations
+to the class-specific melee variant.
+===================
+*/
+static int PM_GetWeaponAnim( int weaponNum, int classNum, int animIndex ) {
+	bg_q3f_weapon_t *wp = BG_Q3F_GetWeapon( weaponNum );
+
 	if ( weaponNum == WP_AXE ) {
-		switch ( classNum ) {
-			case Q3F_CLASS_AGENT:
-				return ANI_WEAPON_KNIFE_IDLE;
-			case Q3F_CLASS_PARAMEDIC:
-				return ANI_WEAPON_SYRINGE_IDLE;
-			case Q3F_CLASS_ENGINEER:
-				return ANI_WEAPON_WRENCH_IDLE;
-			default:
-				return bg_q3f_weapons[weaponNum]->animNumber[0];
-		}
-	} else {
-		return bg_q3f_weapons[weaponNum]->animNumber[0];
+		// Map from the baseline (non-specialist) axe animations to the
+		// requested class's melee variant.
+		return BG_Q3F_GetRemappedAnimFromWeaponNumAndAnim( WP_AXE, Q3F_CLASS_SOLDIER, WP_AXE, classNum,
+														   wp->animNumber[animIndex] );
 	}
+
+	return wp->animNumber[animIndex];
 }
 
-int PM_GetAttackAnim( int weaponNum, int classNum ) {
-	if ( weaponNum == WP_AXE ) {
-		switch ( classNum ) {
-			case Q3F_CLASS_AGENT:
-				return ANI_WEAPON_KNIFE_ATTACK;
-			case Q3F_CLASS_PARAMEDIC:
-				return ANI_WEAPON_SYRINGE_ATTACK;
-			case Q3F_CLASS_ENGINEER:
-				return ANI_WEAPON_WRENCH_ATTACK;
-			default:
-				return bg_q3f_weapons[weaponNum]->animNumber[1];
-		}
-	} else {
-		return bg_q3f_weapons[weaponNum]->animNumber[1];
-	}
-}
+int PM_GetIdleAnim( int weaponNum, int classNum ) { return PM_GetWeaponAnim( weaponNum, classNum, 0 ); }
 
-int PM_GetReloadAnim( int weaponNum, int classNum ) {
-	if ( weaponNum == WP_AXE ) {
-		switch ( classNum ) {
-			case Q3F_CLASS_AGENT:
-				return ANI_WEAPON_KNIFE_IDLE;
-			case Q3F_CLASS_PARAMEDIC:
-				return ANI_WEAPON_SYRINGE_IDLE;
-			case Q3F_CLASS_ENGINEER:
-				return ANI_WEAPON_WRENCH_IDLE;
-			default:
-				return bg_q3f_weapons[weaponNum]->animNumber[2];
-		}
-	} else {
-		return bg_q3f_weapons[weaponNum]->animNumber[2];
-	}
-}
+int PM_GetAttackAnim( int weaponNum, int classNum ) { return PM_GetWeaponAnim( weaponNum, classNum, 1 ); }
+
+int PM_GetReloadAnim( int weaponNum, int classNum ) { return PM_GetWeaponAnim( weaponNum, classNum, 2 ); }
 
 /*
 ==================
@@ -427,7 +403,7 @@ static void PM_AirAccelerate( vec3_t wishdir, float wishspeed, float accel ) {
 
 /*
 ============
-PM_CmdScale
+PM_Q3F_ApplyConc
 
 Apply a 'concussion effect' to the player
 ============
@@ -518,7 +494,7 @@ static float PM_CmdScale( usercmd_t *cmd ) {
 ================
 PM_SetMovementDir
 
-Determine the rotation of the legs reletive
+Determine the rotation of the legs relative
 to the facing dir
 ================
 */
@@ -1132,7 +1108,7 @@ static void PM_WalkMove( void ) {
 		}
 
 		if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
-			pm->ps->pm_flags &= ~PMF_JUMP_HELD; // ✅ Allow jumping again when landing
+			pm->ps->pm_flags &= ~PMF_JUMP_HELD; // allow jumping again after landing
 		}
 
 		else {
@@ -1347,9 +1323,27 @@ static int PM_FootstepForSurface( void ) {
 
 /*
 ================
+PM_AddFootstepEvent
+
+Queues a footstep event for the current surface, unless the surface or class
+produced no event (EV_NONE).
+================
+*/
+static void PM_AddFootstepEvent( int eventParm ) {
+	int event = PM_FootstepForSurface();
+
+	if ( event == EV_NONE ) {
+		return;
+	}
+
+	BG_AddPredictableEventToPlayerstate( event, eventParm, pm->ps );
+}
+
+/*
+================
 PM_FootprintForSurface
 
-Returns an event number apropriate for the groundsurface
+Returns qtrue if the ground surface should show footprints
 ================
 */
 static qboolean PM_FootprintForSurface( void ) {
@@ -1387,6 +1381,10 @@ static void PM_CrashLand( void ) {
 	dist = pm->ps->origin[2] - pml.previous_origin[2];
 	vel	 = pml.previous_velocity[2];
 	acc	 = -pm->ps->gravity;
+	if ( acc == 0 ) {
+		// No acceleration: the landing-time solution below divides by it.
+		return;
+	}
 
 	a = acc / 2;
 	b = vel;
@@ -1463,9 +1461,9 @@ static void PM_CrashLand( void ) {
 			PM_AddEvent( EV_FALL_SHORT ); // RR2DO2: falling without damage
 		} else {
 			if ( PM_FootprintForSurface() ) {
-				BG_AddPredictableEventToPlayerstate( PM_FootstepForSurface(), 1, pm->ps ); // RR2DO2: add footprints
+				PM_AddFootstepEvent( 1 ); // RR2DO2: add footprints
 			} else {
-				PM_AddEvent( PM_FootstepForSurface() );
+				PM_AddFootstepEvent( 0 );
 			}
 		}
 	}
@@ -1542,7 +1540,7 @@ static void PM_GroundTraceMissed( void ) {
 	//	vec3_t		point;
 
 	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
-		pm->ps->pm_flags &= ~PMF_JUMP_HELD; // ✅ Allow jumping again when landing
+		pm->ps->pm_flags &= ~PMF_JUMP_HELD; // allow jumping again after landing
 											// we just transitioned into freefall
 	}
 
@@ -1589,7 +1587,7 @@ static void PM_GroundTrace( void ) {
 	pml.previous_walking = pm->ps->groundEntityNum != ENTITYNUM_NONE;
 
 	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
-		pm->ps->pm_flags &= ~PMF_JUMP_HELD; // ✅ Allow jumping again when landing
+		pm->ps->pm_flags &= ~PMF_JUMP_HELD; // allow jumping again after landing
 	}
 
 	// do something corrective if the trace starts in a solid...
@@ -1872,12 +1870,12 @@ static void PM_Footsteps( void ) {
 	old				 = pm->ps->bobCycle;
 	pm->ps->bobCycle = ( int )( old + bobmove * pml.msec ) & 255;
 
-	// if we just crossed a cycle boundary, play an apropriate footstep event
+	// if we just crossed a cycle boundary, play an appropriate footstep event
 	if ( ( ( old + 64 ) ^ ( pm->ps->bobCycle + 64 ) ) & 128 ) {
 		if ( pm->waterlevel == 0 ) {
 			if ( PM_FootprintForSurface() ) {
 				if ( footstep && !pm->noFootsteps ) {
-					BG_AddPredictableEventToPlayerstate( PM_FootstepForSurface(), 1, pm->ps ); // RR2DO2: add footprints
+					PM_AddFootstepEvent( 1 ); // RR2DO2: add footprints
 				} else {
 					BG_AddPredictableEventToPlayerstate( EV_FOOTSTEP, 2,
 														 pm->ps ); // RR2DO2: add footprints but no sound
@@ -1885,7 +1883,7 @@ static void PM_Footsteps( void ) {
 			} else {
 				// on ground will only play sounds if running
 				if ( footstep && !pm->noFootsteps ) {
-					PM_AddEvent( PM_FootstepForSurface() );
+					PM_AddFootstepEvent( 0 );
 				}
 			}
 		} else if ( pm->waterlevel == 1 ) {
@@ -2009,14 +2007,12 @@ PM_BeginWeaponReload
 */
 static void PM_BeginWeaponReload( void ) {
 	bg_q3f_weapon_t *wp;
-	float			 reloadtime;
+
 	PM_AddEvent( EV_COCK_WEAPON );
 	pm->ps->weaponstate = WEAPON_RDROPPING;
 
-	wp		   = BG_Q3F_GetWeapon( pm->ps->weapon );
-	reloadtime = wp->clipsize > 0 ? wp->reloadtime / wp->clipsize
-								  : wp->reloadtime; //(wp->reloadtime)*((float)(ammo-curammo)/(float)ammo);
-	pm->ps->weaponTime += reloadtime;
+	wp = BG_Q3F_GetWeapon( pm->ps->weapon );
+	pm->ps->weaponTime += BG_Q3F_GetReloadStepTime( wp );
 
 	pm->ps->stats[STAT_Q3F_FLAGS] &= ~( 1 << Q3F_WEAPON_RELOAD ); // Reset Flag
 	PM_ForceTorsoAnim( PM_GetReloadAnim( pm->ps->weapon, pm->ps->persistant[PERS_CURRCLASS] ) );
@@ -2029,15 +2025,11 @@ static void PM_BeginWeaponReload( void ) {
 PM_FinishWeaponReload		-- JT
 ===============
 */
-#ifdef CGAME
-// RR2DO2 - ugly
-void CG_Q3F_EndReload( void );
-#endif
 
 static void PM_FinishWeaponReload( void ) {
 	int				 ammo;
+	int				 newammo;
 	int				 curammo;
-	float			 reloadtime;
 	bg_q3f_weapon_t *wp;
 	wp = BG_Q3F_GetWeapon( pm->ps->weapon );
 
@@ -2051,12 +2043,15 @@ static void PM_FinishWeaponReload( void ) {
 
 	// Not actually done reloading singly - go back to RDROPPING
 	if ( curammo < wp->clipsize && curammo < pm->ps->ammo[wp->ammotype] && pm->ps->ammo[wp->ammotype] >= wp->numammo ) {
-		reloadtime		   = wp->clipsize > 0 ? wp->reloadtime / wp->clipsize
-											  : wp->reloadtime; //(wp->reloadtime)*((float)(ammo-curammo)/(float)ammo);
-		pm->ps->weaponTime = reloadtime;
-		Q3F_SetClipValue( pm->ps->weapon, curammo + ammo, pm->ps );
+		pm->ps->weaponTime = BG_Q3F_GetReloadStepTime( wp );
 
-		if ( ( curammo + ammo >= wp->clipsize ) || ( curammo + ammo >= pm->ps->ammo[wp->ammotype] ) ) {
+		newammo = curammo + ammo;
+		if ( newammo > wp->clipsize ) {
+			newammo = wp->clipsize;
+		}
+		Q3F_SetClipValue( pm->ps->weapon, newammo, pm->ps );
+
+		if ( newammo >= wp->clipsize || newammo >= pm->ps->ammo[wp->ammotype] ) {
 			// Finished reloading so transition to the next state immediately
 			pm->ps->weaponTime = 0;
 		}
@@ -2067,11 +2062,7 @@ static void PM_FinishWeaponReload( void ) {
 		pm->ps->weaponTime	= 0;
 		PM_StartTorsoAnim( PM_GetIdleAnim( pm->ps->weapon, pm->ps->persistant[PERS_CURRCLASS] ) );
 		pm->ps->torsoTimer = 0;
-
-#ifdef CGAME
-		// RR2DO2 - ugly
-		CG_Q3F_EndReload();
-#endif
+		pm->retflags |= PMRF_RELOAD_END;
 	}
 }
 
@@ -2109,6 +2100,7 @@ Generates weapon events and modifes the weapon counter
 */
 static void PM_Weapon( void ) {
 	int					  addTime;
+	int					  itemNum;
 	int					  q3f_ammo_type;
 	int					  curammo;
 	bg_q3f_playerclass_t *cls;
@@ -2140,12 +2132,17 @@ static void PM_Weapon( void ) {
 
 	if ( pm->cmd.buttons & BUTTON_USE_HOLDABLE ) {
 		if ( !( pm->ps->pm_flags & PMF_USE_ITEM_HELD ) ) {
-			if ( bg_itemlist[pm->ps->stats[STAT_HOLDABLE_ITEM]].giTag == HI_MEDKIT &&
-				 pm->ps->stats[STAT_HEALTH] >= cls->maxhealth ) {
+			itemNum = pm->ps->stats[STAT_HOLDABLE_ITEM];
+			if ( itemNum < 0 || itemNum >= bg_numItems ) {
+				// Corrupt holdable slot: ignore the press instead of reading
+				// outside bg_itemlist.
+				return;
+			}
+			if ( bg_itemlist[itemNum].giTag == HI_MEDKIT && pm->ps->stats[STAT_HEALTH] >= cls->maxhealth ) {
 				// don't use medkit if at max health
 			} else {
 				pm->ps->pm_flags |= PMF_USE_ITEM_HELD;
-				PM_AddEvent( EV_USE_ITEM0 + bg_itemlist[pm->ps->stats[STAT_HOLDABLE_ITEM]].giTag );
+				PM_AddEvent( EV_USE_ITEM0 + bg_itemlist[itemNum].giTag );
 				pm->ps->stats[STAT_HOLDABLE_ITEM] = 0;
 			}
 			return;
@@ -2164,6 +2161,9 @@ static void PM_Weapon( void ) {
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
 		pm->ps->weaponTime -= pml.msec;
+		if ( pm->ps->weaponTime < 0 ) {
+			pm->ps->weaponTime = 0;
+		}
 	}
 
 	// check for weapon change
@@ -2223,11 +2223,15 @@ static void PM_Weapon( void ) {
 	}
 	// <- JT
 
+	// WP_NONE is not expected in normal play.  The historical recovery is
+	// intentionally disabled; re-enable it if a source of WP_NONE shows up.
+	/*
 	if ( ( pm->ps->weapon == WP_NONE ) && ( pm->ps->weaponstate != WEAPON_READY ) ) {
 		Com_Printf( "DrEvil, your bot has no weapon!!??\n" );
 		pm->ps->weapon = WP_AXE;
 		// return;
 	}
+	*/
 
 	if ( pm->ps->weaponstate == WEAPON_RAISING || pm->ps->weaponstate == WEAPON_RRAISING ) {
 		pm->ps->weaponstate = WEAPON_READY;
@@ -2339,21 +2343,11 @@ static void PM_Weapon( void ) {
 
 	// JT - At this point... we want to fire.
 
-	// RR2DO2 sniperrifle
+	// RR2DO2: the sniper rifle cannot fire while not on the ground.  Do not
+	// queue a fire event here; the server rejects the shot, so it would only
+	// play a misleading dry-fire effect.
 	if ( pm->ps->groundEntityNum == ENTITYNUM_NONE && pm->ps->weapon == WP_SNIPER_RIFLE ) {
-		if ( pm->ps->weaponstate != WEAPON_STARTED ) { // JT - Don't override 'started' as a state.
-			pm->ps->weaponstate = WEAPON_FIRING;
-		}
-		addTime = wp->firetime;
-		if ( pm->ps->stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_TRANQ ) ) {
-			addTime *= 2;
-		}
-		if ( pm->ps->powerups[PW_HASTE] ) {
-			addTime /= 1.3;
-		}
-		pm->ps->weaponTime = addTime;
-		PM_AddEvent( EV_FIRE_WEAPON ); // RR2DO2: we try to... but...
-		return;						   // RR2DO2: Can't fire rifle when not on ground
+		return;
 	}
 
 	// JT ->
@@ -2393,17 +2387,18 @@ static void PM_Weapon( void ) {
 	}
 
 	/* Check for auto reloading with clipped weapons */
-	if ( !Q3F_GetClipValue( pm->ps->weapon, pm->ps ) &&
-		 wp->clipsize ) // JT - If we're out of clip... do the nasty thing.
-	{
-		// canabis, check if we have reload on firing enabled
-		if ( pm->autoreload > 0 ) {
-			PM_BeginWeaponReload();
-		} else {
-			pm->ps->weaponTime += 300; // Slight delay for the next check
-			PM_AddEvent( EV_COCK_WEAPON );
+	if ( wp->clipsize ) {
+		curammo = Q3F_GetClipValue( pm->ps->weapon, pm->ps );
+		if ( curammo < wp->numammo ) {
+			// canabis, check if we have reload on firing enabled
+			if ( pm->autoreload > 0 ) {
+				PM_BeginWeaponReload();
+			} else {
+				pm->ps->weaponTime += 300; // Slight delay for the next check
+				PM_AddEvent( EV_COCK_WEAPON );
+			}
+			return;
 		}
-		return;
 	}
 
 	// JT: Don't allow the fire anim if you're trying to move.
@@ -2715,7 +2710,7 @@ static void PM_DropTimers( void ) {
 PM_UpdateViewAngles
 
 This can be used as another entry point when only the viewangles
-are being updated isntead of a full move
+are being updated instead of a full move
 ================
 */
 void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
@@ -2754,6 +2749,51 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 }
 
 /*
+==================
+PM_NormalizeCommand
+
+Sanitizes client input before it reaches the weapon and animation code.  Called
+for full movement frames and for overlapping pmove_fixed frames so both paths
+apply the same button filtering.
+==================
+*/
+static void PM_NormalizeCommand( pmove_t *pmove ) {
+	// make sure walking button is clear if they are running, to avoid
+	// proxy no-footsteps cheats
+	if ( abs( pmove->cmd.forwardmove ) > 64 || abs( pmove->cmd.rightmove ) > 64 ) {
+		pmove->cmd.buttons &= ~BUTTON_WALKING;
+	}
+
+	// set the talk balloon flag
+	if ( pmove->cmd.buttons & BUTTON_TALK ) {
+		pmove->ps->eFlags |= EF_TALK;
+	} else {
+		pmove->ps->eFlags &= ~EF_TALK;
+	}
+
+	pmove->ps->eFlags &= ~EF_FIRING;
+
+	// clear the respawned flag if attack and use are cleared
+	if ( pmove->ps->stats[STAT_HEALTH] > 0 && !( pmove->cmd.buttons & ( BUTTON_ATTACK | BUTTON_USE_HOLDABLE ) ) &&
+		 pmove->cmd.upmove < 10 ) {
+		pmove->ps->pm_flags &= ~PMF_RESPAWNED;
+	}
+
+	// if talk button is down, disallow all other input
+	// this is to prevent any possible intercept proxy from
+	// adding fake talk balloons
+	if ( pmove->cmd.buttons & BUTTON_TALK ) {
+		// keep the talk button set though for when the same cmd is used
+		// multiple times in Pmove
+		pmove->cmd.buttons	   = BUTTON_TALK;
+		pmove->cmd.wbuttons	   = 0;
+		pmove->cmd.forwardmove = 0;
+		pmove->cmd.rightmove   = 0;
+		pmove->cmd.upmove	   = 0;
+	}
+}
+
+/*
 ================
 PmoveSingle
 
@@ -2777,39 +2817,7 @@ static void PmoveSingle( pmove_t *pmove ) {
 		pm->tracemask &= ~CONTENTS_BODY; // corpses can fly through bodies
 	}
 
-	// make sure walking button is clear if they are running, to avoid
-	// proxy no-footsteps cheats
-	if ( abs( pm->cmd.forwardmove ) > 64 || abs( pm->cmd.rightmove ) > 64 ) {
-		pm->cmd.buttons &= ~BUTTON_WALKING;
-	}
-
-	// set the talk balloon flag
-	if ( pm->cmd.buttons & BUTTON_TALK ) {
-		pm->ps->eFlags |= EF_TALK;
-	} else {
-		pm->ps->eFlags &= ~EF_TALK;
-	}
-
-	pm->ps->eFlags &= ~EF_FIRING;
-
-	// clear the respawned flag if attack and use are cleared
-	if ( pm->ps->stats[STAT_HEALTH] > 0 && !( pm->cmd.buttons & ( BUTTON_ATTACK | BUTTON_USE_HOLDABLE ) ) &&
-		 pm->cmd.upmove < 10 ) {
-		pm->ps->pm_flags &= ~PMF_RESPAWNED;
-	}
-
-	// if talk button is down, dissallow all other input
-	// this is to prevent any possible intercept proxy from
-	// adding fake talk balloons
-	if ( pmove->cmd.buttons & BUTTON_TALK ) {
-		// keep the talk button set tho for when the cmd.serverTime > 66 msec
-		// and the same cmd is used multiple times in Pmove
-		pmove->cmd.buttons	   = BUTTON_TALK;
-		pmove->cmd.wbuttons	   = 0;
-		pmove->cmd.forwardmove = 0;
-		pmove->cmd.rightmove   = 0;
-		pmove->cmd.upmove	   = 0;
-	}
+	PM_NormalizeCommand( pmove );
 
 	// clear all pmove local vars
 	memset( &pml, 0, sizeof( pml ) );
@@ -2973,6 +2981,7 @@ static void PmoveFixedPartial( pmove_t *pmove ) {
 	pm = pmove;
 	memset( &pml, 0, sizeof( pml ) ); // Paranoia beyond clearing msec
 
+	PM_NormalizeCommand( pmove );
 	PM_UpdateViewAngles( pm->ps, &pm->cmd );
 
 	// Mirror PmoveSingle's early-outs: these states never reach animation or
@@ -3007,6 +3016,21 @@ static inline int RoundUp( int x, int d ) { return ( ( x / d ) * d ) + d - 1; }
 
 void Pmove( pmove_t *pmove ) {
 	int end, final;
+
+	// retflags is in/out: preserve the caller's input bits and clear the
+	// result bits from any previous call.
+	pmove->retflags &= ~PMRF_OUTPUT_BITS;
+
+	// Callers clamp these, but keep Pmove safe for standalone users: a zero
+	// pmove_msec divides by zero in RoundUp, and values above PmoveSingle's
+	// 200 ms clamp would advance commandTime without simulating the time.
+	if ( pmove->pmove_fixed ) {
+		if ( pmove->pmove_msec < 1 ) {
+			pmove->pmove_msec = 1;
+		} else if ( pmove->pmove_msec > 200 ) {
+			pmove->pmove_msec = 200;
+		}
+	}
 
 	final = end = pmove->cmd.serverTime;
 

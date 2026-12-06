@@ -233,6 +233,10 @@ typedef enum {
 #define PMRF_SKIP_TAUNT	   0x00001 // Done a taunt this pmove
 #define PMRF_DONE_TAUNT	   0x00002 // Done a taunt this pmove
 #define PMRF_PMOVE_PARTIAL 0x00004 // PMOVE_FIXED frame that didn't update position
+#define PMRF_RELOAD_END	   0x00008 // Reload finished this pmove
+
+#define PMRF_INPUT_BITS	 PMRF_SKIP_TAUNT
+#define PMRF_OUTPUT_BITS ( PMRF_DONE_TAUNT | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END )
 
 #define MAXTOUCH 32
 typedef struct {
@@ -278,7 +282,7 @@ typedef struct {
 	// rr2do2: agentclass
 	int agentclass;
 
-	// canabis: return flags for some stuff
+	// in: PMRF_SKIP_TAUNT; out: PMRF_* result bits, cleared by Pmove
 	int retflags;
 
 	int autoreload; // Autoreload: 1 = reload automatically all the time TF2 style, 2 = reload when clicking when clip
@@ -573,12 +577,12 @@ typedef enum {
 // gitem_t->type
 typedef enum {
 	IT_BAD = 0,
-	IT_WEAPON,	 // EFX: rotate + upscale + minlight
-	IT_AMMO,	 // EFX: rotate
-	IT_ARMOR,	 // EFX: rotate + minlight
-	IT_HEALTH,	 // EFX: static external sphere + rotating internal
-	IT_POWERUP,	 // instant on, timer based
-				 // EFX: rotate + external ring that rotates
+	IT_WEAPON,	// EFX: rotate + upscale + minlight
+	IT_AMMO,	// EFX: rotate
+	IT_ARMOR,	// EFX: rotate + minlight
+	IT_HEALTH,	// EFX: static external sphere + rotating internal
+	IT_POWERUP, // instant on, timer based
+				// EFX: rotate + external ring that rotates
 	IT_HOLDABLE, // single use, holdable item
 	IT_PERSISTANT_POWERUP,
 	// EFX: rotate + bob

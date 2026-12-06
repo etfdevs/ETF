@@ -551,10 +551,267 @@ static void TestReloadTimings( void ) {
 	printf( "  supershotgun full reload: %d ms (reloadtime %d, clip %d, numammo %d)\n", superShotgunTime,
 			BG_Q3F_GetWeapon( WP_SUPERSHOTGUN )->reloadtime, BG_Q3F_GetWeapon( WP_SUPERSHOTGUN )->clipsize,
 			BG_Q3F_GetWeapon( WP_SUPERSHOTGUN )->numammo );
+
+	CHECK( shotgunTime >= BG_Q3F_GetWeapon( WP_SHOTGUN )->reloadtime );
+	CHECK( shotgunTime < BG_Q3F_GetWeapon( WP_SHOTGUN )->reloadtime + 200 );
+	CHECK( superShotgunTime >= BG_Q3F_GetWeapon( WP_SUPERSHOTGUN )->reloadtime );
+	CHECK( superShotgunTime < BG_Q3F_GetWeapon( WP_SUPERSHOTGUN )->reloadtime + 200 );
+}
+
+static void TestTalkSuppressesInputPartialFrames( void ) {
+	int elapsed;
+
+	// Under pmove_fixed most 1 ms commands are partial frames.  The talk
+	// button must still suppress attack there.
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+	pm.pmove_fixed = 1;
+	pm.pmove_msec  = 8;
+
+	for ( elapsed = 0; elapsed < 300; elapsed++ ) {
+		Step( 1, BUTTON_TALK | BUTTON_ATTACK, 0, 0, 0 );
+	}
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.ammo[AMMO_NAILS] == 200 );
+	CHECK( ps.weaponstate == WEAPON_READY );
+
+	// And it must suppress reload requests too.
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SHOTGUN, 4, &ps );
+	pm.pmove_fixed = 1;
+	pm.pmove_msec  = 8;
+
+	for ( elapsed = 0; elapsed < 64; elapsed++ ) {
+		Step( 1, BUTTON_TALK, WBUTTON_RELOAD, 0, 0 );
+	}
+	CHECK( ps.weaponstate == WEAPON_READY );
+	CHECK( Q3F_GetClipValue( WP_SHOTGUN, &ps ) == 4 );
+}
+
+static void TestClipUnderflowGuard( void ) {
+	// A super shotgun shell counts as numammo 2.  A clip of 1 must not fire
+	// (which used to subtract 2 and wrap the clip to 127).
+	ResetPlayer( WP_SUPERSHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SUPERSHOTGUN, 1, &ps );
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 0 );
+	CHECK( Q3F_GetClipValue( WP_SUPERSHOTGUN, &ps ) == 1 );
+	CHECK( ps.ammo[AMMO_SHELLS] == 50 );
+
+	// With autoreload on, the same state starts a reload instead.
+	ResetPlayer( WP_SUPERSHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SUPERSHOTGUN, 1, &ps );
+	pm.autoreload = 1;
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( Q3F_GetClipValue( WP_SUPERSHOTGUN, &ps ) == 1 );
+}
+
+static void TestRetflagsCleared( void ) {
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+
+	pm.retflags		  = PMRF_SKIP_TAUNT | PMRF_DONE_TAUNT | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END;
+	pm.cmd			  = cmd;
+	pm.cmd.serverTime = 8;
+	Pmove( &pm );
+
+	CHECK( ( pm.retflags & PMRF_OUTPUT_BITS ) == 0 );
+	CHECK( pm.retflags & PMRF_SKIP_TAUNT );
+}
+
+static void TestReloadEndRetflag( void ) {
+	qboolean sawReloadEnd = qfalse;
+	int		 elapsed	  = 0;
+
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SHOTGUN, 7, &ps );
+
+	Step( 8, 0, WBUTTON_RELOAD, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( ( pm.retflags & PMRF_RELOAD_END ) == 0 );
+
+	while ( elapsed < 1000 && !sawReloadEnd ) {
+		Step( 8, 0, 0, 0, 0 );
+		elapsed += 8;
+		if ( pm.retflags & PMRF_RELOAD_END ) {
+			sawReloadEnd = qtrue;
+		}
+	}
+
+	CHECK( sawReloadEnd );
+	CHECK( Q3F_GetClipValue( WP_SHOTGUN, &ps ) == 8 );
+}
+
+static void TestReloadStepTime( void ) {
+	// Per-step time must account for the rounds loaded per step (numammo).
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SHOTGUN, 0, &ps );
+	Step( 8, 0, WBUTTON_RELOAD, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( ps.weaponTime == 250 );
+
+	ResetPlayer( WP_SUPERSHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SUPERSHOTGUN, 0, &ps );
+	Step( 8, 0, WBUTTON_RELOAD, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( ps.weaponTime == 375 );
+
+	ResetPlayer( WP_GRENADE_LAUNCHER, Q3F_CLASS_GRENADIER );
+	Q3F_SetClipValue( WP_GRENADE_LAUNCHER, 0, &ps );
+	Step( 8, 0, WBUTTON_RELOAD, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( ps.weaponTime == 666 );
+}
+
+static void TestReloadClampsClip( void ) {
+	ResetPlayer( WP_SUPERSHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SUPERSHOTGUN, 15, &ps );
+
+	Step( 8, 0, WBUTTON_RELOAD, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+
+	RunReloadUntilReady( WP_SUPERSHOTGUN, 2000 );
+	CHECK( ps.weaponstate == WEAPON_READY );
+	CHECK( Q3F_GetClipValue( WP_SUPERSHOTGUN, &ps ) == 16 );
+}
+
+static void TestSniperAirborneDoesNotFire( void ) {
+	ResetPlayer( WP_SNIPER_RIFLE, Q3F_CLASS_SOLDIER );
+	ps.origin[2]   = 100; // out of ground-trace range
+	ps.weaponstate = WEAPON_AIMING;
+	ps.eFlags |= EF_Q3F_AIMING;
+
+	Step( 8, 0, 0, 0, 0 );
+
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.weaponstate == WEAPON_READY );
+	CHECK( ( ps.eFlags & EF_Q3F_AIMING ) == 0 );
+}
+
+static void TestZeroPmoveMsec( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+	pm.pmove_fixed = 1;
+	pm.pmove_msec  = 0;
+
+	Step( 8, 0, 0, 0, 0 );
+
+	CHECK( pm.pmove_msec == 1 );
+	CHECK( ps.commandTime == 8 );
+	CHECK( ps.weaponstate == WEAPON_READY );
+}
+
+static void TestHoldableBounds( void ) {
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+
+	// The test stub has a single-entry bg_itemlist; an out-of-range holdable
+	// slot must be ignored rather than read.
+	ps.stats[STAT_HOLDABLE_ITEM] = 1;
+	Step( 8, BUTTON_USE_HOLDABLE, 0, 0, 0 );
+	CHECK( ps.stats[STAT_HOLDABLE_ITEM] == 1 );
+	CHECK( ( ps.pm_flags & PMF_USE_ITEM_HELD ) == 0 );
+	CHECK( ps.weaponstate == WEAPON_READY );
+
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	ps.stats[STAT_HOLDABLE_ITEM] = -1;
+	Step( 8, BUTTON_USE_HOLDABLE, 0, 0, 0 );
+	CHECK( ps.stats[STAT_HOLDABLE_ITEM] == -1 );
+	CHECK( ( ps.pm_flags & PMF_USE_ITEM_HELD ) == 0 );
+}
+
+static void TestReloadAnimScale( void ) {
+	animation_t		 anim;
+	float			 scale;
+	bg_q3f_weapon_t *grenade	  = BG_Q3F_GetWeapon( WP_GRENADE_LAUNCHER );
+	bg_q3f_weapon_t *rocket		  = BG_Q3F_GetWeapon( WP_ROCKET_LAUNCHER );
+	bg_q3f_weapon_t *shotgun	  = BG_Q3F_GetWeapon( WP_SHOTGUN );
+	bg_q3f_weapon_t *superShotgun = BG_Q3F_GetWeapon( WP_SUPERSHOTGUN );
+
+	CHECK( BG_Q3F_GetReloadStepTime( shotgun ) == 250 );
+	CHECK( BG_Q3F_GetReloadStepTime( superShotgun ) == 375 );
+	CHECK( BG_Q3F_GetReloadStepTime( grenade ) == 666 );
+
+	// Grenade/pipe: 16 frames at 24 fps (41 ms) is a 656 ms per-shell loop.
+	memset( &anim, 0, sizeof( anim ) );
+	anim.animNumber = grenade->animNumber[2];
+	anim.numFrames	= 16;
+	anim.loopFrames = 16;
+	anim.frameLerp	= 41;
+	CHECK( BG_Q3F_GetReloadAnimScale( grenade, grenade, &anim, &scale ) );
+	CHECK( fabs( scale - 656.0f / 666.0f ) < 0.001f );
+
+	// Rocket: 16 frames at 15 fps (66 ms) is a 1056 ms per-shell loop.
+	memset( &anim, 0, sizeof( anim ) );
+	anim.animNumber = rocket->animNumber[2];
+	anim.numFrames	= 16;
+	anim.loopFrames = 16;
+	anim.frameLerp	= 66;
+	CHECK( BG_Q3F_GetReloadAnimScale( rocket, rocket, &anim, &scale ) );
+	CHECK( fabs( scale - 1056.0f / 1000.0f ) < 0.001f );
+
+	// Shotgun: 30 frames at 13 fps (76 ms) is a full-clip one-shot.
+	memset( &anim, 0, sizeof( anim ) );
+	anim.animNumber = shotgun->animNumber[2];
+	anim.numFrames	= 30;
+	anim.frameLerp	= 76;
+	CHECK( BG_Q3F_GetReloadAnimScale( shotgun, shotgun, &anim, &scale ) );
+	CHECK( fabs( scale - 2280.0f / 2000.0f ) < 0.001f );
+
+	// Super shotgun: 30 frames at 9 fps (111 ms) is a full-clip one-shot.
+	memset( &anim, 0, sizeof( anim ) );
+	anim.animNumber = superShotgun->animNumber[2];
+	anim.numFrames	= 30;
+	anim.frameLerp	= 111;
+	CHECK( BG_Q3F_GetReloadAnimScale( superShotgun, superShotgun, &anim, &scale ) );
+	CHECK( fabs( scale - 3330.0f / 3000.0f ) < 0.001f );
+
+	// Recon shotgun: 30 frames at 12 fps (83 ms) loops the whole clip, so it
+	// scales to the full reload rather than to a single step.
+	memset( &anim, 0, sizeof( anim ) );
+	anim.animNumber = shotgun->animNumber[2];
+	anim.numFrames	= 30;
+	anim.loopFrames = 30;
+	anim.frameLerp	= 83;
+	CHECK( BG_Q3F_GetReloadAnimScale( shotgun, shotgun, &anim, &scale ) );
+	CHECK( fabs( scale - 2490.0f / 2000.0f ) < 0.001f );
+
+	// Non-reload animations are not scaled.
+	anim.animNumber = ANI_WEAPON_GLAUNCHER_IDLE;
+	CHECK( !BG_Q3F_GetReloadAnimScale( grenade, grenade, &anim, &scale ) );
+}
+
+static void TestWeaponAnimHelpers( void ) {
+	CHECK( PM_GetIdleAnim( WP_AXE, Q3F_CLASS_AGENT ) == ANI_WEAPON_KNIFE_IDLE );
+	CHECK( PM_GetAttackAnim( WP_AXE, Q3F_CLASS_AGENT ) == ANI_WEAPON_KNIFE_ATTACK );
+	CHECK( PM_GetReloadAnim( WP_AXE, Q3F_CLASS_AGENT ) == ANI_WEAPON_KNIFE_IDLE );
+
+	CHECK( PM_GetIdleAnim( WP_AXE, Q3F_CLASS_PARAMEDIC ) == ANI_WEAPON_SYRINGE_IDLE );
+	CHECK( PM_GetAttackAnim( WP_AXE, Q3F_CLASS_PARAMEDIC ) == ANI_WEAPON_SYRINGE_ATTACK );
+	CHECK( PM_GetReloadAnim( WP_AXE, Q3F_CLASS_PARAMEDIC ) == ANI_WEAPON_SYRINGE_IDLE );
+
+	CHECK( PM_GetIdleAnim( WP_AXE, Q3F_CLASS_ENGINEER ) == ANI_WEAPON_WRENCH_IDLE );
+	CHECK( PM_GetAttackAnim( WP_AXE, Q3F_CLASS_ENGINEER ) == ANI_WEAPON_WRENCH_ATTACK );
+	CHECK( PM_GetReloadAnim( WP_AXE, Q3F_CLASS_ENGINEER ) == ANI_WEAPON_WRENCH_IDLE );
+
+	CHECK( PM_GetIdleAnim( WP_AXE, Q3F_CLASS_SOLDIER ) == ANI_WEAPON_AXE_IDLE );
+	CHECK( PM_GetAttackAnim( WP_AXE, Q3F_CLASS_SOLDIER ) == ANI_WEAPON_AXE_ATTACK );
+	CHECK( PM_GetReloadAnim( WP_AXE, Q3F_CLASS_SOLDIER ) == ANI_WEAPON_AXE_IDLE );
+
+	CHECK( PM_GetIdleAnim( WP_SHOTGUN, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_SHOTGUN )->animNumber[0] );
+	CHECK( PM_GetAttackAnim( WP_SHOTGUN, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_SHOTGUN )->animNumber[1] );
+	CHECK( PM_GetReloadAnim( WP_SHOTGUN, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_SHOTGUN )->animNumber[2] );
+
+	// Invalid weapon numbers must not index the weapon table out of bounds.
+	CHECK( PM_GetIdleAnim( WP_NUM_WEAPONS, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_NONE )->animNumber[0] );
+	CHECK( PM_GetIdleAnim( -1, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_NONE )->animNumber[0] );
 }
 
 int main( void ) {
 	printf( "ETF pmove weapon/reload tests\n" );
+
+	printf( "weapon animation helpers\n" );
+	TestWeaponAnimHelpers();
+	printf( "reload animation scale\n" );
+	TestReloadAnimScale();
 
 	printf( "taunt done flag\n" );
 	TestTauntDoneFlag();
@@ -573,6 +830,24 @@ int main( void ) {
 	TestFireRateTauntHighFpsFixed();
 	printf( "noclip does not fire\n" );
 	TestNoclipDoesNotFire();
+	printf( "talk suppresses partial-frame input\n" );
+	TestTalkSuppressesInputPartialFrames();
+	printf( "zero pmove_msec\n" );
+	TestZeroPmoveMsec();
+	printf( "holdable bounds\n" );
+	TestHoldableBounds();
+	printf( "clip underflow guard\n" );
+	TestClipUnderflowGuard();
+	printf( "reload clamps clip\n" );
+	TestReloadClampsClip();
+	printf( "retflags clear\n" );
+	TestRetflagsCleared();
+	printf( "reload end retflag\n" );
+	TestReloadEndRetflag();
+	printf( "reload step time\n" );
+	TestReloadStepTime();
+	printf( "sniper airborne does not fire\n" );
+	TestSniperAirborneDoesNotFire();
 	printf( "reload completes\n" );
 	TestReloadCompletes();
 	printf( "reload animations\n" );
