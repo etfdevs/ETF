@@ -2253,22 +2253,26 @@ void G_RunEntities( void ) {
 
 		switch ( ent->s.eType ) {
 			case ET_MISSILE: {
+				int missileStartTime = level.previousTime;
+
 				if ( ent->antilag_time ) {
 					int snap_ms = 1000 / sv_fps.integer;
 					int prestep = ent->s.pos.trTime - projectile_now;
 					int steps = ( projectile_now - ent->antilag_time ) / snap_ms, rs = 0;
 					ent->s.pos.trTime = ent->antilag_time + prestep;
+					missileStartTime  = ent->s.pos.trTime;
 
 					while ( steps > 0 ) {
 						int now = projectile_now - steps * snap_ms;
 						G_TimeShiftAllClients( now, ent->parent );
-						G_RunMissile( ent, now );
+						G_RunMissile( ent, now, missileStartTime );
 
 						if ( !ent->inuse ) {
 							break;
 						}
 
-						rs = 1;
+						missileStartTime = now;
+						rs				 = 1;
 						steps--;
 					}
 					ent->antilag_time = 0;
@@ -2278,7 +2282,7 @@ void G_RunEntities( void ) {
 				}
 
 				if ( ent->inuse ) {
-					G_RunMissile( ent, level.time );
+					G_RunMissile( ent, level.time, missileStartTime );
 				}
 				break;
 			}

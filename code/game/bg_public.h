@@ -877,12 +877,18 @@ char			  *_MS_FixColour( char *ptr, int colour );
 
 #define MISSILE_PRESTEP_TIME 50
 
-#define PROJ_SPEED_NAPALM 1100
-#define PROJ_SPEED_ROCKET 1200
-#define PROJ_SPEED_NG	  1250
-#define PROJ_SPEED_SNG	  1500
-#define PROJ_SPEED_RAIL	  2500
-#define PROJ_SPEED_DART	  1500
+// Predicted projectile correction flags (server->client "projfix" command)
+#define PROJFIX_REMOVE 1
+#define PROJFIX_STATE  2
+
+#define PROJ_SPEED_NAPALM  1100
+#define PROJ_SPEED_ROCKET  1200
+#define PROJ_SPEED_GRENADE 650
+#define PROJ_SPEED_PIPE	   650
+#define PROJ_SPEED_NG	   1250
+#define PROJ_SPEED_SNG	   1500
+#define PROJ_SPEED_RAIL	   2500
+#define PROJ_SPEED_DART	   1500
 
 #define MAX_LATENT_CMDS 64
 

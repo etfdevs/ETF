@@ -697,6 +697,29 @@ static void CG_ServerCommand( void ) {
 		return;
 	}
 
+	if ( !strcmp( cmd, "projfix" ) ) {
+		vec3_t origin, velocity;
+		int	   weapon, fireTime, flags, trType;
+
+		if ( trap_Argc() < 11 ) {
+			return;
+		}
+
+		weapon		= Q_atoi( CG_Argv( 1 ) );
+		fireTime	= Q_atoi( CG_Argv( 2 ) );
+		flags		= Q_atoi( CG_Argv( 3 ) );
+		origin[0]	= Q_atof( CG_Argv( 4 ) );
+		origin[1]	= Q_atof( CG_Argv( 5 ) );
+		origin[2]	= Q_atof( CG_Argv( 6 ) );
+		velocity[0] = Q_atof( CG_Argv( 7 ) );
+		velocity[1] = Q_atof( CG_Argv( 8 ) );
+		velocity[2] = Q_atof( CG_Argv( 9 ) );
+		trType		= Q_atoi( CG_Argv( 10 ) );
+
+		CG_CorrectPredictedMissile( weapon, fireTime, flags, origin, velocity, trType );
+		return;
+	}
+
 	if ( !strcmp( cmd, "tplaystring" ) ) {
 		char strbuff[MAX_STRING_CHARS];
 		if ( cg_teamChatSounds.integer >= 2 ) {

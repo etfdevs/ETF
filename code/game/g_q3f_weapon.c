@@ -1021,6 +1021,8 @@ void G_ExplodePipe( gentity_t *ent ) {
 	SnapVector( origin );
 	G_SetOrigin( ent, origin );
 
+	G_Q3F_SendProjectileCorrection( ent, PROJFIX_REMOVE, origin, vec3_origin, TR_STATIONARY );
+
 	// we don't have a valid direction, so just point straight up
 	dir[0] = dir[1] = 0;
 	dir[2]			= 1;

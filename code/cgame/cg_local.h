@@ -373,7 +373,9 @@ typedef struct localEntity_s {
 	struct localEntity_s *prev, *next;
 	leType_t			  leType;
 	int					  leFlags;
-	int					  pred_weapon; // For predicted ents
+	int					  pred_weapon;	  // For predicted ents
+	int					  pred_fire_time; // Client command time of the shot, for corrections
+	int					  pred_powerups;  // Powerup bits carried by the predicted missile
 
 	int	  startTime;
 	int	  endTime;
@@ -1472,6 +1474,7 @@ extern itemInfo_t	cg_items[MAX_ITEMS];
 // unlagged - client options
 // unlagged - cg_unlagged.c
 void CG_PredictWeaponEffects( centity_t *cent );
+void CG_CorrectPredictedMissile( int weapon, int fireTime, int flags, vec3_t origin, vec3_t velocity, int trType );
 void CG_AddBoundingBox( centity_t *cent, const vec3_t color );
 void CG_DrawBoundingBox( vec3_t origin, vec3_t mins, vec3_t maxs, const vec3_t color );
 

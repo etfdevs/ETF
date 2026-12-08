@@ -147,6 +147,7 @@ struct gentity_s {
 						// slothy: timestamp used for visual aid in mover
 	int timestamp2;
 	int antilag_time;
+	int pred_fire_time; // client command time of the shot, for prediction corrections
 
 	float	   angle; // set in editor, -1 = up, -2 = down
 	char	  *target;
@@ -363,6 +364,7 @@ typedef struct {
 
 	// unlagged - these correspond with variables in the userinfo string
 	int unlagged;
+	int predictWeapons; // based on cg_predictWeapons userinfo
 	int debugDelag;
 	int timeNudge;
 	int cmdTimeNudge;
@@ -857,7 +859,8 @@ void G_Q3F_RegisterTeamKill( gentity_t *attacker, gentity_t *obituary );
 //
 // g_missile.c
 //
-void G_RunMissile( gentity_t *ent, int now );
+void G_RunMissile( gentity_t *ent, int time, int startTime );
+void G_Q3F_SendProjectileCorrection( gentity_t *ent, int flags, vec3_t origin, vec3_t velocity, int trType );
 
 gentity_t *fire_flame( gentity_t *self, vec3_t start, vec3_t aimdir );
 gentity_t *fire_mapflame( gentity_t *self, vec3_t start, vec3_t aimdir );

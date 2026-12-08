@@ -79,8 +79,20 @@ void CG_PredictWeaponEffects( centity_t *cent ) {
 	} else {
 		AngleVectors( cg.predictedPlayerState.viewangles, forward, NULL, NULL );
 	}
-	VectorMA( muzzlePoint, 14, forward, muzzlePoint );
-	SnapVector( muzzlePoint );
+	if ( ent->weapon == WP_GRENADE_LAUNCHER || ent->weapon == WP_PIPELAUNCHER ) {
+		vec3_t mins = { -2, -2, -2 };
+		vec3_t maxs = { 2, 2, 2 };
+
+		// Match the server's TraceMuzzlePoint() so the projectile does not
+		// start inside a wall when hugging geometry.
+		VectorMA( muzzlePoint, 14, forward, endPoint );
+		CG_Trace( &tr, muzzlePoint, mins, maxs, endPoint, cg.predictedPlayerState.clientNum, MASK_SHOT );
+		SnapVectorTowards( tr.endpos, muzzlePoint );
+		VectorCopy( tr.endpos, muzzlePoint );
+	} else {
+		VectorMA( muzzlePoint, 14, forward, muzzlePoint );
+		SnapVector( muzzlePoint );
+	}
 
 	CG_AddPredictedMissile( ent, muzzlePoint, forward );
 

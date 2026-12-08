@@ -1063,6 +1063,10 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 		client->pers.unlagged = Q_atoi( s );
 	}
 
+	// does the player predict projectiles? (only then send projfix corrections)
+	s							= Info_ValueForKey( userinfo, "cg_predictWeapons" );
+	client->pers.predictWeapons = Q_atoi( s );
+
 	// see if the player is nudging his shots
 	s						  = Info_ValueForKey( userinfo, "cl_timeNudge" );
 	client->pers.timeNudge	  = Q_atoi( s );

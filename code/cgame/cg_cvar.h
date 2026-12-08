@@ -237,7 +237,7 @@ CG_CVAR( cg_optimizePrediction, "cg_optimizePrediction", "1", CVAR_ARCHIVE )
 CG_CVAR( cl_timeNudge, "cl_timeNudge", "0", CVAR_ARCHIVE | CVAR_USERINFO )
 CG_CVAR( cg_plOut, "cg_plOut", "0", CVAR_USERINFO | CVAR_CHEAT )
 CG_CVAR( cg_predictItems, "cg_predictItems", "1", CVAR_ARCHIVE )
-CG_CVAR( cg_predictWeapons, "cg_predictWeapons", "0", CVAR_ARCHIVE )
+CG_CVAR( cg_predictWeapons, "cg_predictWeapons", "0", CVAR_ARCHIVE | CVAR_USERINFO )
 
 CG_CVAR( cg_drawDemoRecording, "cg_drawDemoRecording", "1", CVAR_ARCHIVE )
 CG_CVAR( cg_demoLineX, "cg_demoLineX", "5", CVAR_ARCHIVE )

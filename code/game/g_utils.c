@@ -485,6 +485,10 @@ void G_FreeEntity( gentity_t *ed ) {
 		ed->free( ed );
 	}
 
+	if ( ed->s.eType == ET_MISSILE && ( ed->s.weapon == WP_GRENADE_LAUNCHER || ed->s.weapon == WP_PIPELAUNCHER ) ) {
+		G_Q3F_SendProjectileCorrection( ed, PROJFIX_REMOVE, ed->r.currentOrigin, vec3_origin, TR_STATIONARY );
+	}
+
 	trap_UnlinkEntity( ed ); // unlink from world
 
 	if ( ed->neverFree ) {

@@ -57,7 +57,7 @@ G_BounceMissile
 ================
 */
 
-void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
+void G_BounceMissile( gentity_t *ent, trace_t *trace, int time, int startTime ) {
 	vec3_t velocity;
 	float  dot;
 	int	   hitTime;
@@ -66,7 +66,10 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	VectorCopy( ent->s.pos.trDelta, ent->s.angles );
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	if ( startTime > time ) {
+		startTime = time;
+	}
+	hitTime = startTime + ( time - startTime ) * trace->fraction;
 	BG_EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	VectorMA( velocity, -2 * dot, trace->plane.normal, ent->s.pos.trDelta );
@@ -76,7 +79,7 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 		// check for stop
 		if ( trace->plane.normal[2] > 0.2 && VectorLength( ent->s.pos.trDelta ) < 40 ) {
 			G_SetOrigin( ent, trace->endpos );
-			ent->s.time = level.time; // Golliwog: Used for final rotation value
+			ent->s.time = time; // Golliwog: Used for final rotation value
 
 			// Golliwog: Standing pipes do more damage than mid-air pipes
 			// Of course, there's no means to reset the damage if the support vanishes
@@ -90,7 +93,7 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 
 	VectorAdd( ent->r.currentOrigin, trace->plane.normal, ent->r.currentOrigin );
 	VectorCopy( ent->r.currentOrigin, ent->s.pos.trBase );
-	ent->s.pos.trTime = level.time;
+	ent->s.pos.trTime = time;
 }
 
 /*
@@ -107,6 +110,8 @@ void G_ExplodeMissile( gentity_t *ent ) {
 	BG_EvaluateTrajectory( &ent->s.pos, level.time, origin );
 	SnapVector( origin );
 	G_SetOrigin( ent, origin );
+
+	G_Q3F_SendProjectileCorrection( ent, PROJFIX_REMOVE, origin, vec3_origin, TR_STATIONARY );
 
 	// we don't have a valid direction, so just point straight up
 	dir[0] = dir[1] = 0;
@@ -131,12 +136,51 @@ void G_ExplodeMissile( gentity_t *ent ) {
 }
 
 /*
+===============
+G_Q3F_SendProjectileCorrection
+
+Sends an owner-only correction for a locally predicted projectile. This is
+used when the authoritative outcome (impact with a damageable entity, removal
+by a no-annoy zone, etc.) could not be predicted by cgame.
+===============
+*/
+void G_Q3F_SendProjectileCorrection( gentity_t *ent, int flags, vec3_t origin, vec3_t velocity, int trType ) {
+	gentity_t *owner;
+
+	if ( !ent || !ent->parent || !ent->parent->inuse || !ent->parent->client ) {
+		return;
+	}
+
+	if ( ent->s.weapon != WP_GRENADE_LAUNCHER && ent->s.weapon != WP_PIPELAUNCHER ) {
+		return;
+	}
+
+	if ( !ent->pred_fire_time || level.time - ent->pred_fire_time > 500 ) {
+		return;
+	}
+
+	owner = ent->parent;
+	if ( !owner->client->pers.predictWeapons || !owner->client->pers.unlagged || !g_antilag_ms.integer ) {
+		return;
+	}
+
+	if ( owner->client->pers.predictWeapons & 4 ) {
+		G_Printf( "projfix: %s weapon %i fireTime %i flags %i\n", owner->client->pers.netname, ent->s.weapon,
+				  ent->pred_fire_time, flags );
+	}
+
+	trap_SendServerCommand( owner->s.number, va( "projfix %i %i %i %.2f %.2f %.2f %.2f %.2f %.2f %i", ent->s.weapon,
+												 ent->pred_fire_time, flags, origin[0], origin[1], origin[2],
+												 velocity[0], velocity[1], velocity[2], trType ) );
+}
+
+/*
 ================
 G_MissileImpact
 
 ================
 */
-void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
+void G_MissileImpact( gentity_t *ent, trace_t *trace, int time, int startTime ) {
 	gentity_t *other, *owner, *tent;
 	int		   damage_type, given;
 
@@ -148,7 +192,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 	// check for bounce
 	if ( ( !other->takedamage || ent->s.weapon == WP_PIPELAUNCHER ) &&
 		 ( ent->s.eFlags & ( EF_BOUNCE | EF_BOUNCE_HALF ) ) ) {
-		G_BounceMissile( ent, trace );
+		G_BounceMissile( ent, trace, time, startTime );
 		G_AddEvent( ent, EV_GRENADE_BOUNCE, 0 );
 		return;
 	}
@@ -170,12 +214,18 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace ) {
 	if ( other->takedamage && ent->damage ) {
 		// FIXME: wrong damage direction?
 		vec3_t velocity;
+		int	   hitTime;
 		owner = &g_entities[ent->r.ownerNum];
 		if ( !owner->client && ent->parent ) {
 			owner = ent->parent;
 		}
 
-		BG_EvaluateTrajectoryDelta( &ent->s.pos, level.time, velocity );
+		if ( startTime > time ) {
+			startTime = time;
+		}
+		hitTime = startTime + ( time - startTime ) * trace->fraction;
+
+		BG_EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 		if ( VectorLength( velocity ) == 0 ) {
 			velocity[2] = 1; // stepped on a grenade
 		}
@@ -278,7 +328,7 @@ G_RunMissile
 
 ================
 */
-void G_RunMissile( gentity_t *ent, int time ) {
+void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 	//	vec3_t		origin;
 	//	trace_t		tr;
 	//	trace_t		tr2;
@@ -361,7 +411,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 				return;
 			}
 
-			G_MissileImpact( ent, &tr );
+			G_MissileImpact( ent, &tr, time, startTime );
 			if ( ent->s.eType != ET_MISSILE ) {
 				return; // exploded
 			}
@@ -435,7 +485,7 @@ void G_RunMissile( gentity_t *ent, int time ) {
 				}
 
 				if ( ent->s.pos.trType != TR_STATIONARY ) {
-					G_MissileImpact( ent, &tr );
+					G_MissileImpact( ent, &tr, time, startTime );
 					if ( ent->s.eType != ET_MISSILE ) {
 						return; // exploded
 					}
@@ -632,7 +682,7 @@ gentity_t *fire_grenade( gentity_t *self, vec3_t start, vec3_t dir ) {
 
 	VectorCopy( start, bolt->s.pos.trBase );
 	//	VectorScale( dir, 700, bolt->s.pos.trDelta );				//ETF 0.0
-	VectorScale( dir, 650, bolt->s.pos.trDelta );
+	VectorScale( dir, PROJ_SPEED_GRENADE, bolt->s.pos.trDelta );
 	// VectorAdd(self->client->ps.velocity, bolt->s.pos.trDelta, bolt->s.pos.trDelta);		// Nobody likes that ;)
 
 	// bolt->s.pos.trDelta[2] = 200;				// Erk. But that's what it says in the source!
@@ -640,6 +690,14 @@ gentity_t *fire_grenade( gentity_t *self, vec3_t start, vec3_t dir ) {
 	SnapVector( bolt->s.pos.trDelta ); // save net bandwidth
 
 	VectorCopy( start, bolt->r.currentOrigin );
+
+	bolt->pred_fire_time = self->client ? self->client->attackTimeProj : 0;
+
+	// need to check for client being valid, as this can be a shooter_rocket
+	// there is also shooter_grenade if fire_grenade gets this too eventually
+	if ( self->client && self->client->pers.unlagged ) {
+		bolt->antilag_time = self->client->attackTimeProj;
+	}
 
 	return bolt;
 }
@@ -688,7 +746,7 @@ gentity_t *fire_pipe( gentity_t *self, vec3_t start, vec3_t dir ) {
 
 	VectorCopy( start, bolt->s.pos.trBase );
 	//	VectorScale( dir, 700, bolt->s.pos.trDelta );				//ETF 0.0
-	VectorScale( dir, 650, bolt->s.pos.trDelta );
+	VectorScale( dir, PROJ_SPEED_PIPE, bolt->s.pos.trDelta );
 	//	VectorScale( dir, g_pipeLauncherVel.value, bolt->s.pos.trDelta );
 
 	SnapVector( bolt->s.pos.trDelta ); // save net bandwidth
@@ -699,6 +757,14 @@ gentity_t *fire_pipe( gentity_t *self, vec3_t start, vec3_t dir ) {
 	}
 
 	VectorCopy( start, bolt->r.currentOrigin );
+
+	bolt->pred_fire_time = self->client ? self->client->attackTimeProj : 0;
+
+	// Unlagged client check
+	if ( self->client && self->client->pers.unlagged ) {
+		bolt->antilag_time = self->client->attackTimeProj;
+	}
+
 	self->client->pipecount++;
 
 	// player pipe count

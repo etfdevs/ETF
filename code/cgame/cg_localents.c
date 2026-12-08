@@ -974,18 +974,38 @@ static void CG_UntrackPredictedEnt( localEntity_t *le ) {
 
 void CG_MatchPredictedEnt( centity_t *cent ) {
 	localEntity_t *match = NULL;
-	float		   best	 = SQR( 32 );
 	vec3_t		   diff;
+	float		   best;
 	int			   i;
 
-	// Can only match entities we own.
-	if ( !CG_PredictedMissilesEnabled() || cent->currentState.clientNum != cg.snap->ps.clientNum ) {
+	// Can only match entities we own. Missiles store their owner in
+	// otherEntityNum; clientNum is only meaningful for players/corpses.
+	if ( !CG_PredictedMissilesEnabled() || cent->currentState.otherEntityNum != cg.snap->ps.clientNum ) {
 		return;
 	}
+
+	// Debug: cg_predictWeapons 8 skips matching so projfix can be tested
+	// without racing the authoritative missile entity.
+	if ( cg_predictWeapons.integer & 8 ) {
+		return;
+	}
+
+	// Gravity projectiles are slower and arc, so tolerate a little more drift.
+	best = SQR( cent->currentState.pos.trType == TR_GRAVITY ? 64 : 32 );
 
 	for ( i = 0; i < num_predicted_ents; i++ ) {
 		localEntity_t *le  = predicted_ents[i];
 		float		   len = SQR( 64 );
+
+		// Don't reuse an entity that was already matched or has expired.
+		if ( le->endTime == 0 || le->pred_weapon != cent->currentState.weapon ) {
+			continue;
+		}
+
+		// A moving prediction must not be consumed by an old deployed projectile.
+		if ( cent->currentState.pos.trType == TR_STATIONARY && le->pos.trType != TR_STATIONARY ) {
+			continue;
+		}
 
 		if ( cent->currentState.eType == ET_MISSILE ) {
 			VectorSubtract( cent->lerpOrigin, le->lerp.trBase, diff );
@@ -1012,31 +1032,163 @@ void CG_MatchPredictedEnt( centity_t *cent ) {
 	}
 }
 
+/*
+===============
+CG_CorrectPredictedMissile
+
+Applies an owner-only correction sent by the server when the authoritative
+projectile outcome was not predictable on the client.
+===============
+*/
+void CG_CorrectPredictedMissile( int weapon, int fireTime, int flags, vec3_t origin, vec3_t velocity, int trType ) {
+	localEntity_t *match = NULL;
+	int			   best	 = 251;
+	int			   i;
+
+	if ( !CG_PredictedMissilesEnabled() ) {
+		return;
+	}
+
+	for ( i = 0; i < num_predicted_ents; i++ ) {
+		localEntity_t *le = predicted_ents[i];
+		int			   diff;
+
+		if ( le->pred_weapon != weapon || le->endTime == 0 ) {
+			continue;
+		}
+
+		diff = fireTime ? abs( le->pred_fire_time - fireTime ) : 0;
+		if ( diff < best ) {
+			best  = diff;
+			match = le;
+		}
+	}
+
+	if ( !match || best > 250 ) {
+		if ( cg_predictWeapons.integer & 4 ) {
+			Com_Printf( "PROJFIX: weapon %i fireTime %i flags %i -> no match\n", weapon, fireTime, flags );
+		}
+		return;
+	}
+
+	if ( cg_predictWeapons.integer & 4 ) {
+		Com_Printf( "PROJFIX: weapon %i fireTime %i flags %i -> match diff %ims\n", weapon, fireTime, flags, best );
+	}
+
+	if ( flags & PROJFIX_REMOVE ) {
+		match->endTime = 0;
+		VectorCopy( origin, match->lerp.trBase );
+		match->lerp.trTime = cg.time;
+		return;
+	}
+
+	if ( flags & PROJFIX_STATE ) {
+		match->pos.trType = ( trType_t )trType;
+		match->pos.trTime = cg.time;
+		VectorCopy( origin, match->pos.trBase );
+		VectorCopy( velocity, match->pos.trDelta );
+		VectorCopy( origin, match->lerp.trBase );
+		match->lerp.trTime = cg.time;
+
+		if ( match->pos.trType == TR_STATIONARY ) {
+			VectorCopy( velocity, match->angles.trBase );
+			match->angles.trTime = cg.time;
+			VectorClear( match->pos.trDelta );
+		}
+	}
+}
+
+/*
+===============
+CG_BouncePredictedMissile
+
+Mirrors G_BounceMissile() for a locally predicted grenade or pipe.
+===============
+*/
+static void CG_BouncePredictedMissile( localEntity_t *le, trace_t *trace, int hitTime, int now ) {
+	vec3_t velocity;
+	float  dot;
+
+	// Remember the incoming velocity for the final resting orientation.
+	VectorCopy( le->pos.trDelta, le->angles.trBase );
+
+	BG_EvaluateTrajectoryDelta( &le->pos, hitTime, velocity );
+	dot = DotProduct( velocity, trace->plane.normal );
+	VectorMA( velocity, -2 * dot, trace->plane.normal, le->pos.trDelta );
+
+	// Grenades and pipes both use EF_BOUNCE_HALF.
+	VectorScale( le->pos.trDelta, 0.5f, le->pos.trDelta );
+
+	if ( trace->plane.normal[2] > 0.2f && VectorLength( le->pos.trDelta ) < 40 ) {
+		le->pos.trType = TR_STATIONARY;
+		VectorCopy( trace->endpos, le->pos.trBase );
+		le->pos.trTime = 0;
+		VectorClear( le->pos.trDelta );
+		le->angles.trTime = now;
+	} else {
+		VectorAdd( trace->endpos, trace->plane.normal, le->pos.trBase );
+		le->pos.trTime = now;
+	}
+
+	VectorCopy( le->pos.trBase, le->lerp.trBase );
+	le->lerp.trTime = now;
+}
+
 void CG_UpdateLocalPredictedEnts( void ) {
-	float now = cg.time + 1000 / cgs.sv_fps;
+	float now		 = cg.time + 1000 / cgs.sv_fps;
+	int	  updateTime = ( int )now;
 	int	  i;
 
 	for ( i = 0; i < num_predicted_ents; i++ ) {
 		localEntity_t *le = predicted_ents[i];
 		vec3_t		   next;
 		trace_t		   trace;
+		int			   hitTime;
 
-		BG_EvaluateTrajectory( &le->pos, now, next );
-		CG_Trace( &trace, le->lerp.trBase, NULL, NULL, next, -1, CONTENTS_SOLID );
+		if ( le->pos.trType == TR_STATIONARY ) {
+			continue;
+		}
+
+		BG_EvaluateTrajectory( &le->pos, updateTime, next );
+
+		if ( le->pos.trType == TR_GRAVITY ) {
+			vec3_t mins = { -2, -2, -2 };
+			vec3_t maxs = { 2, 2, 2 };
+
+			CG_Trace( &trace, le->lerp.trBase, mins, maxs, next, cg.predictedPlayerState.clientNum, MASK_SHOT );
+		} else {
+			CG_Trace( &trace, le->lerp.trBase, NULL, NULL, next, cg.predictedPlayerState.clientNum, MASK_SHOT );
+		}
+
+		hitTime = le->lerp.trTime + ( updateTime - le->lerp.trTime ) * trace.fraction;
 
 		if ( trace.fraction < 1 ) {
-			le->endTime = 0; // Latch for free
+			qboolean damageable = ( trace.entityNum >= 0 && trace.entityNum < MAX_GENTITIES &&
+									( cg_entities[trace.entityNum].currentState.eType == ET_PLAYER ||
+									  cg_entities[trace.entityNum].currentState.eType == ET_Q3F_SENTRY ||
+									  cg_entities[trace.entityNum].currentState.eType == ET_Q3F_SUPPLYSTATION ) );
+
+			// Grenades explode on damageable targets; pipes bounce off everything.
+			if ( le->pred_weapon == WP_GRENADE_LAUNCHER && damageable ) {
+				le->endTime = 0; // Latch for free
+			} else if ( le->pos.trType == TR_GRAVITY ) {
+				CG_BouncePredictedMissile( le, &trace, hitTime, updateTime );
+				continue;
+			} else {
+				le->endTime = 0; // Latch for free
+			}
 		}
 
 		VectorCopy( trace.endpos, le->lerp.trBase );
-		le->lerp.trTime = now;
+		le->lerp.trTime = updateTime;
 	}
 }
 
 void CG_AddPredictedMissile( entityState_t *ent, vec3_t origin, vec3_t forward ) {
 	usercmd_t	   cmd;
 	localEntity_t *le;
-	int			   vel, tmod = 0;
+	vec3_t		   direction;
+	int			   vel, tmod = 0, type = TR_LINEAR;
 
 	if ( !CG_PredictedMissilesEnabled() ) {
 		return;
@@ -1046,6 +1198,16 @@ void CG_AddPredictedMissile( entityState_t *ent, vec3_t origin, vec3_t forward )
 		case WP_ROCKET_LAUNCHER:
 			vel	 = PROJ_SPEED_ROCKET;
 			tmod = MISSILE_PRESTEP_TIME;
+			break;
+		case WP_GRENADE_LAUNCHER:
+			vel	 = PROJ_SPEED_GRENADE;
+			tmod = MISSILE_PRESTEP_TIME;
+			type = TR_GRAVITY;
+			break;
+		case WP_PIPELAUNCHER:
+			vel	 = PROJ_SPEED_PIPE;
+			tmod = MISSILE_PRESTEP_TIME;
+			type = TR_GRAVITY;
 			break;
 		case WP_SUPERNAILGUN:
 			vel = PROJ_SPEED_SNG;
@@ -1076,13 +1238,20 @@ void CG_AddPredictedMissile( entityState_t *ent, vec3_t origin, vec3_t forward )
 	le->leFlags		= LEF_PREDICTED;
 	le->pred_weapon = ent->weapon;
 
+	le->pred_powerups = 0;
+	if ( cg.predictedPlayerState.powerups[PW_QUAD] ) {
+		le->pred_powerups = ( 1 << PW_QUAD );
+	}
+
 	// Technically we could chain this from where we predict the event but this
 	// should always be correct since command generation is tied to frame
 	// generation.
 	trap_GetUserCmd( trap_GetCurrentCmdNumber(), &cmd );
 
-	le->pos.trType = TR_LINEAR;
-	le->pos.trTime = cmd.serverTime - tmod + cl_timeNudge.integer;
+	le->pred_fire_time = cmd.serverTime + cl_timeNudge.integer;
+	le->pos.trType	   = type;
+	le->pos.trTime	   = cmd.serverTime - tmod + cl_timeNudge.integer;
+	le->lerp.trTime	   = le->pos.trTime;
 
 	if ( ent->weapon == WP_SUPERNAILGUN || ent->weapon == WP_NAILGUN ) {
 		VectorMA( origin, -15, forward, origin );
@@ -1092,7 +1261,16 @@ void CG_AddPredictedMissile( entityState_t *ent, vec3_t origin, vec3_t forward )
 	VectorCopy( origin, le->lerp.trBase );
 	VectorCopy( origin, le->pos.trBase );
 
-	VectorScale( forward, vel, le->pos.trDelta );
+	// The grenade and pipe launchers lob their shots upwards slightly. The
+	// server applies this to the normalised forward vector and then normalises
+	// again inside fire_grenade()/fire_pipe().
+	VectorCopy( forward, direction );
+	if ( type == TR_GRAVITY ) {
+		direction[2] += 0.2f;
+		VectorNormalize( direction );
+	}
+
+	VectorScale( direction, vel, le->pos.trDelta );
 	SnapVector( le->pos.trDelta );
 
 	predicted_ents[num_predicted_ents++] = le;
@@ -1103,11 +1281,26 @@ static void CG_AddPredictedEnt( localEntity_t *le ) {
 	centity_t cent;
 	memset( &cent, 0, sizeof( cent ) );
 
-	cent.currentState.weapon = le->pred_weapon;
-	VectorCopy( le->lerp.trBase, cent.lerpOrigin );
-	VectorCopy( le->pos.trDelta, cent.currentState.pos.trDelta ); // Needed for axis
+	cent.currentState.weapon		 = le->pred_weapon;
+	cent.currentState.number		 = cg.predictedPlayerState.clientNum;
+	cent.currentState.otherEntityNum = cg.predictedPlayerState.clientNum;
+	cent.currentState.powerups		 = le->pred_powerups;
+	cent.trailTime					 = cg.oldTime; // only generate the latest trail segment
 
-	if ( le->pos.trType == TR_LINEAR ) {
+	if ( le->pos.trType == TR_STATIONARY ) {
+		// Match the server's final resting orientation and rotation.
+		VectorCopy( le->angles.trBase, cent.currentState.angles );
+		cent.currentState.time = le->angles.trTime;
+	} else {
+		cent.currentState.pos = le->pos;
+		// CG_UpdateLocalPredictedEnts() renders one server frame ahead of
+		// cg.time; shift the trail trajectory to match the rendered origin.
+		cent.currentState.pos.trTime -= 1000 / cgs.sv_fps;
+	}
+
+	VectorCopy( le->lerp.trBase, cent.lerpOrigin );
+
+	if ( le->pos.trType == TR_LINEAR || le->pos.trType == TR_GRAVITY || le->pos.trType == TR_STATIONARY ) {
 		CG_Missile( &cent );
 	}
 
