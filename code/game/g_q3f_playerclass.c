@@ -477,21 +477,12 @@ void G_Q3F_Grenadier_Term_Cleanup( gentity_t *ent ) {
 }
 
 void G_Q3F_Agent_Term_Cleanup( gentity_t *ent ) {
-	if ( ent->client->agentdata ) {
-		if ( ent->client->agentdata->inuse && ent->client->agentdata->s.eType == ET_Q3F_AGENTDATA ) {
-			G_FreeEntity( ent->client->agentdata );
-		}
-#ifdef _DEBUG
-		else {
-			G_Printf( "Attempted to free '%s' as agentdata.\n",
-					  ( ent->client->agentdata ? ent->client->agentdata->classname : "NULL" ) );
-		}
-#endif
-	}
+	memset( &ent->client->agentstate, 0, sizeof( ent->client->agentstate ) );
 
-	ent->client->agentdata	= NULL;
 	ent->client->agentclass = 0;
 	ent->client->agentteam	= 0;
+
+	BG_Q3F_ClearAgentState( &ent->client->ps, &ent->s );
 }
 
 void G_Q3F_Engineer_Term_Cleanup( gentity_t *ent ) {
@@ -842,8 +833,7 @@ qboolean G_Q3F_IsDisguised( gentity_t *ent ) {
 	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return ( qfalse );
 	}
-	if ( !ent->client->agentdata ||
-		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) != Q3F_AGENT_DISGUISE ) {
+	if ( ( ent->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) != Q3F_AGENT_DISGUISE ) {
 		return ( qfalse );
 	}
 	return ( qtrue );
@@ -1161,9 +1151,8 @@ void G_Q3F_AgentAutoDisguiseThink( gentity_t *ent ) {
 		return;
 	}
 
-	if ( G_Q3F_IsDisguised( ent ) ||
-		 ( client->agentdata && ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE &&
-		   client->agentdata->s.time2 > level.time ) ) {
+	if ( G_Q3F_IsDisguised( ent ) || ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE &&
+									   client->agentstate.morphEndTime > level.time ) ) {
 		client->agentAutoDisguiseTime = 0;
 		return;
 	}
@@ -1211,99 +1200,110 @@ void G_Q3F_AgentAutoDisguiseThink( gentity_t *ent ) {
 	}
 }
 
-static void G_Q3F_AgentThink( gentity_t *ent ) {
-	// Work out if we still require this ent, and whether a
-	// ClientUserinfoChanged() call is required.
+/*
+=================
+G_Q3F_SyncAgentState
 
-	int		   mode, disguisethink, invisthink, disguiseendtime, invisendtime;
-	gclient_t *client;
-	qboolean   infochange, flagchange;
+Write the server-side agent state to the owning player's playerState_t (compact
+timers for the local client) and entityState_t (full timestamps for remote
+clients).
+=================
+*/
+static void G_Q3F_SyncAgentState( gentity_t *ent ) {
+	if ( !ent || !ent->client ) {
+		return;
+	}
 
-	mode   = ent->s.modelindex2;
-	client = ent->activator->client;
+	BG_Q3F_PackAgentStatePlayer( &ent->client->ps, &ent->client->agentstate, level.time );
+	BG_Q3F_WriteAgentStateEntity( &ent->s, &ent->client->agentstate );
+}
+
+/*
+=================
+G_Q3F_AgentClientThink
+
+Advance disguise/invisibility phases for one client.  Called every server frame
+from ClientEndFrame(), replacing the old ET_Q3F_AGENTDATA entity think.
+=================
+*/
+void G_Q3F_AgentClientThink( gentity_t *ent ) {
+	bg_q3f_agentstate_t *state;
+	gclient_t			*client;
+	qboolean			 infochange, flagchange;
+
+	if ( !ent || !ent->client ) {
+		return;
+	}
+
+	client = ent->client;
+	state  = &client->agentstate;
 
 	infochange = flagchange = qfalse;
-	disguisethink = invisthink = -1;
-	disguiseendtime = invisendtime = 0;
 
-	if ( mode & Q3F_AGENT_DISGUISE ) {
-		disguiseendtime = -1;
+	if ( state->mode & Q3F_AGENT_DISGUISE ) {
+		if ( state->mode & Q3F_AGENT_DISGUISEEND ) {
+			if ( level.time >= state->morphEndTime ) {
+				// The fade back to the real class has finished.
+				state->mode &= ~( Q3F_AGENT_DISGUISE | Q3F_AGENT_DISGUISEEND );
+				state->classNum		 = 0;
+				state->teamNum		 = 0;
+				state->previousClass = 0;
+				state->previousTeam	 = 0;
+				state->disguising	 = DISGUISING_NOT;
 
-		if ( level.time < ent->s.time2 ) {
-			disguisethink = ent->s.time2;
-		} else {
-			// We've passed the transition, now what?
-			if ( mode & Q3F_AGENT_DISGUISEEND ) {
 				if ( client->agentclass || client->agentteam ) {
 					client->agentclass = client->agentteam = 0;
 					infochange							   = qtrue;
-					ent->s.modelindex2 &= ~Q3F_AGENT_DISGUISEMASK;
-				}
-				if ( !client->agentclass ) {
-					client->ps.eFlags &= ~EF_Q3F_STEPMASK;
-					BG_PlayerStateToEntityState( &client->ps, &ent->activator->s, qfalse );
 				}
 
-				disguisethink = disguiseendtime = ent->s.time2 + 2000; // Time we can end disguise
-			} else {
-				if ( ( client->agentclass != ent->s.torsoAnim || client->agentteam != ent->s.weapon ) &&
-					 level.time >= ent->s.time2 ) {
-					ent->s.otherEntityNum2 = DISGUISING_NOT;
-					client->agentclass	   = ent->s.torsoAnim;
-					client->agentteam	   = ent->s.weapon;
-					client->ps.eFlags &= ~EF_Q3F_STEPMASK;
-					if ( client->agentclass && client->agentclass != Q3F_CLASS_AGENT ) {
-						client->ps.eFlags |=
-							( client->agentclass == Q3F_CLASS_MINIGUNNER ) ? EF_Q3F_METALSTEPS : EF_Q3F_FOOTSTEPS;
-					}
-					BG_PlayerStateToEntityState( &client->ps, &ent->activator->s, qfalse );
-					infochange = qtrue;
-					trap_SendServerCommand( ent->activator->s.number, "print \"Disguise complete.\n\"" );
-				}
+				client->ps.eFlags &= ~( EF_Q3F_STEPMASK | EF_Q3F_DISGUISE );
+				BG_PlayerStateToEntityState( &client->ps, &ent->s, qfalse );
 			}
-		}
-	}
-	if ( mode & Q3F_AGENT_INVIS ) {
-		// Only act if we're A: ending, and B: past the fadeout
+		} else if ( level.time >= state->morphEndTime ) {
+			if ( client->agentclass != state->classNum || client->agentteam != state->teamNum ) {
+				client->agentclass = state->classNum;
+				client->agentteam  = state->teamNum;
+				state->disguising  = DISGUISING_NOT;
 
-		invisendtime = -1;
-		if ( mode & Q3F_AGENT_INVISEND ) {
-			invisthink = invisendtime = ent->s.origin2[0] + 1000;
-			if ( invisthink != -1 && level.time >= invisthink ) {
-				invisthink = -1;
-				flagchange = qtrue;
-				ent->s.modelindex2 &= ~Q3F_AGENT_INVISMASK;
+				client->ps.eFlags &= ~EF_Q3F_STEPMASK;
+				if ( client->agentclass && client->agentclass != Q3F_CLASS_AGENT ) {
+					client->ps.eFlags |=
+						( client->agentclass == Q3F_CLASS_MINIGUNNER ) ? EF_Q3F_METALSTEPS : EF_Q3F_FOOTSTEPS;
+				}
+
+				BG_PlayerStateToEntityState( &client->ps, &ent->s, qfalse );
+				infochange = qtrue;
+				trap_SendServerCommand( ent->s.number, "print \"Disguise complete.\n\"" );
 			}
 		}
 	}
 
-	if ( invisthink == -1 ) {
-		ent->nextthink = disguisethink;
-	} else if ( disguisethink == -1 ) {
-		ent->nextthink = invisthink;
-	} else {
-		ent->nextthink = ( disguisethink < invisthink ) ? disguisethink : invisthink;
+	if ( ( state->mode & Q3F_AGENT_INVIS ) && ( state->mode & Q3F_AGENT_INVISEND ) &&
+		 level.time >= state->invisStartTime + Q3F_AGENT_VISIBLE_TIME ) {
+		// The fade back to visible has finished.
+		state->mode &= ~( Q3F_AGENT_INVIS | Q3F_AGENT_INVISEND );
+		flagchange = qtrue;
 	}
 
 	if ( flagchange ) {
 		client->ps.eFlags &= ~( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE );
-		if ( disguisethink && ( level.time < disguiseendtime || disguiseendtime == -1 ) ) {
+		if ( state->mode & Q3F_AGENT_DISGUISE ) {
 			client->ps.eFlags |= EF_Q3F_DISGUISE;
 		}
-		if ( invisthink && ( level.time < invisendtime || invisendtime == -1 ) ) {
+		if ( state->mode & Q3F_AGENT_INVIS ) {
 			client->ps.eFlags |= EF_Q3F_INVISIBLE;
 		}
-		BG_PlayerStateToEntityState( &client->ps, &ent->activator->s, qtrue );
-	}
-	if ( infochange ) {
-		ClientUserinfoChanged( ent->activator->s.number, "agentthink", qtrue );
+		BG_PlayerStateToEntityState( &client->ps, &ent->s, qtrue );
 	}
 
-	if ( ( !disguiseendtime || ( level.time >= disguiseendtime && disguiseendtime != -1 ) ) &&
-		 ( !invisendtime || ( level.time >= invisendtime && invisendtime != -1 ) ) ) {
-		client->agentdata = NULL;
-		G_FreeEntity( ent );
-		return;
+	if ( !state->mode ) {
+		memset( state, 0, sizeof( *state ) );
+	}
+
+	G_Q3F_SyncAgentState( ent );
+
+	if ( infochange ) {
+		ClientUserinfoChanged( ent->s.number, "agentthink", qtrue );
 	}
 }
 
@@ -1311,17 +1311,17 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 	// Start disguising (only if we're not _already_ disguising or vice versa)
 	// This is rather verbose (in that it sends messages to the player).
 
-	int targetclass, targetteam, morphtime;
+	int					 targetclass, targetteam, morphtime;
+	bg_q3f_agentstate_t *state;
 
 	if ( !ent->client ) {
 		return;
 	}
 
+	state							   = &ent->client->agentstate;
 	ent->client->agentAutoDisguiseTime = 0;
 
-	if ( ent->client->agentdata &&
-		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE &&
-		 ent->client->agentdata->s.time2 > level.time ) {
+	if ( ( state->mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE && state->morphEndTime > level.time ) {
 		trap_SendServerCommand( ent->s.number, "print \"You are already disguising.\n\"" );
 		return; // We're already disguising
 	}
@@ -1340,46 +1340,34 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 
 	morphtime = ( dt == DISGUISING_BOTH ) ? Q3F_AGENT_MORPH_TIME_BOTH : Q3F_AGENT_MORPH_TIME;
 
-	// Not in the middle of anything, start now.
-	if ( ent->client->agentdata ) {
-		// already had an agentdata, store current disguise info
-		ent->client->agentdata->s.legsAnim = ent->client->agentdata->s.torsoAnim; // class
-		ent->client->agentdata->s.frame	   = ent->client->agentdata->s.weapon;	  // team
-	}
-	// if( !ent->client->agentdata )
-	else {
-		ent->client->agentdata = G_Spawn(); // No current ent, make a new one
-#ifdef _DEBUG
-		G_Printf( "Agentdata for %s created.\n", ent->client->pers.netname );
-#endif
-		ent->client->agentdata->s.legsAnim = 0;
-		ent->client->agentdata->s.frame	   = 0;
+	// Store the current disguise as the previous one so disguise-to-disguise
+	// transitions can keep rendering the old model during the stagger.
+	if ( state->mode & Q3F_AGENT_DISGUISE ) {
+		state->previousClass = state->classNum;
+		state->previousTeam	 = state->teamNum;
+	} else {
+		state->previousClass = 0;
+		state->previousTeam	 = 0;
 	}
 
 	ent->client->pers.lastDisguiseClass = targetclass;
 	ent->client->pers.lastDisguiseTeam	= targetteam;
 
-	ent->client->agentdata->s.eType			 = ET_Q3F_AGENTDATA;
-	ent->client->agentdata->classname		 = "agentdata";
-	ent->client->agentdata->s.otherEntityNum = ent - level.gentities;
-	ent->client->agentdata->activator		 = ent;
-	ent->client->agentdata->s.time			 = level.time;
-	ent->client->agentdata->s.time2			 = level.time + morphtime;
-	ent->client->agentdata->s.modelindex2 =
-		( ent->client->agentdata->s.modelindex2 & ~Q3F_AGENT_DISGUISEMASK ) | Q3F_AGENT_DISGUISE; // Disguise on
-	ent->client->agentdata->s.torsoAnim		  = targetclass;
-	ent->client->agentdata->s.weapon		  = targetteam;
-	ent->client->agentdata->s.otherEntityNum2 = dt;
-	ent->client->agentdata->think			  = G_Q3F_AgentThink;
-	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
-	trap_LinkEntity( ent->client->agentdata );
-	G_Q3F_AgentThink( ent->client->agentdata );
+	state->mode			= ( state->mode & ~Q3F_AGENT_DISGUISEMASK ) | Q3F_AGENT_DISGUISE;
+	state->classNum		= targetclass;
+	state->teamNum		= targetteam;
+	state->startTime	= level.time;
+	state->morphEndTime = level.time + morphtime;
+	state->disguising	= dt;
 
 	ent->client->ps.eFlags |= EF_Q3F_DISGUISE;
+	G_Q3F_AgentClientThink( ent );
+
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
+	G_Q3F_SyncAgentState( ent );
 
 #ifdef _DEBUG
-	G_Printf( "Agentdata for %s set to disguise.\n", ent->client->pers.netname );
+	G_Printf( "Agentstate for %s set to disguise.\n", ent->client->pers.netname );
 #endif
 	trap_SendServerCommand( ent->s.number, "print \"Beginning Disguise.\n\"" );
 }
@@ -1387,54 +1375,48 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 void G_Q3F_StopAgentDisguise( gentity_t *ent ) {
 	// Stop disguising (if we're disguising)
 
+	bg_q3f_agentstate_t *state;
+
 	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return;
 	}
-	if ( ent->client->agentdata &&
-		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISEMASK ) {
+
+	state = &ent->client->agentstate;
+	if ( ( state->mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISEMASK ) {
 		return; // We're already undisguising
 	}
-	if ( !ent->client->agentdata || !( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) ) {
+	if ( !( state->mode & Q3F_AGENT_DISGUISE ) ) {
 		return; // We're not disguising at all?
 	}
-	if ( !ent->client->agentdata ) {
-#ifdef _DEBUG
-		G_Printf( "Agentdata for %s created.\n", ent->activator->client->pers.netname );
-#endif
-		ent->client->agentdata = G_Spawn();
-	}
 
-	ent->client->agentdata->s.eType			 = ET_Q3F_AGENTDATA;
-	ent->client->agentdata->classname		 = "agentdata";
-	ent->client->agentdata->s.otherEntityNum = ent - level.gentities;
-	ent->client->agentdata->activator		 = ent;
-	ent->client->agentdata->s.time			 = level.time;
-	ent->client->agentdata->s.time2			 = level.time + Q3F_AGENT_UNMORPH_TIME;
-	ent->client->agentdata->s.modelindex2 |= Q3F_AGENT_DISGUISEMASK; // Disguise off.
-	ent->client->agentdata->s.torsoAnim = ent->client->ps.persistant[PERS_CURRCLASS];
-	ent->client->agentdata->s.weapon	= ent->client->sess.sessionTeam;
-	ent->client->agentdata->think		= G_Q3F_AgentThink;
-	G_Q3F_AgentThink( ent->client->agentdata );
+	state->mode			= ( state->mode & ~Q3F_AGENT_DISGUISEMASK ) | Q3F_AGENT_DISGUISE | Q3F_AGENT_DISGUISEEND;
+	state->classNum		= ent->client->ps.persistant[PERS_CURRCLASS];
+	state->teamNum		= ent->client->sess.sessionTeam;
+	state->startTime	= level.time;
+	state->morphEndTime = level.time + Q3F_AGENT_UNMORPH_TIME;
 
 	ent->client->ps.eFlags |= EF_Q3F_DISGUISE;
+	G_Q3F_AgentClientThink( ent );
+
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
+	G_Q3F_SyncAgentState( ent );
 
 #ifdef _DEBUG
-	G_Printf( "Agentdata for %s set to strip disguise.\n", ent->client->pers.netname );
+	G_Printf( "Agentstate for %s set to strip disguise.\n", ent->client->pers.netname );
 #endif
-
-	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
-	trap_LinkEntity( ent->client->agentdata );
 }
 
 void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 	// Start becoming invisible
 
+	bg_q3f_agentstate_t *state;
+
 	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return;
 	}
-	if ( ent->client->agentdata &&
-		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
+
+	state = &ent->client->agentstate;
+	if ( ( state->mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 		trap_SendServerCommand( ent->s.number, "print \"Invisible is already active.\n\"" );
 		return; // We're already going invisible
 	}
@@ -1444,31 +1426,18 @@ void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 		return;
 	}
 
-	if ( !ent->client->agentdata ) {
-#ifdef _DEBUG
-		G_Printf( "Agentdata for %s created.\n", ent->client->pers.netname );
-#endif
-		ent->client->agentdata = G_Spawn();
-	}
-
-	ent->client->agentdata->s.eType			 = ET_Q3F_AGENTDATA;
-	ent->client->agentdata->classname		 = "agentdata";
-	ent->client->agentdata->s.otherEntityNum = ent - level.gentities;
-	ent->client->agentdata->activator		 = ent;
-	ent->client->agentdata->s.origin2[0]	 = level.time; // Start time for invisible
-	ent->client->agentdata->s.modelindex2 =
-		( ent->client->agentdata->s.modelindex2 & ~Q3F_AGENT_INVISMASK ) | Q3F_AGENT_INVIS; // Invisible on
-	ent->client->agentdata->think = G_Q3F_AgentThink;
-	G_Q3F_AgentThink( ent->client->agentdata );
-	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
-	trap_LinkEntity( ent->client->agentdata );
+	state->mode			  = ( state->mode & ~Q3F_AGENT_INVISMASK ) | Q3F_AGENT_INVIS;
+	state->invisStartTime = level.time;
 
 	ent->client->ps.eFlags |= EF_Q3F_INVISIBLE;
 	ent->client->agentCloakNextTime = level.time + Q3F_AGENT_CLOAK_COOLDOWN;
+	G_Q3F_AgentClientThink( ent );
+
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
+	G_Q3F_SyncAgentState( ent );
 
 #ifdef _DEBUG
-	G_Printf( "Agentdata for %s set to invisible.\n", ent->client->pers.netname );
+	G_Printf( "Agentstate for %s set to invisible.\n", ent->client->pers.netname );
 #endif
 	trap_SendServerCommand( ent->s.number, "print \"Invisibility activated.\n\"" );
 }
@@ -1476,36 +1445,34 @@ void G_Q3F_StartAgentInvisible( gentity_t *ent ) {
 void G_Q3F_StopAgentInvisible( gentity_t *ent ) {
 	// Stop being invisible (if we're invisible)
 
+	bg_q3f_agentstate_t *state;
+
 	if ( !( ent->s.eFlags & EF_Q3F_INVISIBLE ) ) {
 		return;
 	}
 	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return;
 	}
-	if ( !ent->client->agentdata ||
-		 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVISMASK ) {
+
+	state = &ent->client->agentstate;
+	if ( ( state->mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVISMASK ) {
 		return; // We're not disguised, or already undisguising
 	}
+	if ( !( state->mode & Q3F_AGENT_INVIS ) ) {
+		return;
+	}
 
-	ent->client->agentdata->s.eType			 = ET_Q3F_AGENTDATA;
-	ent->client->agentdata->classname		 = "agentdata";
-	ent->client->agentdata->s.otherEntityNum = ent - level.gentities;
-	ent->client->agentdata->activator		 = ent;
-	ent->client->agentdata->s.origin2[0]	 = level.time;
-	ent->client->agentdata->s.modelindex2 |= 12; // Invisible off.
-	ent->client->agentdata->think = G_Q3F_AgentThink;
-	G_Q3F_AgentThink( ent->client->agentdata );
-	VectorCopy( ent->r.currentOrigin, ent->client->agentdata->s.pos.trBase );
-	SnapVector( ent->client->agentdata->s.pos.trBase );
-	G_SetOrigin( ent->client->agentdata, ent->r.currentOrigin );
-	trap_LinkEntity( ent->client->agentdata );
+	state->mode			  = ( state->mode & ~Q3F_AGENT_INVISMASK ) | Q3F_AGENT_INVIS | Q3F_AGENT_INVISEND;
+	state->invisStartTime = level.time;
 
-	ent->client->ps.eFlags |= EF_Q3F_DISGUISE; // Tell it we've a disguise
 	ent->client->ps.eFlags &= ~EF_Q3F_INVISIBLE;
+	G_Q3F_AgentClientThink( ent );
+
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
+	G_Q3F_SyncAgentState( ent );
 
 #ifdef _DEBUG
-	G_Printf( "Agentdata for %s set to not invisible.\n", ent->client->pers.netname );
+	G_Printf( "Agentstate for %s set to not invisible.\n", ent->client->pers.netname );
 #endif
 }
 
@@ -1737,8 +1704,8 @@ void G_Q3F_DisguiseCommand( gentity_t *ent ) {
 							"reset|menu]...\n\"" );
 }
 
-void G_Q3F_RunAgentData( gentity_t *ent ) {
-	// Simply keep the agent data where the owner player is
+void G_Q3F_RunScannerData( gentity_t *ent ) {
+	// Simply keep the scanner data where the owner player is
 
 	if ( ent->activator && ent->activator->inuse ) {
 		VectorCopy( ent->activator->r.currentOrigin, ent->s.pos.trBase );
@@ -1804,8 +1771,7 @@ void G_Q3F_InvisibleCommand( gentity_t *ent ) {
 		G_Q3F_StartAgentInvisible( ent );
 	} else {
 		// Stop being invisible
-		if ( !ent->client->agentdata ||
-			 ( ent->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) != Q3F_AGENT_INVIS ) {
+		if ( ( ent->client->agentstate.mode & Q3F_AGENT_INVISMASK ) != Q3F_AGENT_INVIS ) {
 			trap_SendServerCommand( ent->s.number, "print \"Invisibility is not active.\n\"" );
 			return;
 		}
@@ -2001,58 +1967,6 @@ void G_Q3F_ValidateEntities( void ) {
 
 		purge = qfalse;
 		switch ( ent->s.eType ) {
-			case ET_Q3F_AGENTDATA:
-				other = ent->activator;
-				if ( !other ) {
-					if ( ent->neverFree ) {
-						break;
-					}
-					purge = qtrue;
-					G_Printf( "G_ValidateEntities(): Agentdata %d attached to null entity.\n",
-							  level.validatedEntityIndex );
-				} else if ( !other->inuse || !other->client ) {
-					if ( other->neverFree ) {
-						// if( !strcmp( other->classname, "bodyque" ) )
-						break;
-					}
-					purge = qtrue;
-					G_Printf( "G_ValidateEntities(): Agentdata %d attached to null client %d.\n",
-							  level.validatedEntityIndex, other->s.number );
-				} else if ( other->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ||
-							other->client->agentdata != ent ||
-							!( other->s.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) ||
-							!( other->client->ps.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) )
-				//!(other->client->agentdata->s.modelindex2 & (Q3F_AGENT_DISGUISEMASK|Q3F_AGENT_INVISMASK)) )
-				{
-					purge = qtrue;
-					G_Printf( "G_ValidateEntities(): Agentdata %d wrongly attached to '%s'.\n",
-							  level.validatedEntityIndex, other->client->pers.netname );
-				} else if ( ( ent->s.modelindex2 & Q3F_AGENT_DISGUISEMASK &&
-							  ent->s.time2 < other->client->respawnTime ) ||
-							( ent->s.modelindex2 & Q3F_AGENT_INVISMASK &&
-							  ent->s.origin2[0] < other->client->respawnTime ) ) {
-					purge = qtrue;
-					G_Printf( "G_ValidateEntities(): Agentdata %d trapped over respawn '%s'.\n",
-							  level.validatedEntityIndex, other->client->pers.netname );
-				} else if ( ( ent->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISEEND ||
-							( ent->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVISEND ) {
-					purge = qtrue;
-					G_Printf( "G_ValidateEntities(): Agentdata %d has bad states with '%s'.\n",
-							  level.validatedEntityIndex, other->client->pers.netname );
-				}
-
-				if ( purge ) {
-					if ( other != NULL && other->client ) {
-						other->client->agentdata  = NULL;
-						other->client->agentclass = 0;
-						other->client->agentteam  = 0;
-						other->client->ps.eFlags &= ~( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE );
-						other->s.eFlags &= ~( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE );
-					}
-					G_FreeEntity( ent );
-				}
-				break;
-
 			case ET_Q3F_SCANNERDATA:
 				other = ent->activator;
 				if ( !other ) {

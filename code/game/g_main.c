@@ -1318,6 +1318,11 @@ void MoveClientToIntermission( gentity_t *ent ) {
 	ent->s.loopSound	   = 0;
 	ent->s.event		   = 0;
 	ent->r.contents		   = 0;
+
+	memset( &ent->client->agentstate, 0, sizeof( ent->client->agentstate ) );
+	ent->client->agentclass = 0;
+	ent->client->agentteam	= 0;
+	BG_Q3F_ClearAgentState( &ent->client->ps, &ent->s );
 }
 
 /*
@@ -2186,8 +2191,8 @@ void G_RunEntities( void ) {
 			continue;
 		}
 
-		if ( ent->s.eType == ET_Q3F_AGENTDATA || ent->s.eType == ET_Q3F_SCANNERDATA ) {
-			G_Q3F_RunAgentData( ent );
+		if ( ent->s.eType == ET_Q3F_SCANNERDATA ) {
+			G_Q3F_RunScannerData( ent );
 			continue;
 		}
 

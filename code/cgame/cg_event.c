@@ -2108,26 +2108,16 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		case EV_COCK_WEAPON:
 			DEBUGNAME( "EV_COCK_WEAPON" );
 			{
-				int agentclass, j;
-				int weaponNum;
+				bg_q3f_agentstate_t agentState;
+				int					agentclass;
+				int					weaponNum;
 
 				agentclass = 0;
 				weaponNum  = cent->currentState.weapon;
 
-				// Search for agentdata
-				for ( j = 0; j < MAX_GENTITIES; j++ ) {
-					if ( cg_entities[j].currentState.eType == ET_Q3F_AGENTDATA &&	  // Type of ent
-						 cg_entities[j].currentState.otherEntityNum == es->number ) { // Ent owner
-						break;														  // Found a match
-					}
-				}
-
-				if ( j < MAX_GENTITIES && cg_entities[j].currentState.torsoAnim ) {
-					agentclass = cg_entities[j].currentState.torsoAnim;
+				if ( CG_Q3F_GetAgentStateForClientNum( es->number, &agentState ) && agentState.classNum ) {
+					agentclass = agentState.classNum;
 					weaponNum  = BG_Q3F_GetRemappedWeaponFromWeaponNum( Q3F_CLASS_AGENT, agentclass, weaponNum );
-				} else {
-					agentclass = 0;
-					weaponNum  = cent->currentState.weapon;
 				}
 
 				if ( weaponNum == WP_GRENADE_LAUNCHER || weaponNum == WP_PIPELAUNCHER ||

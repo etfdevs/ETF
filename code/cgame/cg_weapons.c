@@ -1108,25 +1108,26 @@ The main player will have this called for BOTH cases, so effects like light and
 sound should only be done on the world model case.
 =============
 */
-void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata,
-						 qboolean movingWhileInvis, float moveOpacity ) {
+void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team,
+						 const bg_q3f_agentstate_t *agentState, qboolean movingWhileInvis, float moveOpacity ) {
 	// Golliwog: Modified so agent disguise affects weapon as well.
 
-	refEntity_t	  gun;
-	refEntity_t	  barrel;
-	refEntity_t	  flash;
-	vec3_t		  angles;
-	weapon_t	  weaponNum, realWeaponNum;
-	weaponInfo_t *weapon;
-	centity_t	 *nonPredictedCent;
-	clientInfo_t *ci;
-	qboolean	  scaleup, drawmodel, newmodel;
-	float		  shaderalpha;
-	int			  agentclass;
-	int			  realClassNum;
-	int			  gasClass		 = 0;
-	int			  muzzlecontents = 0;
-	qboolean	  gasEffect		 = qfalse;
+	refEntity_t			gun;
+	refEntity_t			barrel;
+	refEntity_t			flash;
+	vec3_t				angles;
+	weapon_t			weaponNum, realWeaponNum;
+	weaponInfo_t	   *weapon;
+	centity_t		   *nonPredictedCent;
+	clientInfo_t	   *ci;
+	bg_q3f_agentstate_t agentStateBuf;
+	qboolean			scaleup, drawmodel, newmodel;
+	float				shaderalpha;
+	int					agentclass;
+	int					realClassNum;
+	int					gasClass	   = 0;
+	int					muzzlecontents = 0;
+	qboolean			gasEffect	   = qfalse;
 
 	ci			 = &cgs.clientinfo[ps ? ps->clientNum : cent->currentState.clientNum];
 	realClassNum = ps ? ps->persistant[PERS_CURRCLASS] : cent->currentState.otherEntityNum2;
@@ -1135,13 +1136,12 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 		gasEffect = CG_Q3F_GetGasOverride( cent, &gasClass, NULL );
 	}
 
-	if ( ps && !agentdata && cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
-		agentdata = cg.agentDataEntity;
+	if ( !agentState && CG_Q3F_GetAgentStateForEntity( cent, &agentStateBuf ) ) {
+		agentState = &agentStateBuf;
 	}
-	if ( agentdata && !gasEffect ) {
-		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
-									&agentdata->currentState );
-		agentclass = CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
+	if ( agentState && !gasEffect ) {
+		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f, agentState );
+		agentclass = CG_Q3F_GetAgentClassFromModelState( agentState, newmodel );
 	} else {
 		drawmodel		 = qtrue;
 		shaderalpha		 = 0;
@@ -1554,22 +1554,24 @@ Add the weapon, and flash for the player's view
 ==============
 */
 void CG_AddViewWeapon( playerState_t *ps ) {
-	refEntity_t	  hand;
-	centity_t	 *cent;
-	clientInfo_t *ci;
-	float		  fovOffset;
-	vec3_t		  angles;
-	weaponInfo_t *handWeapon;
-	weapon_t	  weaponNum, realWeaponNum;
-	int			  realClassNum;
-	int			  agentclass;
-	qboolean	  drawmodel, newmodel;
-	float		  shaderalpha;
-	qboolean	  movingWhileInvis = qfalse;
-	float		  moveOpacity	   = 0.0f;
-	F2RDef_t	 *F2RScript;
-	int			  animNumber;
-	float		  weapFov = cg_fovViewmodel.integer ? cg_fovViewmodel.value : cg_fov.value;
+	refEntity_t			hand;
+	centity_t		   *cent;
+	clientInfo_t	   *ci;
+	float				fovOffset;
+	vec3_t				angles;
+	weaponInfo_t	   *handWeapon;
+	weapon_t			weaponNum, realWeaponNum;
+	int					realClassNum;
+	int					agentclass;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState;
+	qboolean			drawmodel, newmodel;
+	float				shaderalpha;
+	qboolean			movingWhileInvis = qfalse;
+	float				moveOpacity		 = 0.0f;
+	F2RDef_t		   *F2RScript;
+	int					animNumber;
+	float				weapFov = cg_fovViewmodel.integer ? cg_fovViewmodel.value : cg_fov.value;
 
 	// RR2DO2: added players without a class
 	if ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
@@ -1639,12 +1641,12 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	}
 
 	// disguised agent hand models fix
-	agentclass = 0;
+	agentclass	  = 0;
+	hasAgentState = CG_Q3F_GetAgentStateForEntity( cent, &agentState );
 
-	if ( realClassNum == Q3F_CLASS_AGENT && cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
-		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
-									&cg.agentDataEntity->currentState );
-		agentclass = CG_Q3F_GetAgentClassFromModelState( &cg.agentDataEntity->currentState, newmodel );
+	if ( realClassNum == Q3F_CLASS_AGENT && hasAgentState ) {
+		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f, &agentState );
+		agentclass = CG_Q3F_GetAgentClassFromModelState( &agentState, newmodel );
 
 		if ( agentclass ) {
 			// Change the weapon we want to render
@@ -1678,14 +1680,13 @@ void CG_AddViewWeapon( playerState_t *ps ) {
 	hand.frame	  = cent->pe.hands.frame;
 	hand.backlerp = cent->pe.hands.backlerp;
 
-	if ( cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
-		movingWhileInvis =
-			CG_Q3F_AgentMovingInvis( &cent->currentState, &cg.agentDataEntity->currentState, &moveOpacity );
+	if ( hasAgentState ) {
+		movingWhileInvis = CG_Q3F_AgentMovingInvis( &cent->currentState, &agentState, &moveOpacity );
 	}
 
 	// add everything onto the hand
-	CG_AddPlayerWeapon( &hand, ps, &cg.predictedPlayerEntity, ps->persistant[PERS_TEAM], NULL, movingWhileInvis,
-						moveOpacity );
+	CG_AddPlayerWeapon( &hand, ps, &cg.predictedPlayerEntity, ps->persistant[PERS_TEAM],
+						hasAgentState ? &agentState : NULL, movingWhileInvis, moveOpacity );
 }
 
 /*

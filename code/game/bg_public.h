@@ -379,6 +379,18 @@ typedef enum {
 #define EF_Q3F_METALSTEPS 0x00020000 // Force metal footsteps (for agents)
 #define EF_Q3F_STEPMASK	  0x00030000 // Mask for footsteps (a third step type possible here)
 
+// Agent disguise/invisibility visual phase bits stored on the player entity.
+// These mirror the legacy agentdata entity's Q3F_AGENT_* mode and are kept
+// separate from the gameplay bits above (EF_Q3F_DISGUISE/EF_Q3F_INVISIBLE),
+// which the server manages separately.  All four fit inside the 24 bits of
+// eFlags that the engine transmits.
+#define EF_Q3F_AGENT_DISGUISE	 0x00040000 // Visual disguise phase is active
+#define EF_Q3F_AGENT_DISGUISEEND 0x00080000 // Disguise is fading back to the real class
+#define EF_Q3F_AGENT_INVIS		 0x00100000 // Visual invisibility phase is active
+#define EF_Q3F_AGENT_INVISEND	 0x00400000 // Invisibility is fading back to visible
+#define EF_Q3F_AGENTMASKS                                                                                              \
+	( EF_Q3F_AGENT_DISGUISE | EF_Q3F_AGENT_DISGUISEEND | EF_Q3F_AGENT_INVIS | EF_Q3F_AGENT_INVISEND )
+
 #define EF_TEAMVOTED 0x00200000 // already cast a team vote
 #define EF_AWARD_CAP 0x00800000 // draw the capture sprite
 
@@ -662,7 +674,7 @@ typedef enum {
 	ET_Q3F_GRENADE,		// handgrenade with custom processing
 	ET_Q3F_GOAL,		// Goalitem you can pickup
 	ET_Q3F_HUD,			// HUD entity
-	ET_Q3F_AGENTDATA,	// Non-rendered Agentdata, which follows the player around
+	ET_Q3F_AGENTDATA,	// Legacy non-rendered agentdata entity type (old demos)
 	ET_Q3F_SCANNERDATA, // Non-rendered scannerdata, which follows the player around
 	ET_SNIPER_DOT,
 	ET_FLAME,				   // JT - Flame
@@ -777,6 +789,16 @@ extern const char *eventnames[EV_MAX];
 #define Q3F_AGENT_INVIS				  4
 #define Q3F_AGENT_INVISEND			  8
 #define Q3F_AGENT_INVISMASK			  12
+
+// Player entityState_t::dmgFlags packing for the agent state.  This field is
+// not used for player damage effects in ETF, and the engine transmits all 32
+// bits.  Bits 9-31 are reserved for future agent state.
+#define Q3F_AGENT_DMG_CLASS_MASK	   0x0000000F
+#define Q3F_AGENT_DMG_TEAM_SHIFT	   4
+#define Q3F_AGENT_DMG_TEAM_MASK		   0x00000070
+#define Q3F_AGENT_DMG_DISGUISING_SHIFT 7
+#define Q3F_AGENT_DMG_DISGUISING_MASK  0x00000180
+#define Q3F_AGENT_DMG_MASK			   0x000001FF
 
 #define Q3F_MESSAGE_BLANK "<No message>"
 

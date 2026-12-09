@@ -1900,34 +1900,25 @@ static const char *sentrynames[5][4] = {
 };*/
 
 static void CG_DrawClassIcon( rectDef_t *rect ) {
-	vec4_t		  colour;
-	clientInfo_t *ci;
-	int			  cls;
-	int			  index;
-	centity_t	 *agentdata = NULL;
+	vec4_t				colour;
+	clientInfo_t	   *ci;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState;
+	int					cls;
 
-	if ( cg.snap->ps.eFlags & ( EF_Q3F_DISGUISE ) ) {
-		for ( index = 0; index < MAX_GENTITIES; index++ ) {
-			agentdata = &cg_entities[index];
+	ci			  = &cgs.clientinfo[cg.snap->ps.clientNum];
+	hasAgentState = CG_Q3F_GetAgentStateForClientNum( cg.snap->ps.clientNum, &agentState );
 
-			if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
-				 ( agentdata->currentState.otherEntityNum == cg.snap->ps.clientNum ) ) {
-				break; // We've found one.
-			}
-		}
-
-		if ( index == MAX_GENTITIES ) {
-			agentdata = NULL; // We might not have the control ent yet, or it's finished
-		}
+	cls = ci->cls;
+	if ( hasAgentState && CG_Q3F_IsValidPlayerClass( agentState.classNum ) ) {
+		cls = agentState.classNum;
 	}
 
-	ci = &cgs.clientinfo[cg.snap->ps.clientNum];
-
-	cls = agentdata && agentdata->currentState.torsoAnim ? agentdata->currentState.torsoAnim : ci->cls;
-
-	VectorCopy(
-		CG_TeamColor( agentdata && agentdata->currentState.weapon ? agentdata->currentState.weapon : ( int )ci->team ),
-		colour );
+	if ( hasAgentState && agentState.teamNum >= Q3F_TEAM_RED && agentState.teamNum <= Q3F_TEAM_GREEN ) {
+		VectorCopy( CG_TeamColor( agentState.teamNum ), colour );
+	} else {
+		VectorCopy( CG_TeamColor( ( int )ci->team ), colour );
+	}
 	colour[3] = .75f;
 	CG_FillRect( rect->x, rect->y, rect->w, rect->h, colour );
 	CG_DrawPic( rect->x + 1, rect->y + 1, rect->w - 2, rect->h - 2, *CG_Q3F_ModelIcon( cls ) );
@@ -1935,39 +1926,24 @@ static void CG_DrawClassIcon( rectDef_t *rect ) {
 
 static void CG_DrawAgentDisguiseFullInfo( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment,
 										  float text_x, float text_y, fontStruct_t *font ) {
-	char		 *text = NULL;
-	float		 *newcolor;
-	vec4_t		  clr;
-	int			  index;
-	centity_t	 *agentdata = NULL;
-	clientInfo_t *ci;
-	char		  fullinfo[128];
-	char		  team[14];
-	char		  cl[16];
-	int			  cls;
+	char			   *text = NULL;
+	float			   *newcolor;
+	vec4_t				clr;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState;
+	clientInfo_t	   *ci;
+	char				fullinfo[128];
+	char				team[14];
+	char				cl[16];
+	int					cls;
 
 	newcolor = color;
 
-	if ( cg.snap->ps.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) {
-		// We don't draw, but we might want a agent effect instead.
+	hasAgentState = CG_Q3F_GetAgentStateForClientNum( cg.snap->ps.clientNum, &agentState );
 
-		for ( index = 0; index < MAX_GENTITIES; index++ ) {
-			agentdata = &cg_entities[index];
-
-			if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
-				 ( agentdata->currentState.otherEntityNum == cg.snap->ps.clientNum ) ) {
-				break; // We've found one.
-			}
-		}
-
-		if ( index == MAX_GENTITIES ) {
-			agentdata = NULL; // We might not have the control ent yet, or it's finished
-		}
-	}
-
-	if ( agentdata ) {
+	if ( hasAgentState ) {
 		ci = &cgs.clientinfo[cg.snap->ps.clientNum];
-		switch ( agentdata->currentState.weapon ? agentdata->currentState.weapon : ( int )ci->team ) {
+		switch ( agentState.teamNum ? agentState.teamNum : ( int )ci->team ) {
 			case 1:
 				strcpy( team, "^1red^7" );
 				break;
@@ -1982,7 +1958,7 @@ static void CG_DrawAgentDisguiseFullInfo( rectDef_t *rect, float scale, vec4_t c
 				break;
 		}
 
-		cls = agentdata->currentState.torsoAnim ? agentdata->currentState.torsoAnim : ci->cls;
+		cls = agentState.classNum ? agentState.classNum : ci->cls;
 		switch ( cls ) {
 			case 1:
 				strcpy( cl, "recon" );
@@ -2016,18 +1992,18 @@ static void CG_DrawAgentDisguiseFullInfo( rectDef_t *rect, float scale, vec4_t c
 				break;
 		}
 
-		if ( ( agentdata->currentState.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
-			 agentdata->currentState.origin2[0] < ( cg.time + Q3F_AGENT_INVISIBLE_TIME ) ) {
+		if ( ( agentState.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
+			 agentState.invisStartTime < ( cg.time + Q3F_AGENT_INVISIBLE_TIME ) ) {
 			text   = "Invisible";
 			clr[0] = clr[1] = clr[2] = 1.0f;
 			clr[3]					 = ( sin( ( M_PI / 180 ) * ( cg.time / 10.f ) ) + 1 ) * 0.5f;
 
 			newcolor = clr;
-		} else if ( ( agentdata->currentState.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
-			if ( agentdata->currentState.time2 < cg.time ) {
+		} else if ( ( agentState.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
+			if ( agentState.morphEndTime < cg.time ) {
 				Com_sprintf( fullinfo, 128, "^7Disguised as %s %s", team, cl );
 				text = fullinfo;
-			} else if ( agentdata->currentState.time < cg.time ) {
+			} else if ( agentState.startTime < cg.time ) {
 				text = "Disguising";
 			}
 		} else {
@@ -2045,42 +2021,27 @@ static void CG_DrawAgentDisguiseFullInfo( rectDef_t *rect, float scale, vec4_t c
 
 static void CG_DrawAgentDisguiseInfo( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment,
 									  float text_x, float text_y, fontStruct_t *font ) {
-	float	  *newcolor;
-	vec4_t	   clr;
-	int		   index;
-	centity_t *agentdata = NULL;
-	char	  *text		 = NULL;
+	float			   *newcolor;
+	vec4_t				clr;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState;
+	char			   *text = NULL;
 
 	newcolor = color;
 
-	if ( cg.snap->ps.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) {
-		// We don't draw, but we might want a agent effect instead.
+	hasAgentState = CG_Q3F_GetAgentStateForClientNum( cg.snap->ps.clientNum, &agentState );
 
-		for ( index = 0; index < MAX_GENTITIES; index++ ) {
-			agentdata = &cg_entities[index];
-
-			if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
-				 ( agentdata->currentState.otherEntityNum == cg.snap->ps.clientNum ) ) {
-				break; // We've found one.
-			}
-		}
-
-		if ( index == MAX_GENTITIES ) {
-			agentdata = NULL; // We might not have the control ent yet, or it's finished
-		}
-	}
-
-	if ( agentdata && ( agentdata->currentState.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
-		 agentdata->currentState.origin2[0] < ( cg.time + Q3F_AGENT_INVISIBLE_TIME ) ) {
+	if ( hasAgentState && ( agentState.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
+		 agentState.invisStartTime < ( cg.time + Q3F_AGENT_INVISIBLE_TIME ) ) {
 		text   = "Invisible";
 		clr[0] = clr[1] = clr[2] = 1.0f;
 		clr[3]					 = ( sin( ( M_PI / 180 ) * ( cg.time / 10.f ) ) + 1 ) * 0.5f;
 
 		newcolor = clr;
-	} else if ( agentdata && ( agentdata->currentState.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
-		if ( agentdata->currentState.time2 < cg.time ) {
+	} else if ( hasAgentState && ( agentState.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
+		if ( agentState.morphEndTime < cg.time ) {
 			text = "^1In Disguise";
-		} else if ( agentdata->currentState.time < cg.time ) {
+		} else if ( agentState.startTime < cg.time ) {
 			text = "^3Disguising";
 		}
 	} else {
@@ -2091,7 +2052,6 @@ static void CG_DrawAgentDisguiseInfo( rectDef_t *rect, float scale, vec4_t color
 		CG_Text_Paint_MaxWidth( rect->x + text_x, rect->y + text_y, scale, newcolor, text, 0, 0, textStyle, font,
 								textalignment, rect->w );
 	} else {
-		//		Com_Printf("Agent: bad agentdata\n");
 		CG_Text_Paint_MaxWidth( rect->x + text_x, rect->y + text_y, scale, newcolor, "^2No Disguise", 0, 0, textStyle,
 								font, textalignment, rect->w );
 	}

@@ -46,16 +46,15 @@ const char *cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
 	"*burn2.wav",	 "*burn3.wav",	   "*burn4.wav",	"*burn.wav",
 };
 
-static centity_t *agentdata;
-
 /*
 ================
 CG_CustomSound
 ================
 */
 sfxHandle_t CG_CustomSound( int clientNum, const char *soundName ) {
-	clientInfo_t *ci;
-	int			  i;
+	clientInfo_t	   *ci;
+	bg_q3f_agentstate_t agentState;
+	int					i;
 
 	if ( !soundName || !*soundName ) {
 		return ( 0 );
@@ -73,18 +72,9 @@ sfxHandle_t CG_CustomSound( int clientNum, const char *soundName ) {
 	for ( i = 0; i < MAX_CUSTOM_SOUNDS && cg_customSoundNames[i]; i++ ) {
 		if ( !strcmp( soundName, cg_customSoundNames[i] ) ) {
 			// RR2DO2: disguised sounds
-			int j;
-
-			// Search for agentdata
-			for ( j = 0; j < MAX_GENTITIES; j++ ) {
-				if ( cg_entities[j].currentState.eType == ET_Q3F_AGENTDATA &&	 // Type of ent
-					 cg_entities[j].currentState.otherEntityNum == clientNum ) { // Ent owner
-					break;														 // Found a match
-				}
-			}
-
-			if ( j < MAX_GENTITIES && cg_entities[j].currentState.torsoAnim ) { // They're disguised, see what as.
-				return cgs.media.soundcache[cg_entities[j].currentState.torsoAnim][i];
+			if ( CG_Q3F_GetAgentStateForClientNum( clientNum, &agentState ) &&
+				 CG_Q3F_IsValidPlayerClass( agentState.classNum ) ) {
+				return cgs.media.soundcache[agentState.classNum][i];
 			} else {
 				return cgs.media.soundcache[ci->cls][i];
 			}
@@ -583,6 +573,91 @@ PLAYER ANIMATION
 
 /*
 ==================
+CG_Q3F_FindLegacyAgentData
+
+Compatibility lookup for demos and servers recorded before agent state moved
+onto the player entity.  This is the only remaining ET_Q3F_AGENTDATA scan in
+cgame; callers should use CG_Q3F_GetAgentState* instead.
+==================
+*/
+static qboolean CG_Q3F_FindLegacyAgentData( int clientNum, bg_q3f_agentstate_t *agentState ) {
+	int i;
+
+	for ( i = 0; i < MAX_GENTITIES; i++ ) {
+		const entityState_t *es = &cg_entities[i].currentState;
+
+		if ( es->eType == ET_Q3F_AGENTDATA && cg_entities[i].currentValid && es->otherEntityNum == clientNum ) {
+			memset( agentState, 0, sizeof( *agentState ) );
+			agentState->mode		   = es->modelindex2 & ( Q3F_AGENT_DISGUISEMASK | Q3F_AGENT_INVISMASK );
+			agentState->classNum	   = es->torsoAnim;
+			agentState->teamNum		   = es->weapon;
+			agentState->startTime	   = es->time;
+			agentState->morphEndTime   = es->time2;
+			agentState->invisStartTime = es->origin2[0];
+			agentState->previousClass  = es->legsAnim;
+			agentState->previousTeam   = es->frame;
+			agentState->disguising	   = es->otherEntityNum2;
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/*
+==================
+CG_Q3F_GetAgentStateForEntity
+
+Fetch the agent disguise/invisibility state for a player entity.  The owning
+client receives a compact form through playerState_t; remote players carry the
+full state on their entity.  Old servers/demos still emit a separate
+ET_Q3F_AGENTDATA entity, so fall back to that when the new state is absent.
+==================
+*/
+qboolean CG_Q3F_GetAgentStateForEntity( const centity_t *cent, bg_q3f_agentstate_t *agentState ) {
+	if ( !cent || !agentState ) {
+		return qfalse;
+	}
+
+	if ( cg.snap && cent->currentState.number == cg.snap->ps.clientNum &&
+		 !( cg.snap->ps.pm_flags & ( PMF_FOLLOW | PMF_CHASE ) ) ) {
+		if ( BG_Q3F_UnpackAgentStatePlayer( &cg.snap->ps, cg.snap->serverTime, agentState ) ) {
+			return qtrue;
+		}
+	} else {
+		BG_Q3F_ReadAgentStateEntity( &cent->currentState, agentState );
+		if ( agentState->mode ) {
+			return qtrue;
+		}
+	}
+
+	// Only players carrying agent effect flags can have a legacy entity.
+	if ( ( cent->currentState.eFlags & ( EF_Q3F_AGENTMASKS | EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) &&
+		 CG_Q3F_FindLegacyAgentData( cent->currentState.number, agentState ) ) {
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+/*
+==================
+CG_Q3F_GetAgentStateForClientNum
+
+Convenience wrapper for HUD, sound, and prediction code that only has a client
+number.
+==================
+*/
+qboolean CG_Q3F_GetAgentStateForClientNum( int clientNum, bg_q3f_agentstate_t *agentState ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return qfalse;
+	}
+
+	return CG_Q3F_GetAgentStateForEntity( &cg_entities[clientNum], agentState );
+}
+
+/*
+==================
 CG_Q3F_GetAgentClassFromModelState
 
 Returns the apparent class that the agent morph model uses for this state, or
@@ -590,25 +665,25 @@ Returns the apparent class that the agent morph model uses for this state, or
 CG_Q3F_AddRefEntityWithAgentEffect.
 ==================
 */
-int CG_Q3F_GetAgentClassFromModelState( const entityState_t *agentstate, qboolean newmodel ) {
+int CG_Q3F_GetAgentClassFromModelState( const bg_q3f_agentstate_t *agentstate, qboolean newmodel ) {
 	if ( !agentstate ) {
 		return 0;
 	}
 
 	// Disguise-end always fades back to the real class; never keep the old
 	// disguise class around for the reverse morph.
-	if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISEEND ) {
-		return CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
+	if ( agentstate->mode & Q3F_AGENT_DISGUISEEND ) {
+		return CG_Q3F_IsValidPlayerClass( agentstate->classNum ) ? agentstate->classNum : 0;
 	}
 
 	if ( newmodel ) {
-		return CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
+		return CG_Q3F_IsValidPlayerClass( agentstate->classNum ) ? agentstate->classNum : 0;
 	}
 
 	// Before the new model takes over, a disguise->disguise transition keeps
 	// rendering (and animating) the old disguise class.
-	if ( ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) && ( agentstate->legsAnim || agentstate->frame ) ) {
-		return CG_Q3F_IsValidPlayerClass( agentstate->legsAnim ) ? agentstate->legsAnim : 0;
+	if ( ( agentstate->mode & Q3F_AGENT_DISGUISE ) && ( agentstate->previousClass || agentstate->previousTeam ) ) {
+		return CG_Q3F_IsValidPlayerClass( agentstate->previousClass ) ? agentstate->previousClass : 0;
 	}
 
 	return 0;
@@ -624,17 +699,17 @@ matches the model switch in CG_Q3F_CalcAgentVisibility, so animation and
 first-person hands stay in sync with the rendered body.
 ==================
 */
-static int CG_Q3F_GetAgentClass( const centity_t *agentdata, int section ) {
+static int CG_Q3F_GetAgentClass( const bg_q3f_agentstate_t *agentState, int section ) {
 	qboolean drawmodel, newmodel;
 	float	 shaderalpha;
 
-	if ( !agentdata || !agentdata->currentValid ) {
+	if ( !agentState ) {
 		return 0;
 	}
 
 	CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, section / 6.0f, ( section + 4.0f ) / 6.0f,
-								&agentdata->currentState );
-	return CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
+								agentState );
+	return CG_Q3F_GetAgentClassFromModelState( agentState, newmodel );
 }
 
 /*
@@ -937,7 +1012,8 @@ int CG_Q3F_GetRemappedAnimNumber( int animNumber, int realWeaponNum, int realCla
 CG_PlayerAnimation
 ===============
 */
-static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, refEntity_t *torso ) {
+static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, refEntity_t *torso,
+								const bg_q3f_agentstate_t *agentState ) {
 	clientInfo_t *ci;
 	int			  clientNum;
 	float		  speedScale;
@@ -981,8 +1057,8 @@ static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, ref
 		// get our disguised information
 		// if we are doing disguise->disguise, grab the old disguise class/team
 
-		if ( agentdata ) {
-			fakeplayerclass = CG_Q3F_GetAgentClass( agentdata, 0 );
+		if ( agentState ) {
+			fakeplayerclass = CG_Q3F_GetAgentClass( agentState, 0 );
 		}
 
 		F2RScript = fakeplayerclass ? CG_Q3F_LegsF2RScript( fakeplayerclass ) : CG_Q3F_LegsF2RScript( realClass );
@@ -1019,8 +1095,8 @@ static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, ref
 	fakeplayerclass = 0;
 	if ( gasEffect ) {
 		fakeplayerclass = gasClass;
-	} else if ( cent->currentState.eType != ET_Q3F_CORPSE && agentdata ) {
-		fakeplayerclass = CG_Q3F_GetAgentClass( agentdata, 1 );
+	} else if ( cent->currentState.eType != ET_Q3F_CORPSE && agentState ) {
+		fakeplayerclass = CG_Q3F_GetAgentClass( agentState, 1 );
 	}
 
 	// remap torso anims if needed
@@ -1441,7 +1517,7 @@ CG_PlayerSprites
 Float sprites over the player's head
 ===============
 */
-static void CG_PlayerSprites( centity_t *cent, centity_t *_agentdata ) {
+static void CG_PlayerSprites( centity_t *cent, const bg_q3f_agentstate_t *agentState ) {
 	int clientNum = cent->currentState.clientNum;
 	int team;
 
@@ -1459,11 +1535,11 @@ static void CG_PlayerSprites( centity_t *cent, centity_t *_agentdata ) {
 	team = cgs.clientinfo[clientNum].team;
 
 	if ( !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], team ) ) {
-		if ( _agentdata && _agentdata->currentState.weapon ) {
-			if ( !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], _agentdata->currentState.weapon ) ) {
+		if ( agentState && agentState->teamNum ) {
+			if ( !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], agentState->teamNum ) ) {
 				return;
 			}
-			team = _agentdata->currentState.weapon;
+			team = agentState->teamNum;
 		} else {
 			return;
 		}
@@ -1809,7 +1885,7 @@ const byte cg_q3f_agentcolours[5][3] = {
 };
 
 void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboolean *newmodel, float fracstart,
-								 float fracend, const entityState_t *agentstate ) {
+								 float fracend, const bg_q3f_agentstate_t *agentstate ) {
 	// Golliwog: Calculate the visibility of the entity. The morph covers:
 	// normal -> fadeout -> fadein -> new, where fracstart and fracend are the fade
 	// start and end points.
@@ -1827,11 +1903,11 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 	drawinvis  = qtrue;
 	invisalpha = 0;
 
-	if ( agentstate->modelindex2 & Q3F_AGENT_INVIS ) {
+	if ( agentstate->mode & Q3F_AGENT_INVIS ) {
 		// We want the agent invisible effect
 
-		starttime = agentstate->origin2[0];
-		if ( agentstate->modelindex2 & Q3F_AGENT_INVISEND ) {
+		starttime = agentstate->invisStartTime;
+		if ( agentstate->mode & Q3F_AGENT_INVISEND ) {
 			// Going to visible.
 
 			if ( cg.time > ( starttime + ( Q3F_AGENT_VISIBLE_TIME / 2 ) ) ) {
@@ -1855,7 +1931,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 			}
 		}
 		if ( invisalpha <= 0 ) {
-			if ( agentstate->modelindex2 & Q3F_AGENT_INVISEND ) {
+			if ( agentstate->mode & Q3F_AGENT_INVISEND ) {
 				// The transition to visible is complete.
 				// Clamp alpha to 0 and let the rest of the function run
 				// so it properly flags the model to be drawn solid.
@@ -1875,15 +1951,15 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 	drawmorph  = qtrue;
 	morphalpha = 0;
 	*newmodel  = qfalse;
-	if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) {
-		if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISEEND ) {
+	if ( agentstate->mode & Q3F_AGENT_DISGUISE ) {
+		if ( agentstate->mode & Q3F_AGENT_DISGUISEEND ) {
 			// Going backwards, normal fade, or else not disguising
-			starttime = agentstate->time;
-			endtime	  = agentstate->time2;
+			starttime = agentstate->startTime;
+			endtime	  = agentstate->morphEndTime;
 		} else {
 			// Going forwards, staggered fade
-			starttime = agentstate->time + ( agentstate->time2 - agentstate->time ) * fracstart;
-			endtime	  = agentstate->time + ( agentstate->time2 - agentstate->time ) * fracend;
+			starttime = agentstate->startTime + ( agentstate->morphEndTime - agentstate->startTime ) * fracstart;
+			endtime	  = agentstate->startTime + ( agentstate->morphEndTime - agentstate->startTime ) * fracend;
 		}
 
 		if ( cg.time >= starttime ) {
@@ -1894,7 +1970,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 
 				currfrac = ( ( float )( cg.time - starttime ) ) / ( float )( endtime - starttime );
 
-				if ( agentstate->modelindex2 & Q3F_AGENT_DISGUISEEND ) {
+				if ( agentstate->mode & Q3F_AGENT_DISGUISEEND ) {
 					// Fast fadeout.
 
 					morphalpha = 1 - currfrac;
@@ -1923,7 +1999,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 		}
 	}
 
-	if ( agentstate->torsoAnim && agentstate->otherEntityNum2 == DISGUISING_TEAM ) {
+	if ( agentstate->classNum && agentstate->disguising == DISGUISING_TEAM ) {
 		if ( starttime && endtime && endtime > starttime ) {
 			currfrac = ( ( float )( cg.time - starttime ) ) / ( float )( endtime - starttime );
 		} else {
@@ -1955,7 +2031,7 @@ void CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboole
 	}
 }
 
-qboolean CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const entityState_t *agentState,
+qboolean CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const bg_q3f_agentstate_t *agentState,
 								  float *moveOpacity ) {
 	float speedSquared;
 
@@ -1963,8 +2039,8 @@ qboolean CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const entity
 
 	// Only show the movement tell while the cloak is fully active, not while
 	// fading in or out.
-	if ( ( agentState->modelindex2 & Q3F_AGENT_INVISMASK ) != Q3F_AGENT_INVIS ||
-		 cg.time < agentState->origin2[0] + Q3F_AGENT_INVISIBLE_TIME ) {
+	if ( ( agentState->mode & Q3F_AGENT_INVISMASK ) != Q3F_AGENT_INVIS ||
+		 cg.time < agentState->invisStartTime + Q3F_AGENT_INVISIBLE_TIME ) {
 		return qfalse;
 	}
 
@@ -2013,8 +2089,9 @@ void CG_Q3F_AddAgentOverlay( refEntity_t *ent, centity_t *cent, int realTeam, fl
 	}
 }
 
-qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, entityState_t *state, int team,
-											 int section, qboolean movingWhileInvis, float moveOpacity ) {
+qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, entityState_t *state,
+											 const bg_q3f_agentstate_t *agentState, int team, int section,
+											 qboolean movingWhileInvis, float moveOpacity ) {
 	// Render with agent effect
 	// Effect is divided into 6 units, with each of the 3 parts covering 4 units.
 	// Frame bit 0: disguise
@@ -2024,19 +2101,19 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 	// New class is held in torsoAnim, new team in weapon.
 	// Disguise times are held
 
-	float		   shaderalpha;
-	qboolean	   drawmodel, newmodel, oldnewmodel;
-	entityState_t *agentstate;
-	int			   playerclass = 0, playerteam = 0;
-	int			   realTeam, realClass;
+	float					   shaderalpha;
+	qboolean				   drawmodel, newmodel, oldnewmodel;
+	const bg_q3f_agentstate_t *agentstate;
+	int						   playerclass = 0, playerteam = 0;
+	int						   realTeam, realClass;
 
-	if ( state->powerups & ( 1 << PW_INVIS ) ) {
+	if ( !agentState || ( state->powerups & ( 1 << PW_INVIS ) ) ) {
 		// Do nothing if 'invisible'
 		CG_AddRefEntityWithPowerups( ent, state, team );
 		return ( qfalse );
 	}
 
-	agentstate = &agentdata->currentState;
+	agentstate = agentState;
 	realClass  = CG_Q3F_IsValidPlayerClass( state->otherEntityNum2 ) ? state->otherEntityNum2 : 0;
 
 	if ( state->clientNum >= 0 && state->clientNum < MAX_CLIENTS ) {
@@ -2055,15 +2132,15 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 
 	// if we are doing disguise->disguise, grab the old disguise class/team
 	oldnewmodel = qfalse;
-	if ( ( agentstate->modelindex2 & Q3F_AGENT_DISGUISE ) && ( agentstate->legsAnim || agentstate->frame ) ) {
+	if ( ( agentstate->mode & Q3F_AGENT_DISGUISE ) && ( agentstate->previousClass || agentstate->previousTeam ) ) {
 		oldnewmodel = qtrue;
-		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->legsAnim ) ? agentstate->legsAnim : 0;
-		playerteam	= CG_Q3F_IsValidTeam( agentstate->frame ) ? agentstate->frame : 0;
+		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->previousClass ) ? agentstate->previousClass : 0;
+		playerteam	= CG_Q3F_IsValidTeam( agentstate->previousTeam ) ? agentstate->previousTeam : 0;
 	}
 
 	if ( newmodel ) {
-		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->torsoAnim ) ? agentstate->torsoAnim : 0;
-		playerteam	= CG_Q3F_IsValidTeam( agentstate->weapon ) ? agentstate->weapon : 0;
+		playerclass = CG_Q3F_IsValidPlayerClass( agentstate->classNum ) ? agentstate->classNum : 0;
+		playerteam	= CG_Q3F_IsValidTeam( agentstate->teamNum ) ? agentstate->teamNum : 0;
 	}
 
 	if ( newmodel || oldnewmodel ) {
@@ -2103,8 +2180,8 @@ qboolean CG_Q3F_AddRefEntityWithAgentEffect( refEntity_t *ent, centity_t *cent, 
 	return ( newmodel );
 }
 
-void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int cls, int team, int renderfx, qboolean movingWhileInvis,
-						 float moveOpacity ) {
+void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int cls, int team, int renderfx,
+						 const bg_q3f_agentstate_t *agentState, qboolean movingWhileInvis, float moveOpacity ) {
 	int			i;
 	float		shaderalpha;
 	qboolean	drawmodel, newmodel;
@@ -2117,12 +2194,11 @@ void CG_Q3F_AddBackPack( centity_t *cent, clientInfo_t *ci, int cls, int team, i
 		return;
 	}
 
-	if ( agentdata ) {
+	if ( agentState ) {
 		int agentclass;
 
-		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f,
-									&agentdata->currentState );
-		agentclass = CG_Q3F_GetAgentClassFromModelState( &agentdata->currentState, newmodel );
+		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f, agentState );
+		agentclass = CG_Q3F_GetAgentClassFromModelState( agentState, newmodel );
 
 		if ( agentclass == Q3F_CLASS_CIVILIAN ) {
 			return;
@@ -2245,19 +2321,20 @@ CG_Player
 */
 void CG_Player( centity_t *cent ) {
 	// Golliwog: Modified for agent effects.
-	clientInfo_t *ci;
-	refEntity_t	  legs;
-	refEntity_t	  torso;
-	refEntity_t	  head;
-	int			  clientNum;
-	int			  renderfx;
-	int			  i;
-	qboolean	  shadow	  = qfalse;
-	float		  shadowPlane = 0.0f;
-	qboolean	  corpse;
-	int			  team, cls;
-	qboolean	  movingWhileInvis = qfalse;
-	float		  moveOpacity	   = 0.0f;
+	clientInfo_t	   *ci;
+	refEntity_t			legs;
+	refEntity_t			torso;
+	refEntity_t			head;
+	int					clientNum;
+	int					renderfx;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState = qfalse;
+	qboolean			shadow		  = qfalse;
+	float				shadowPlane	  = 0.0f;
+	qboolean			corpse;
+	int					team, cls;
+	qboolean			movingWhileInvis = qfalse;
+	float				moveOpacity		 = 0.0f;
 
 	// the client number is stored in clientNum.  It can't be derived
 	// from the entity number, because a single client may have
@@ -2297,28 +2374,7 @@ void CG_Player( centity_t *cent ) {
 	}
 
 	if ( !corpse ) {
-		if ( cent->currentState.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) {
-			// We don't draw, but we might want a agent effect instead.
-
-			for ( i = 0; i < MAX_GENTITIES; i++ ) {
-				agentdata = &cg_entities[i];
-
-				if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
-					 ( agentdata->currentState.otherEntityNum == cent->currentState.number ) ) {
-					break; // We've found one.
-				}
-			}
-
-			if ( i == MAX_GENTITIES ) {
-				agentdata = NULL; // We might not have the control ent yet, or it's finished
-			}
-		} else {
-			agentdata = NULL;
-		}
-
-		if ( cent->currentState.number == cg.snap->ps.clientNum ) {
-			cg.agentDataEntity = agentdata;
-		}
+		hasAgentState = CG_Q3F_GetAgentStateForEntity( cent, &agentState );
 
 		{
 			int gasClass, gasTeam;
@@ -2330,17 +2386,10 @@ void CG_Player( centity_t *cent ) {
 				}
 			}
 		}
-
-		if ( agentdata && ( agentdata->currentState.eType != ET_Q3F_AGENTDATA || !agentdata->currentValid ||
-							!( agentdata->currentState.otherEntityNum == cent->currentState.number ) ) ) {
-			agentdata = NULL;
-		}
-	} else {
-		agentdata = NULL;
 	}
 
-	if ( agentdata ) {
-		movingWhileInvis = CG_Q3F_AgentMovingInvis( &cent->currentState, &agentdata->currentState, &moveOpacity );
+	if ( hasAgentState ) {
+		movingWhileInvis = CG_Q3F_AgentMovingInvis( &cent->currentState, &agentState, &moveOpacity );
 	}
 
 	// get the player model information
@@ -2361,10 +2410,10 @@ void CG_Player( centity_t *cent ) {
 	CG_PlayerAngles( cent, cls, legs.axis, torso.axis, head.axis );
 
 	// get the animation state (after rotation, to allow feet shuffle)
-	CG_PlayerAnimation( cent, cls, &legs, &torso );
+	CG_PlayerAnimation( cent, cls, &legs, &torso, hasAgentState ? &agentState : NULL );
 
 	if ( !corpse ) {
-		CG_PlayerSprites( cent, agentdata );
+		CG_PlayerSprites( cent, hasAgentState ? &agentState : NULL );
 	}
 
 	// no shadows when invisible (Golliwog: That includes agent invisible)
@@ -2399,8 +2448,9 @@ void CG_Player( centity_t *cent ) {
 	memcpy( legs.shaderRGBA, CG_Q3F_LegsColour( cls, team ), 3 );
 	legs.shaderRGBA[3] = 255.0;
 
-	if ( agentdata ) {
-		CG_Q3F_AddRefEntityWithAgentEffect( &legs, cent, &cent->currentState, team, 0, movingWhileInvis, moveOpacity );
+	if ( hasAgentState ) {
+		CG_Q3F_AddRefEntityWithAgentEffect( &legs, cent, &cent->currentState, &agentState, team, 0, movingWhileInvis,
+											moveOpacity );
 	} else {
 		CG_AddRefEntityWithPowerups( &legs, &cent->currentState, team );
 	}
@@ -2431,8 +2481,8 @@ void CG_Player( centity_t *cent ) {
 	memcpy( torso.shaderRGBA, CG_Q3F_TorsoColour( cls, team ), 3 );
 	torso.shaderRGBA[3] = 255.0;
 
-	if ( agentdata ) {
-		/*newModel = */ CG_Q3F_AddRefEntityWithAgentEffect( &torso, cent, &cent->currentState, team, 1,
+	if ( hasAgentState ) {
+		/*newModel = */ CG_Q3F_AddRefEntityWithAgentEffect( &torso, cent, &cent->currentState, &agentState, team, 1,
 															movingWhileInvis, moveOpacity );
 	} else {
 		CG_AddRefEntityWithPowerups( &torso, &cent->currentState, team );
@@ -2467,8 +2517,9 @@ void CG_Player( centity_t *cent ) {
 	memcpy( head.shaderRGBA, CG_Q3F_HeadColour( cls, team ), 3 );
 	head.shaderRGBA[3] = 255.0;
 
-	if ( agentdata ) {
-		CG_Q3F_AddRefEntityWithAgentEffect( &head, cent, &cent->currentState, team, 2, movingWhileInvis, moveOpacity );
+	if ( hasAgentState ) {
+		CG_Q3F_AddRefEntityWithAgentEffect( &head, cent, &cent->currentState, &agentState, team, 2, movingWhileInvis,
+											moveOpacity );
 	} else {
 		CG_AddRefEntityWithPowerups( &head, &cent->currentState, team );
 	}
@@ -2477,7 +2528,8 @@ void CG_Player( centity_t *cent ) {
 	//
 	// add weapon if the player is alive
 	if ( !( cent->currentState.eFlags & EF_DEAD ) ) {
-		CG_AddPlayerWeapon( &torso, NULL, cent, team, agentdata, movingWhileInvis, moveOpacity );
+		CG_AddPlayerWeapon( &torso, NULL, cent, team, hasAgentState ? &agentState : NULL, movingWhileInvis,
+							moveOpacity );
 	}
 
 	// add powerups floating behind the player
@@ -2488,7 +2540,8 @@ void CG_Player( centity_t *cent ) {
 
 	// add backpack if the player is alive
 	if ( !( cent->currentState.eFlags & EF_DEAD ) ) {
-		CG_Q3F_AddBackPack( cent, ci, cls, team, renderfx, movingWhileInvis, moveOpacity );
+		CG_Q3F_AddBackPack( cent, ci, cls, team, renderfx, hasAgentState ? &agentState : NULL, movingWhileInvis,
+							moveOpacity );
 	}
 	// add the bounding box (if cg_drawBBox is 1)
 	if ( cg_drawBBox.integer ) {

@@ -1,9 +1,13 @@
 # Agentdata removal (#34) — design notes
 
-Status: **design only**, no live server/client switch yet.
+Status: **agentdata entity removed on the server**.  Disguise/invisibility state
+now lives on the player: full timestamps on the player entity for remote
+clients, and a compact timer form in `playerState_t` for the owning client.
+`ET_Q3F_AGENTDATA` remains in the enum/entity-name tables only so old demos can
+still be parsed by cgame.
 
 Last updated: **2026-12-06** — cgame animation/agent refactor status added in
-section 10.
+section 10, final player-state implementation in section 11.
 
 This document records the investigation into removing the agentdata entity system
 and moving the minimum required state onto the player entity. It also records
@@ -434,22 +438,21 @@ must account for.
   backpack, first-person hand, and animation code all derive the apparent class
   from the helpers above.
 
-### Agentdata dependency for the future removal
+### Agentdata dependency
 
-The helpers still read `agentdata->currentState` today.  When
-`ET_Q3F_AGENTDATA` is removed, the data source should be replaced with the
-player entity's packed agent state (or a small synthesized `entityState_t`)
-before calling these helpers.  The rest of the cgame should not need to know
-where the state came from.
+The helpers now consume `bg_q3f_agentstate_t` directly, produced by
+`CG_Q3F_GetAgentStateForEntity()` / `CG_Q3F_GetAgentStateForClientNum()`.
+The owning client's state is unpacked from `playerState_t`; remote players are
+decoded from the player entity.  The rest of cgame does not know where the state
+came from.
 
 Remaining direct agentdata consumers:
 
-- `CG_Player` scans `cg_entities[]` and sets `cg.agentDataEntity`.
-- `CG_CustomSound` scans for a matching agentdata entity.
-- `cg_event.c` (`EV_COCK_WEAPON`) scans for a matching agentdata entity.
-- `cg_predict.c` reads `cg.agentDataEntity`.
-- `CG_Q3F_AddRefEntityWithAgentEffect()` still takes the global agentdata
-  entity for its morph/team overlay.
+- The legacy fallback in `CG_Q3F_FindLegacyAgentData()` (`cg_players.c`),
+  retained for demos recorded before this switch (#13).
+- `cg_ents.c` still accepts/ignores `ET_Q3F_AGENTDATA` entities so old demos
+  parse.
+- The server no longer spawns/runs the entity; see section 11.
 
 ### Animation and weapon state
 
@@ -473,3 +476,129 @@ Remaining direct agentdata consumers:
   `CG_Q3F_AddRefEntityWithAgentEffect`.
 - Consolidated first-person-self checks into `CG_IsFirstPersonView()` /
   `CG_IsFirstPersonSelf()`.
+
+---
+
+## 11. Final player-state implementation (2026-12-06)
+
+The architecture in sections 1-5 is the pre-removal design.  The server no
+longer spawns, links, or thinks `ET_Q3F_AGENTDATA` entities.  `gclient_t` owns
+the authoritative state in `agentstate`:
+
+```c
+typedef struct bg_q3f_agentstate_s {
+    int mode;           // Q3F_AGENT_DISGUISE/DISGUISEEND/INVIS/INVISEND
+    int classNum;
+    int teamNum;
+    int startTime;
+    int morphEndTime;
+    int invisStartTime;
+    int previousClass;
+    int previousTeam;
+    int disguising;
+} bg_q3f_agentstate_t;
+```
+
+`G_Q3F_AgentClientThink()` runs for every client from `ClientEndFrame()` and
+advances the phases, updates `agentclass`/`agentteam`, syncs footsteps, and
+writes both network representations.  `G_Q3F_StartAgentDisguise()`,
+`G_Q3F_StopAgentDisguise()`, `G_Q3F_StartAgentInvisible()`, and
+`G_Q3F_StopAgentInvisible()` now only mutate `client->agentstate`.
+
+### Remote clients: full state on the player entity
+
+Remote clients receive exact timestamps through unused `entityState_t` fields:
+
+| Data | Player entity field |
+|---|---|
+| visual phase | `eFlags` (`EF_Q3F_AGENT_*`, see below) |
+| disguised class | `nextWeapon` |
+| disguised team | `teamNum` |
+| disguise start | `effect1Time` |
+| disguise morph end | `effect2Time` |
+| invis start | `effect3Time` |
+| previous class/team + `disguising_t` | `dmgFlags` |
+
+`dmgFlags` packing: bits 0-3 previous class, bits 4-6 previous team, bits 7-8
+`disguising_t`, bits 9-31 reserved.
+
+The visual bits are separate from the gameplay `EF_Q3F_DISGUISE` /
+`EF_Q3F_INVISIBLE` bits so pmove (cloak speed cap, silent footsteps) and other
+gameplay checks keep their exact old timing:
+
+| Bit | Value | Meaning |
+|---|---:|---|
+| `EF_Q3F_AGENT_DISGUISE` | 0x00040000 | visual disguise phase active |
+| `EF_Q3F_AGENT_DISGUISEEND` | 0x00080000 | disguise fading back |
+| `EF_Q3F_AGENT_INVIS` | 0x00100000 | visual invisibility phase active |
+| `EF_Q3F_AGENT_INVISEND` | 0x00400000 | invisibility fading back |
+
+All four fit in the 24 transmitted `eFlags` bits.
+
+### Owning client: compact timers in `playerState_t`
+
+The local player's entity state is rebuilt from `playerState_t`, so the
+authoritative timestamps cannot be read from it.  The unused PS fields carry a
+compact form instead:
+
+| Data | `playerState_t` field |
+|---|---|
+| visual phase | `eFlags` (same `EF_Q3F_AGENT_*` bits) |
+| disguised class | `nextWeapon` low nibble |
+| previous class | `nextWeapon` high nibble |
+| disguised team | `teamNum` bits 0-2 |
+| previous team | `teamNum` bits 3-5 |
+| `disguising_t` | `teamNum` bits 6-7 |
+| disguise remaining | `classWeaponTime` low 16 bits (ms) |
+| invis remaining | `classWeaponTime` high 16 bits (ms) |
+
+Absolute `level.time` does not fit in the 8-bit fields.  `classWeaponTime` is a
+32-bit playerstate field that is transmitted by ET, ETe, and ET:Legacy and is
+unused by ETF, so it carries exact millisecond countdowns for both active
+phases at once.
+
+The client expands the countdowns back to absolute times using the snapshot
+server time.  `G_Q3F_AgentClientThink()` rewrites them every server frame, so
+the delta encoder only sends changed bytes.  `BG_PlayerStateToEntityState()` no
+longer copies `nextWeapon` or `teamNum`; those are only full agent fields on
+remote entities.
+
+Spare transmitted `playerState_t` fields still unused by ETF (verified against
+the ET/ETe/ET:Legacy `playerStateFields` table): `weaponDelay` (16),
+`viewlocked` (8), `weapAnim` (10), `curWeapHeat` (8), `aimSpreadScale` (8),
+`serverCursorHint` (8), `serverCursorHintVal` (8), `identifyClient` (8),
+`identifyClientHealth` (8), and `aiState` (2).  Fields that are not in that
+table (for example `quickGrenTime`, `jumpTime`, `lastFireTime`,
+`aimSpreadScaleFloat`, `weapHeat[]`) must not be used for client-visible
+state.
+
+The bot interface's `GEN_MSG_GETCURRENTTEAM` reads `sess.sessionTeam` instead
+of `ps.teamNum`, and `ETF_MSG_GETAGENTINFO` now reads `client->agentstate`.
+
+### Cgame
+
+The intermediate synthesized `entityState_t` view is gone.  The cgame helpers
+return `bg_q3f_agentstate_t` directly:
+
+- `CG_Q3F_GetAgentStateForEntity()`
+- `CG_Q3F_GetAgentStateForClientNum()`
+
+For the owning client they call `BG_Q3F_UnpackAgentStatePlayer()`; for remote
+players they call `BG_Q3F_ReadAgentStateEntity()`.  `CG_Player`,
+`CG_PlayerAnimation`, `CG_PlayerSprites`, `CG_CustomSound`,
+`CG_AddPlayerWeapon`, `CG_AddViewWeapon`, `CG_Q3F_AddBackPack`,
+`CG_Q3F_AddRefEntityWithAgentEffect`, the HUD/crosshair code,
+`EV_COCK_WEAPON`, and `cg_predict.c` all consume the struct directly.
+
+### Compatibility
+
+`ET_Q3F_AGENTDATA` stays in the `entityType_t` enum, `g_svcmds.c` name table,
+and the bot logger so old demos still parse.  `cg_players.c` retains a single
+legacy scan (`CG_Q3F_FindLegacyAgentData`) for demos/servers recorded before
+this switch; it is not used by the new server path.  Old clients connecting to
+a new server will not render agent effects, which version checking already
+covers.
+
+Section 6's snapshot validation is still recommended: confirm `nextWeapon`,
+`teamNum`, `classWeaponTime`, `dmgFlags`, `effect*Time`, and the new `eFlags`
+bits arrive on the supported engines.

@@ -1144,7 +1144,7 @@ static int obInterfaceSendMessage( int _msg, const GameEntity _ent, const BotUse
 		}
 		case GEN_MSG_GETCURRENTTEAM: {
 			_out->m_DataType  = dtInt;
-			_out->udata.m_Int = ( pEnt->client != NULL ) ? pEnt->client->ps.teamNum : 0;
+			_out->udata.m_Int = ( pEnt->client != NULL ) ? pEnt->client->sess.sessionTeam : 0;
 			break;
 		}
 		case GEN_MSG_GETVIEWHEIGHT: {
@@ -1310,14 +1310,14 @@ static int obInterfaceSendMessage( int _msg, const GameEntity _ent, const BotUse
 			break;
 		}
 		case ETF_MSG_GETAGENTINFO: {
-			if ( pEnt->client && pEnt->client->agentdata ) {
+			if ( pEnt->client && pEnt->client->agentstate.mode ) {
 				_out->m_DataType			= dt6_2byteFlags;
-				_out->udata.m_2ByteFlags[0] = pEnt->client->agentclass;				// class disguised as
-				_out->udata.m_2ByteFlags[1] = pEnt->client->agentteam;				// team disguised as
-				_out->udata.m_2ByteFlags[2] = pEnt->client->agentdata->s.torsoAnim; // class disguising as
-				_out->udata.m_2ByteFlags[3] = pEnt->client->agentdata->s.weapon;	// team disguising as
-				_out->udata.m_2ByteFlags[4] = pEnt->client->agentdata->s.time;		// time started disguising
-				_out->udata.m_2ByteFlags[5] = pEnt->client->agentdata->s.time2;		// time end disguising
+				_out->udata.m_2ByteFlags[0] = pEnt->client->agentclass;				 // class disguised as
+				_out->udata.m_2ByteFlags[1] = pEnt->client->agentteam;				 // team disguised as
+				_out->udata.m_2ByteFlags[2] = pEnt->client->agentstate.classNum;	 // class disguising as
+				_out->udata.m_2ByteFlags[3] = pEnt->client->agentstate.teamNum;		 // team disguising as
+				_out->udata.m_2ByteFlags[4] = pEnt->client->agentstate.startTime;	 // time started disguising
+				_out->udata.m_2ByteFlags[5] = pEnt->client->agentstate.morphEndTime; // time end disguising
 			}
 			break;
 		}

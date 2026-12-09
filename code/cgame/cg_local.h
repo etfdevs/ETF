@@ -805,9 +805,6 @@ typedef struct {
 	// Golliwog: Team kill
 	int teamKillWarnTime;
 
-	// RR2DO2: agentdata
-	centity_t *agentDataEntity;
-
 	// Golliwog: Autosentry / supplystation HUD markers
 	int		 sentryHealth, sentryDamageTime;
 	int		 supplystationHealth, supplystationDamageTime;
@@ -1634,6 +1631,8 @@ const char *CG_Q3F_GetTeamColorString( int teamnum );
 //
 qboolean   CG_Q3F_IsValidPlayerClass( int classNum );
 qboolean   CG_Q3F_GetGasOverride( const centity_t *cent, int *classNum, int *teamNum );
+qboolean   CG_Q3F_GetAgentStateForEntity( const centity_t *cent, bg_q3f_agentstate_t *agentState );
+qboolean   CG_Q3F_GetAgentStateForClientNum( int clientNum, bg_q3f_agentstate_t *agentState );
 qhandle_t *CG_Q3F_LegsModel( int classNum );
 qhandle_t *CG_Q3F_TorsoModel( int classNum );
 qhandle_t *CG_Q3F_HeadModel( int classNum );
@@ -1660,12 +1659,12 @@ void	 CG_NewClientInfo( int clientNum );
 sfxHandle_t CG_CustomSound( int clientNum, const char *soundName );
 void		CG_TrailItem( centity_t *cent, qhandle_t hModel );
 void		CG_Q3F_CalcAgentVisibility( qboolean *drawmodel, float *shaderalpha, qboolean *newmodel, float fracstart,
-										float fracend, const entityState_t *agentstate );
-qboolean	CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const entityState_t *agentState,
+										float fracend, const bg_q3f_agentstate_t *agentstate );
+qboolean	CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const bg_q3f_agentstate_t *agentState,
 									 float *moveOpacity );
 void		CG_Q3F_AddAgentOverlay( refEntity_t *ent, centity_t *cent, int realTeam, float shaderalpha,
 									qboolean movingWhileInvis, float moveOpacity );
-int			CG_Q3F_GetAgentClassFromModelState( const entityState_t *agentstate, qboolean newmodel );
+int			CG_Q3F_GetAgentClassFromModelState( const bg_q3f_agentstate_t *agentstate, qboolean newmodel );
 void		CG_LightVerts( vec3_t normal, int numVerts, polyVert_t *verts, qboolean keepSrcColor );
 void		CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, lerpFrame_t *lf, int newAnimation,
 							 float speedScale, qboolean isweapon );
@@ -1738,8 +1737,8 @@ void CG_Bullet( vec3_t origin, int sourceEntityNum, vec3_t normal, qboolean fles
 
 // void CG_RailTrail( clientInfo_t *ci, vec3_t start, vec3_t end );
 void CG_AddViewWeapon( playerState_t *ps );
-void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team, centity_t *agentdata,
-						 qboolean movingWhileInvis, float moveOpacity );
+void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent, int team,
+						 const bg_q3f_agentstate_t *agentState, qboolean movingWhileInvis, float moveOpacity );
 void CG_BotDebugLine( vec3_t start, vec3_t end, vec3_t color );
 void CG_OutOfAmmoChange( void ); // should this be in pmove?
 

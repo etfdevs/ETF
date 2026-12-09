@@ -92,7 +92,7 @@ typedef struct bg_q3f_playerclass_s {
 	// Agent 'masquerade' weapons, for trang/ssg/nailgun
 	// int agentweap1, agentweap2, agentweap3;
 
-	// Remap for agentdata
+	// Weapon remap table used by agent disguises
 	int weaponmap[Q3F_NUM_WEAPONMAPSLOTS];
 
 	vec3_t mins;
@@ -123,5 +123,54 @@ bg_q3f_playerclass_t *BG_Q3F_GetClass( const playerState_t *ps ); // Get a point
 int					  BG_Q3F_GetClassNum( const char *classname );
 int BG_Q3F_GetWeaponSlotFromWeaponNum( const playerState_t *ps, int num );				   // Reverse Weaponslot lookup
 int BG_Q3F_GetRemappedWeaponFromWeaponNum( int classNum, int otherClassNum, int weapNum ); // Weapon map lookup
+
+/*
+ * Agent disguise/invisibility state.
+ *
+ * The old ET_Q3F_AGENTDATA entity has been replaced by state stored directly
+ * on the player.  Remote clients receive the full state through the player
+ * entity; the owning client receives a compact form through playerState_t
+ * fields that ETF does not otherwise use.
+ *
+ * entityState_t mapping:
+ *   eFlags                                Q3F_AGENT_* visual phase bits
+ *   nextWeapon                            disguised class
+ *   teamNum                               disguised team
+ *   effect1Time                           disguise start time
+ *   effect2Time                           disguise morph end time
+ *   effect3Time                           invisibility start time
+ *   dmgFlags (Q3F_AGENT_DMG_*)            previous class/team + disguising type
+ *
+ * playerState_t compact mapping (the owner's copy):
+ *   eFlags                                Q3F_AGENT_* visual phase bits
+ *   nextWeapon                            class (low nibble) + previous class
+ *   teamNum                               team (bits 0-2), previous team (bits
+ *                                         3-5), disguising_t (bits 6-7)
+ *   classWeaponTime                       disguise remaining ms (low 16) +
+ *                                         invisibility remaining ms (high 16)
+ *
+ * Absolute level.time does not fit in the 8-bit fields.  The 32-bit
+ * classWeaponTime field is unused by ETF and is transmitted by ET, ETe, and
+ * ET:Legacy, so it carries exact millisecond countdowns.
+ */
+typedef struct bg_q3f_agentstate_s {
+	int mode;			// Q3F_AGENT_DISGUISE/DISGUISEEND/INVIS/INVISEND
+	int classNum;		// Class being disguised as
+	int teamNum;		// Team being disguised as
+	int startTime;		// Disguise start (ms)
+	int morphEndTime;	// Disguise morph end (ms)
+	int invisStartTime; // Invisibility start (ms)
+	int previousClass;	// Previous disguise class (disguise-to-disguise)
+	int previousTeam;	// Previous disguise team (disguise-to-disguise)
+	int disguising;		// disguising_t of the current morph
+} bg_q3f_agentstate_t;
+
+int		 BG_Q3F_AgentModeFromFlags( int flags );
+int		 BG_Q3F_AgentFlagsFromMode( int mode );
+void	 BG_Q3F_ReadAgentStateEntity( const entityState_t *es, bg_q3f_agentstate_t *state );
+void	 BG_Q3F_WriteAgentStateEntity( entityState_t *es, const bg_q3f_agentstate_t *state );
+void	 BG_Q3F_PackAgentStatePlayer( playerState_t *ps, const bg_q3f_agentstate_t *state, int now );
+qboolean BG_Q3F_UnpackAgentStatePlayer( const playerState_t *ps, int now, bg_q3f_agentstate_t *state );
+void	 BG_Q3F_ClearAgentState( playerState_t *ps, entityState_t *es );
 
 #endif // __BG_Q3F_PLAYERCLASS_H

@@ -1408,8 +1408,7 @@ static char *G_Q3F_ParseSayString( const char *srcptr, gentity_t *activator, gen
 				break;
 			case 'g': // Disguise
 				if ( G_Q3F_IsDisguised( activator ) ) {
-					if ( activator->client->agentdata &&
-						 ( activator->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
+					if ( ( activator->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 						Q_strcat( buffptr, buffendptr - buffptr, "invisible " );
 					}
 					Q_strcat( buffptr, buffendptr - buffptr,
@@ -1429,8 +1428,7 @@ static char *G_Q3F_ParseSayString( const char *srcptr, gentity_t *activator, gen
 					}
 					Q_strcat( buffptr, buffendptr - buffptr, cls->title );
 				} else {
-					if ( activator->client->agentdata &&
-						 ( activator->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
+					if ( ( activator->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 						Q_strcat( buffptr, buffendptr - buffptr, "invisible" );
 					} else {
 						Q_strcat( buffptr, buffendptr - buffptr, "undisguised" );

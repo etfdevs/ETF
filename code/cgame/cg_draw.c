@@ -558,15 +558,16 @@ Used for both the status bar and the scoreboard
 ================
 */
 void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t headAngles ) {
-	clipHandle_t  cm;
-	clientInfo_t *ci;
-	float		  len;
-	vec3_t		  origin;
-	vec3_t		  mins, maxs;
-	int			  index = 0, cls = 0;
-	centity_t	 *agentdata = NULL;
-	int			  tc		= 0;
-	vec4_t		  colour;
+	clipHandle_t		cm;
+	clientInfo_t	   *ci;
+	float				len;
+	vec3_t				origin;
+	vec3_t				mins, maxs;
+	int					cls = 0;
+	bg_q3f_agentstate_t agentState;
+	qboolean			hasAgentState;
+	int					tc = 0;
+	vec4_t				colour;
 
 	ci = &cgs.clientinfo[clientNum];
 
@@ -576,25 +577,15 @@ void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t head
 	}
 
 	// Keeg: if it's an agent and he's disguised, we want to display his disguised head
-	if ( cg.snap->ps.eFlags & ( EF_Q3F_DISGUISE ) ) {
-		for ( index = 0; index < MAX_GENTITIES; index++ ) {
-			agentdata = &cg_entities[index];
+	hasAgentState = CG_Q3F_GetAgentStateForClientNum( clientNum, &agentState );
 
-			if ( ( agentdata->currentState.eType == ET_Q3F_AGENTDATA ) && agentdata->currentValid &&
-				 ( agentdata->currentState.otherEntityNum == clientNum ) ) {
-				break; // We've found one.
-			}
-		}
-
-		if ( index == MAX_GENTITIES ) {
-			agentdata = NULL; // We might not have the control ent yet, or it's finished
-		}
-	} else {
-		agentdata = NULL;
+	cls = ci->cls;
+	if ( hasAgentState && CG_Q3F_IsValidPlayerClass( agentState.classNum ) ) {
+		cls = agentState.classNum;
 	}
-
-	cls = agentdata && agentdata->currentState.torsoAnim ? agentdata->currentState.torsoAnim : ci->cls;
-	tc	= agentdata && agentdata->currentState.weapon ? agentdata->currentState.weapon : ( int )ci->team; // team color
+	tc = ( hasAgentState && agentState.teamNum >= Q3F_TEAM_RED && agentState.teamNum <= Q3F_TEAM_GREEN )
+			 ? agentState.teamNum
+			 : ( int )ci->team; // team color
 
 	if ( cg_draw3dIcons.integer ) {
 		cm = *CG_Q3F_HeadModel( cls );
@@ -1184,11 +1175,12 @@ CG_ScanForCrosshairEntity
 =================
 */
 void CG_ScanForCrosshairEntity( void ) {
-	trace_t		  trace;
-	vec3_t		  start, end;
-	int			  content, agentteam, agentclass, mode;
-	centity_t	 *cent;
-	clientInfo_t *ci;
+	trace_t				trace;
+	vec3_t				start, end;
+	int					content;
+	bg_q3f_agentstate_t agentState;
+	centity_t		   *cent;
+	clientInfo_t	   *ci;
 
 	if ( cg.time - cg.lastCrosshairCheck < 200 ) {
 		return;
@@ -1285,57 +1277,51 @@ void CG_ScanForCrosshairEntity( void ) {
 	// Golliwog: If the player is an agent, find another client to emulate
 	if ( !CG_AlliedTeam( cg.snap->ps.persistant[PERS_TEAM], ci->team ) ) {
 		if ( cent->currentState.otherEntityNum2 == Q3F_CLASS_AGENT && cent->currentState.eFlags & EF_Q3F_DISGUISE ) {
-			// Search for agentdata
-			for ( content = 0; content < MAX_GENTITIES; content++ ) {
-				if ( ( cg_entities[content].currentState.eType == ET_Q3F_AGENTDATA ) &&
-					 cg_entities[content].currentValid &&
-					 ( cg_entities[content].currentState.otherEntityNum == trace.entityNum ) ) {
+			int agentclass, agentteam, mode, i;
+
+			if ( !CG_Q3F_GetAgentStateForEntity( cent, &agentState ) ) {
+				return; // Disguise data unavailable, don't ID at all.
+			}
+
+			// They're disguised, see what as.
+			agentclass = agentState.classNum;
+			agentteam  = agentState.teamNum;
+
+			if ( !agentclass ) {
+				agentclass = Q3F_CLASS_AGENT; // This is obvious, really.
+			}
+
+			if ( !agentteam ) {
+				agentteam = ci->team;
+			}
+
+			for ( mode = 0; mode <= 2 && agentteam; mode++ ) {
+				// Scan through, relaxing rules each time.
+				for ( i = 0; i < MAX_CLIENTS; i++ ) {
+					if ( !cgs.clientinfo[i].infoValid || i == cg.snap->ps.clientNum ) {
+						continue; // Not valid, or ourself
+					}
+					if ( cg_entities[i].currentState.otherEntityNum2 != agentclass && mode < 1 ) {
+						continue; // Not the same class
+					}
+					if ( cgs.clientinfo[i].team != agentteam && mode < 2 ) {
+						continue; // Not the same team
+					}
 					break;
 				}
+				if ( i < MAX_CLIENTS ) {
+					cg.crosshairClientNum	= i; // Set our victim
+					cg.crosshairClientTime	= cg.time;
+					cg.crosshairSentryLevel = 0;
+					cg.crosshairSupplyLevel = 0;
+					return;
+				}
 			}
-			if ( content < MAX_GENTITIES ) {
-				// They're disguised, see what as.
-
-				agentclass = cg_entities[content].currentState.torsoAnim;
-				agentteam  = cg_entities[content].currentState.weapon;
-
-				if ( !agentclass ) {
-					agentclass = Q3F_CLASS_AGENT; // This is obvious, really.
-				}
-
-				if ( !agentteam ) {
-					agentteam = ci->team;
-				}
-
-				for ( mode = 0; mode <= 2 && agentteam; mode++ ) {
-					// Scan through, relaxing rules each time.
-					for ( content = 0; content < MAX_CLIENTS; content++ ) {
-						if ( !cgs.clientinfo[content].infoValid || content == cg.snap->ps.clientNum ) {
-							continue; // Not valid, or ourself
-						}
-						if ( cg_entities[content].currentState.otherEntityNum2 != agentclass && mode < 1 ) {
-							continue; // Not the same class
-						}
-						if ( cgs.clientinfo[content].team != agentteam && mode < 2 ) {
-							continue; // Not the same team
-						}
-						break;
-					}
-					if ( content < MAX_CLIENTS ) {
-						cg.crosshairClientNum	= content; // Set our victim
-						cg.crosshairClientTime	= cg.time;
-						cg.crosshairSentryLevel = 0;
-						cg.crosshairSupplyLevel = 0;
-						return;
-					}
-				}
-				cg.crosshairClientNum	= cg.snap->ps.clientNum; // Set our victim
-				cg.crosshairClientTime	= cg.time;
-				cg.crosshairSentryLevel = 0;
-				cg.crosshairSupplyLevel = 0;
-				return; // Update as the local client himself - stupid, but better than showing the spies real data.
-			}
-			return; // Something went badly wrong (agent disguise data unavailable?), don't ID at all.
+			cg.crosshairClientNum	= cg.snap->ps.clientNum; // Set our victim
+			cg.crosshairClientTime	= cg.time;
+			cg.crosshairSentryLevel = 0;
+			cg.crosshairSupplyLevel = 0;
+			return; // Update as the local client himself - stupid, but better than showing the spies real data.
 		}
 	}
 	// Golliwog.

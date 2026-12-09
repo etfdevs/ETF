@@ -198,8 +198,9 @@ static void CG_SpectatorTrace( trace_t *result, const vec3_t start, const vec3_t
 static qboolean CG_Q3F_CheckCriteria( const centity_t *clAct, const clientInfo_t *activator, const centity_t *ent ) {
 	// Return true if the activator passes the criteria on the specified entity.
 
-	qboolean passedCriteria;
-	int		 team, cls;
+	qboolean			passedCriteria;
+	bg_q3f_agentstate_t agentState;
+	int					team, cls;
 
 	if ( !clAct || !clAct->currentValid || !activator || !activator->infoValid || !ent || !ent->currentValid ) {
 		return ( qtrue );
@@ -207,13 +208,13 @@ static qboolean CG_Q3F_CheckCriteria( const centity_t *clAct, const clientInfo_t
 
 	team = activator->team;
 	cls	 = activator->cls;
-	if ( cls == Q3F_CLASS_AGENT && ent->currentState.eFlags & EF_Q3F_DISGUISECRITERIA && cg.agentDataEntity &&
-		 cg.agentDataEntity->currentValid ) {
-		if ( cg.agentDataEntity->currentState.torsoAnim ) {
-			cls = cg.agentDataEntity->currentState.torsoAnim;
+	if ( cls == Q3F_CLASS_AGENT && ent->currentState.eFlags & EF_Q3F_DISGUISECRITERIA &&
+		 CG_Q3F_GetAgentStateForEntity( clAct, &agentState ) ) {
+		if ( agentState.classNum ) {
+			cls = agentState.classNum;
 		}
-		if ( cg.agentDataEntity->currentState.weapon ) {
-			team = cg.agentDataEntity->currentState.weapon;
+		if ( agentState.teamNum ) {
+			team = agentState.teamNum;
 		}
 	}
 
@@ -623,13 +624,15 @@ to ease the jerk.
 =================
 */
 void CG_PredictPlayerState( void ) {
-	int			  cmdNum, current;
-	int			  cacheIdx;
-	playerState_t oldPlayerState;
-	qboolean	  moved;
-	usercmd_t	  oldestCmd;
-	usercmd_t	  latestCmd;
-	int			  stateIndex = -1, predictCmd = -1;
+	int					cmdNum, current;
+	int					cacheIdx;
+	playerState_t		oldPlayerState;
+	qboolean			moved;
+	usercmd_t			oldestCmd;
+	usercmd_t			latestCmd;
+	int					stateIndex = -1, predictCmd = -1;
+	bg_q3f_agentstate_t agentState;
+	int					agentClass = 0;
 	// int numPredicted = 0, numPlayedBack = 0; // debug code
 
 	cg.hyperspace = qfalse; // will be set if touching a trigger_teleport
@@ -725,6 +728,8 @@ void CG_PredictPlayerState( void ) {
 	cg.predictedPlayerState = cg.snap->ps;
 	cg.physicsTime			= cg.snap->serverTime;
 	//}
+
+	agentClass = CG_Q3F_GetAgentStateForClientNum( cg.snap->ps.clientNum, &agentState ) ? agentState.classNum : 0;
 
 	cg_pmove.pmove_fixed = ( int )cgs.pmove_fixed;
 	cg_pmove.pmove_msec	 = cgs.pmove_msec;
@@ -914,14 +919,9 @@ void CG_PredictPlayerState( void ) {
 			cg_pmove.ps->pm_type = PM_FREEZE;
 		}
 
-		cg_pmove.airleft  = ( cg.waterundertime - cg.time );
-		cg_pmove.retflags = 0;
-
-		if ( cg.agentDataEntity && cg.agentDataEntity->currentValid ) {
-			cg_pmove.agentclass = cg.agentDataEntity->currentState.torsoAnim;
-		} else {
-			cg_pmove.agentclass = 0;
-		}
+		cg_pmove.airleft	= ( cg.waterundertime - cg.time );
+		cg_pmove.retflags	= 0;
+		cg_pmove.agentclass = agentClass;
 
 		if ( cg_optimizePrediction.integer ) {
 			// if we need to predict this command, or we've run out of space in the saved states queue

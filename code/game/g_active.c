@@ -802,9 +802,8 @@ void ClientTimerActions( gentity_t *ent ) {
 	// Agent invisibility: moving too fast breaks the cloak. Wait until the
 	// fade-in has finished, then use a z-weighted speed so normal jumps don't
 	// immediately decloak.
-	if ( ( ent->s.eFlags & EF_Q3F_INVISIBLE ) && client->agentdata &&
-		 ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
-		 level.time >= client->agentdata->s.origin2[0] + Q3F_AGENT_INVISIBLE_TIME ) {
+	if ( ( ent->s.eFlags & EF_Q3F_INVISIBLE ) && ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS &&
+		 level.time >= client->agentstate.invisStartTime + Q3F_AGENT_INVISIBLE_TIME ) {
 		float speed =
 			sqrtf( client->ps.velocity[0] * client->ps.velocity[0] + client->ps.velocity[1] * client->ps.velocity[1] +
 				   ( client->ps.velocity[2] * 0.5f ) * ( client->ps.velocity[2] * 0.5f ) );
@@ -1365,16 +1364,16 @@ void ClientThink_real( gentity_t *ent ) {
 	G_Q3F_AgentAutoDisguiseThink( ent );
 
 	// RR2DO2: if we carry an item with "revealagent" make sure we stop our disguise as agent, just in case
-	if ( client->agentdata && ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ||
-								( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) ) {
+	if ( ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) ||
+		 ( ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) ) {
 		gentity_t *goalitem;
 
 		/* canabis, remove disguise if your quadded */
 		if ( client->ps.powerups[PW_QUAD] > level.time ) {
 			trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
-			if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ) {
+			if ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
 				G_Q3F_StopAgentDisguise( ent );
-			} else if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) {
+			} else if ( ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 				G_Q3F_StopAgentInvisible( ent );
 			}
 
@@ -1387,9 +1386,9 @@ void ClientThink_real( gentity_t *ent ) {
 					 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
 					 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
 					trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
-					if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ) {
+					if ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
 						G_Q3F_StopAgentDisguise( ent );
-					} else if ( ( client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) {
+					} else if ( ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 						G_Q3F_StopAgentInvisible( ent );
 					}
 					break;
@@ -1654,6 +1653,8 @@ void ClientEndFrame( gentity_t *ent ) {
 	ent->client->ps.stats[STAT_HEALTH] = ent->health; // FIXME: get rid of ent->health...
 
 	G_SetClientSound( ent );
+
+	G_Q3F_AgentClientThink( ent );
 
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
 

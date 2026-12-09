@@ -805,8 +805,102 @@ static void TestWeaponAnimHelpers( void ) {
 	CHECK( PM_GetIdleAnim( -1, Q3F_CLASS_SOLDIER ) == BG_Q3F_GetWeapon( WP_NONE )->animNumber[0] );
 }
 
+static void TestAgentStatePacking( void ) {
+	playerState_t		packed;
+	entityState_t		es;
+	bg_q3f_agentstate_t in, out, both;
+	const int			now = 100000;
+
+	memset( &packed, 0, sizeof( packed ) );
+	memset( &es, 0, sizeof( es ) );
+	memset( &in, 0, sizeof( in ) );
+
+	in.mode			 = Q3F_AGENT_DISGUISE;
+	in.classNum		 = Q3F_CLASS_SOLDIER;
+	in.teamNum		 = Q3F_TEAM_BLUE;
+	in.startTime	 = now;
+	in.morphEndTime	 = now + Q3F_AGENT_MORPH_TIME_BOTH;
+	in.previousClass = Q3F_CLASS_RECON;
+	in.previousTeam	 = Q3F_TEAM_RED;
+	in.disguising	 = DISGUISING_BOTH;
+
+	BG_Q3F_PackAgentStatePlayer( &packed, &in, now );
+	CHECK( ( packed.eFlags & EF_Q3F_AGENTMASKS ) == EF_Q3F_AGENT_DISGUISE );
+	CHECK( packed.teamNum == ( Q3F_TEAM_BLUE | ( Q3F_TEAM_RED << 3 ) | ( DISGUISING_BOTH << 6 ) ) );
+	CHECK( packed.nextWeapon == ( Q3F_CLASS_SOLDIER | ( Q3F_CLASS_RECON << 4 ) ) );
+	CHECK( packed.classWeaponTime == Q3F_AGENT_MORPH_TIME_BOTH );
+
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.mode == in.mode );
+	CHECK( out.classNum == in.classNum );
+	CHECK( out.teamNum == in.teamNum );
+	CHECK( out.previousClass == in.previousClass );
+	CHECK( out.previousTeam == in.previousTeam );
+	CHECK( out.disguising == in.disguising );
+	CHECK( out.startTime == in.startTime );
+	CHECK( out.morphEndTime == in.morphEndTime );
+
+	// classWeaponTime carries exact millisecond countdowns, not quantised steps.
+	packed.classWeaponTime = Q3F_AGENT_MORPH_TIME_BOTH / 2;
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.morphEndTime == now + ( Q3F_AGENT_MORPH_TIME_BOTH / 2 ) );
+
+	// Both timers can be active at once.
+	memset( &both, 0, sizeof( both ) );
+	both.mode			= Q3F_AGENT_DISGUISE | Q3F_AGENT_INVIS;
+	both.startTime		= now;
+	both.morphEndTime	= now + Q3F_AGENT_MORPH_TIME;
+	both.invisStartTime = now;
+	memset( &packed, 0, sizeof( packed ) );
+	BG_Q3F_PackAgentStatePlayer( &packed, &both, now );
+	CHECK( ( unsigned )packed.classWeaponTime ==
+		   ( ( unsigned )Q3F_AGENT_MORPH_TIME | ( ( unsigned )Q3F_AGENT_INVISIBLE_TIME << 16 ) ) );
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.morphEndTime == both.morphEndTime );
+	CHECK( out.invisStartTime == both.invisStartTime );
+
+	// The entity representation is exact, so remote players stay in sync.
+	BG_Q3F_WriteAgentStateEntity( &es, &in );
+	CHECK( ( es.eFlags & EF_Q3F_AGENTMASKS ) == EF_Q3F_AGENT_DISGUISE );
+	CHECK( es.nextWeapon == in.classNum );
+	CHECK( es.teamNum == in.teamNum );
+	CHECK( es.effect1Time == in.startTime );
+	CHECK( es.effect2Time == in.morphEndTime );
+	CHECK( es.dmgFlags != 0 );
+
+	memset( &out, 0, sizeof( out ) );
+	BG_Q3F_ReadAgentStateEntity( &es, &out );
+	CHECK( out.mode == in.mode );
+	CHECK( out.classNum == in.classNum );
+	CHECK( out.teamNum == in.teamNum );
+	CHECK( out.previousClass == in.previousClass );
+	CHECK( out.previousTeam == in.previousTeam );
+	CHECK( out.disguising == in.disguising );
+
+	// Invis end uses the short visible fade and the high timer half.
+	memset( &in, 0, sizeof( in ) );
+	in.mode			  = Q3F_AGENT_INVIS | Q3F_AGENT_INVISEND;
+	in.invisStartTime = now;
+	memset( &packed, 0, sizeof( packed ) );
+	BG_Q3F_PackAgentStatePlayer( &packed, &in, now );
+	CHECK( ( unsigned )packed.classWeaponTime == ( ( unsigned )Q3F_AGENT_VISIBLE_TIME << 16 ) );
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.invisStartTime == now );
+
+	BG_Q3F_ClearAgentState( &packed, &es );
+	CHECK( ( packed.eFlags & ( EF_Q3F_AGENTMASKS | EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) == 0 );
+	CHECK( packed.nextWeapon == 0 );
+	CHECK( packed.teamNum == 0 );
+	CHECK( packed.classWeaponTime == 0 );
+	CHECK( ( es.eFlags & EF_Q3F_AGENTMASKS ) == 0 );
+	CHECK( es.nextWeapon == 0 && es.teamNum == 0 && es.effect1Time == 0 && es.dmgFlags == 0 );
+}
+
 int main( void ) {
 	printf( "ETF pmove weapon/reload tests\n" );
+
+	printf( "agent state packing\n" );
+	TestAgentStatePacking();
 
 	printf( "weapon animation helpers\n" );
 	TestWeaponAnimHelpers();

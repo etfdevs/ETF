@@ -1147,10 +1147,10 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 	}
 
 	// Do we want to strip off disguises?
-	if ( activator && ( mapdata->flags & Q3F_FLAG_REVEALAGENT ) && activator->client && activator->client->agentdata &&
-		 ( ( activator->client->agentdata->s.modelindex2 & Q3F_AGENT_DISGUISEMASK ) == 1 ||
-		   ( activator->client->agentdata->s.modelindex2 & Q3F_AGENT_INVISMASK ) == 4 ) ) {
-		trap_SendServerCommand( activator->s.number, "print \"You've lost your disguise!\n" );
+	if ( activator && ( mapdata->flags & Q3F_FLAG_REVEALAGENT ) && activator->client &&
+		 ( ( ( activator->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) ||
+		   ( ( activator->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) ) ) {
+		trap_SendServerCommand( activator->s.number, "print \"You've lost your disguise!\n\"" );
 		G_Q3F_StopAgentDisguise( activator );
 	}
 
@@ -2613,8 +2613,7 @@ char	   *G_Q3F_MessageString( char *srcptr, gentity_t *activator, gentity_t *que
 					case 'g': // Disguise
 						if ( current->client ) {
 							if ( G_Q3F_IsDisguised( current ) ) {
-								if ( current->client->agentdata && ( current->client->agentdata->s.modelindex2 &
-																	 Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
+								if ( ( current->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 									Q_strncpyz( buffptr, "invisible ", buffendptr - buffptr );
 									buffptr = _MS_FixColour( buffptr, colour );
 								}
@@ -2639,8 +2638,7 @@ char	   *G_Q3F_MessageString( char *srcptr, gentity_t *activator, gentity_t *que
 									buffptr = _MS_FixColour( buffptr, colour );
 								}
 							} else {
-								if ( current->client->agentdata && ( current->client->agentdata->s.modelindex2 &
-																	 Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
+								if ( ( current->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
 									Q_strncpyz( buffptr, "invisible", buffendptr - buffptr );
 								} else {
 									Q_strncpyz( buffptr, "undisguised", buffendptr - buffptr );

@@ -530,11 +530,6 @@ void InitBodyQue( void ) {
 		ent->classname	 = "bodyque";
 		ent->neverFree	 = qtrue;
 		level.bodyQue[i] = ent;
-
-		// ent = G_Spawn();
-		// ent->classname = "bodyqueagentdata";
-		// ent->neverFree = qtrue;
-		// level.bodyQueAgentData[i] = ent;
 	}
 }
 
@@ -569,8 +564,6 @@ static void BodySink( gentity_t *ent ) {
 		//ent->s.eFlags = 0;
 		//ent->s.eType = ET_GENERAL;
 
-		// Golliwog: Remove agentdata now we're finished with it
-		//trap_UnlinkEntity( level.bodyQueAgentData[ent->count] );
 		return;
 	}
 	ent->nextthink = level.time + 100;
@@ -589,7 +582,7 @@ just like the existing corpse to leave behind.
 void CopyToBodyQue( gentity_t *ent ) {
 	// Golliwog: Heavily modified to prevent class changes on death.
 
-	gentity_t *body; //, *agentdata;
+	gentity_t *body;
 	int		   i, contents;
 
 	trap_UnlinkEntity( ent );
@@ -611,10 +604,6 @@ void CopyToBodyQue( gentity_t *ent ) {
 	// grab a body que and cycle to the next one
 	level.bodyQueIndex = ( level.bodyQueIndex + 1 ) % BODY_QUEUE_SIZE;
 	body			   = level.bodyQue[level.bodyQueIndex];
-	// agentdata	= level.bodyQueAgentData[ level.bodyQueIndex ];
-
-	// trap_UnlinkEntity( body );
-	// trap_UnlinkEntity( agentdata );
 
 	body->s				= ent->s;
 	body->s.eFlags		= EF_DEAD; // clear EF_TALK, etc
@@ -676,30 +665,12 @@ void CopyToBodyQue( gentity_t *ent ) {
 
 	// don't take more damage if already gibbed
 
-	// Golliwog: Put in an 'agentdata' field to prevent the body changing team/class
-	// At some point I'll work out a better way of doing all this...
 	if ( ent->health <= GIB_HEALTH ) {
 		body->takedamage = qfalse;
 		body->r.contents = 0;
 		body->clipmask	 = 0;
 	} else {
 		body->takedamage = qtrue;
-
-		// body->s.eFlags |= EF_Q3F_DISGUISE;
-		// agentdata->s.eType			= ET_Q3F_AGENTDATA;
-		// agentdata->classname		= "agentdata";
-		// agentdata->s.time			= level.time - 1;
-		// agentdata->s.time2			= level.time - 1;
-		// agentdata->s.torsoAnim		= ent->client->ps.persistant[PERS_CURRCLASS];
-		// agentdata->s.weapon			= ent->client->sess.sessionTeam;
-		// agentdata->activator		= body;
-		// agentdata->s.otherEntityNum	= body->s.number;
-		// agentdata->nextthink		= 0;		// No think for this ent, it gets freed by BodySink();
-		// agentdata->s.modelindex2	= 1;		// Disguise
-		// VectorCopy( body->s.pos.trBase, agentdata->s.pos.trBase );
-		// SnapVector( ent->s.pos.trBase );
-		// G_SetOrigin( agentdata, agentdata->s.pos.trBase );
-		// trap_LinkEntity( agentdata );
 	}
 	// Golliwog.
 
@@ -1544,10 +1515,11 @@ void ClientBegin( int clientNum ) {
 // Golliwog: Need a touch function to reveal enemy agents etc.
 void player_touch( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 	if ( ent->client && ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) {
-		if ( ent->client->agentdata && ( ent->s.eFlags & ( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) &&
-			 ( ( ( ent->client->agentdata->s.modelindex2 & 1 ) && !( ent->client->agentdata->s.modelindex2 & 2 ) ) ||
-			   ( ( ent->client->agentdata->s.modelindex2 & 4 ) && !( ent->client->agentdata->s.modelindex2 & 8 ) ) ) &&
-			 !G_Q3F_IsAllied( other, ent ) && other->health && !Q3F_IsSpectator( other->client ) &&
+		qboolean disguiseActive = ( ( ent->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE );
+		qboolean invisActive	= ( ( ent->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS );
+
+		if ( ( disguiseActive || invisActive ) && !G_Q3F_IsAllied( other, ent ) && other->health &&
+			 !Q3F_IsSpectator( other->client ) &&
 			 ( ( other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) ||
 			   other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_RECON ) ) {
 			trap_SendServerCommand( ent->s.number,
@@ -1608,6 +1580,13 @@ qboolean ClientSpawn( gentity_t *ent ) {
 
 	client->lastSupplystationTouchTime = 0;
 	client->agentCloakNextTime		   = 0;
+
+	// Respawning always ends any active disguise/invisibility from the
+	// previous life.
+	memset( &client->agentstate, 0, sizeof( client->agentstate ) );
+	client->agentclass = 0;
+	client->agentteam  = 0;
+	BG_Q3F_ClearAgentState( &client->ps, &ent->s );
 
 	// Golliwog: If class has changed, perform class term/init functions
 	if ( client->ps.persistant[PERS_CURRCLASS] != client->sess.sessionClass ) {

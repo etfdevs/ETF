@@ -763,3 +763,263 @@ int BG_Q3F_GetRemappedWeaponFromWeaponNum( int classNum, int otherClassNum, int 
 	// failsafe, we should never get here
 	return weapNum;
 }
+
+/*
+=================
+BG_Q3F_AgentModeFromFlags
+
+Convert the player entity eFlags agent bits into the legacy Q3F_AGENT_* mode.
+=================
+*/
+int BG_Q3F_AgentModeFromFlags( int flags ) {
+	int mode = 0;
+
+	if ( flags & EF_Q3F_AGENT_DISGUISE ) {
+		mode |= Q3F_AGENT_DISGUISE;
+	}
+	if ( flags & EF_Q3F_AGENT_DISGUISEEND ) {
+		mode |= Q3F_AGENT_DISGUISEEND;
+	}
+	if ( flags & EF_Q3F_AGENT_INVIS ) {
+		mode |= Q3F_AGENT_INVIS;
+	}
+	if ( flags & EF_Q3F_AGENT_INVISEND ) {
+		mode |= Q3F_AGENT_INVISEND;
+	}
+
+	return mode;
+}
+
+/*
+=================
+BG_Q3F_AgentFlagsFromMode
+
+Convert a legacy Q3F_AGENT_* mode into the player entity eFlags agent bits.
+=================
+*/
+int BG_Q3F_AgentFlagsFromMode( int mode ) {
+	int flags = 0;
+
+	if ( mode & Q3F_AGENT_DISGUISE ) {
+		flags |= EF_Q3F_AGENT_DISGUISE;
+	}
+	if ( mode & Q3F_AGENT_DISGUISEEND ) {
+		flags |= EF_Q3F_AGENT_DISGUISEEND;
+	}
+	if ( mode & Q3F_AGENT_INVIS ) {
+		flags |= EF_Q3F_AGENT_INVIS;
+	}
+	if ( mode & Q3F_AGENT_INVISEND ) {
+		flags |= EF_Q3F_AGENT_INVISEND;
+	}
+
+	return flags;
+}
+
+/*
+=================
+BG_Q3F_AgentDisguiseDuration
+
+Length of the current disguise phase in milliseconds.
+=================
+*/
+static int BG_Q3F_AgentDisguiseDuration( const bg_q3f_agentstate_t *state ) {
+	if ( state->mode & Q3F_AGENT_DISGUISEEND ) {
+		return Q3F_AGENT_UNMORPH_TIME;
+	}
+
+	return ( state->disguising == DISGUISING_BOTH ) ? Q3F_AGENT_MORPH_TIME_BOTH : Q3F_AGENT_MORPH_TIME;
+}
+
+/*
+=================
+BG_Q3F_AgentInvisDuration
+
+Length of the current invisibility phase in milliseconds.
+=================
+*/
+static int BG_Q3F_AgentInvisDuration( const bg_q3f_agentstate_t *state ) {
+	return ( state->mode & Q3F_AGENT_INVISEND ) ? Q3F_AGENT_VISIBLE_TIME : Q3F_AGENT_INVISIBLE_TIME;
+}
+
+/*
+=================
+BG_Q3F_AgentRemainingToUShort
+
+Clamp a phase countdown to the 16-bit range used in classWeaponTime.
+=================
+*/
+static unsigned BG_Q3F_AgentRemainingToUShort( int remaining ) {
+	if ( remaining <= 0 ) {
+		return 0;
+	}
+	if ( remaining > 0xFFFF ) {
+		return 0xFFFF;
+	}
+
+	return ( unsigned )remaining;
+}
+
+/*
+=================
+BG_Q3F_ReadAgentStateEntity
+
+Decode the full agent state from a player entity.
+=================
+*/
+void BG_Q3F_ReadAgentStateEntity( const entityState_t *es, bg_q3f_agentstate_t *state ) {
+	if ( !state ) {
+		return;
+	}
+
+	memset( state, 0, sizeof( *state ) );
+	if ( !es ) {
+		return;
+	}
+
+	state->mode			  = BG_Q3F_AgentModeFromFlags( es->eFlags );
+	state->classNum		  = es->nextWeapon;
+	state->teamNum		  = es->teamNum;
+	state->startTime	  = es->effect1Time;
+	state->morphEndTime	  = es->effect2Time;
+	state->invisStartTime = es->effect3Time;
+	state->previousClass  = es->dmgFlags & Q3F_AGENT_DMG_CLASS_MASK;
+	state->previousTeam	  = ( es->dmgFlags & Q3F_AGENT_DMG_TEAM_MASK ) >> Q3F_AGENT_DMG_TEAM_SHIFT;
+	state->disguising	  = ( es->dmgFlags & Q3F_AGENT_DMG_DISGUISING_MASK ) >> Q3F_AGENT_DMG_DISGUISING_SHIFT;
+}
+
+/*
+=================
+BG_Q3F_WriteAgentStateEntity
+
+Store the full agent state on a player entity for remote clients.
+=================
+*/
+void BG_Q3F_WriteAgentStateEntity( entityState_t *es, const bg_q3f_agentstate_t *state ) {
+	int flags;
+	int dmgFlags;
+
+	if ( !es || !state ) {
+		return;
+	}
+
+	flags	 = BG_Q3F_AgentFlagsFromMode( state->mode );
+	dmgFlags = ( state->previousClass & Q3F_AGENT_DMG_CLASS_MASK ) |
+			   ( ( state->previousTeam << Q3F_AGENT_DMG_TEAM_SHIFT ) & Q3F_AGENT_DMG_TEAM_MASK ) |
+			   ( ( state->disguising << Q3F_AGENT_DMG_DISGUISING_SHIFT ) & Q3F_AGENT_DMG_DISGUISING_MASK );
+
+	es->eFlags		= ( es->eFlags & ~EF_Q3F_AGENTMASKS ) | flags;
+	es->nextWeapon	= state->classNum;
+	es->teamNum		= state->teamNum;
+	es->effect1Time = state->startTime;
+	es->effect2Time = state->morphEndTime;
+	es->effect3Time = state->invisStartTime;
+	es->dmgFlags	= dmgFlags;
+}
+
+/*
+=================
+BG_Q3F_PackAgentStatePlayer
+
+Store the compact agent state in the owning player's playerState_t.  The full
+timestamps do not fit in the 8-bit fields, so classWeaponTime (32 bits, unused
+by ETF) carries exact 16-bit millisecond countdowns for disguise and invis.
+=================
+*/
+void BG_Q3F_PackAgentStatePlayer( playerState_t *ps, const bg_q3f_agentstate_t *state, int now ) {
+	unsigned disguiseRemaining = 0;
+	unsigned invisRemaining	   = 0;
+	int		 flags;
+
+	if ( !ps || !state ) {
+		return;
+	}
+
+	flags = BG_Q3F_AgentFlagsFromMode( state->mode );
+
+	ps->eFlags	   = ( ps->eFlags & ~EF_Q3F_AGENTMASKS ) | flags;
+	ps->nextWeapon = ( state->classNum & 0xF ) | ( ( state->previousClass & 0xF ) << 4 );
+	ps->teamNum =
+		( state->teamNum & 0x7 ) | ( ( state->previousTeam & 0x7 ) << 3 ) | ( ( state->disguising & 0x3 ) << 6 );
+
+	if ( state->mode & Q3F_AGENT_DISGUISE ) {
+		disguiseRemaining = BG_Q3F_AgentRemainingToUShort( state->morphEndTime - now );
+	}
+	if ( state->mode & Q3F_AGENT_INVIS ) {
+		int duration   = BG_Q3F_AgentInvisDuration( state );
+		invisRemaining = BG_Q3F_AgentRemainingToUShort( state->invisStartTime + duration - now );
+	}
+
+	ps->classWeaponTime = ( int )( disguiseRemaining | ( invisRemaining << 16 ) );
+}
+
+/*
+=================
+BG_Q3F_UnpackAgentStatePlayer
+
+Decode the compact agent state sent to the owning client.  now is the server
+time the compact timers refer to (normally the snapshot server time).
+=================
+*/
+qboolean BG_Q3F_UnpackAgentStatePlayer( const playerState_t *ps, int now, bg_q3f_agentstate_t *state ) {
+	unsigned timers;
+	int		 disguiseRemaining, invisRemaining;
+
+	if ( !ps || !state ) {
+		return qfalse;
+	}
+
+	memset( state, 0, sizeof( *state ) );
+	state->mode = BG_Q3F_AgentModeFromFlags( ps->eFlags );
+	if ( !state->mode ) {
+		return qfalse;
+	}
+
+	timers			  = ( unsigned )ps->classWeaponTime;
+	disguiseRemaining = timers & 0xFFFF;
+	invisRemaining	  = ( timers >> 16 ) & 0xFFFF;
+
+	state->classNum		 = ps->nextWeapon & 0xF;
+	state->previousClass = ( ps->nextWeapon >> 4 ) & 0xF;
+	state->teamNum		 = ps->teamNum & 0x7;
+	state->previousTeam	 = ( ps->teamNum >> 3 ) & 0x7;
+	state->disguising	 = ( ps->teamNum >> 6 ) & 0x3;
+
+	if ( state->mode & Q3F_AGENT_DISGUISE ) {
+		int duration = BG_Q3F_AgentDisguiseDuration( state );
+
+		state->morphEndTime = now + disguiseRemaining;
+		state->startTime	= state->morphEndTime - duration;
+	}
+
+	if ( state->mode & Q3F_AGENT_INVIS ) {
+		int duration = BG_Q3F_AgentInvisDuration( state );
+
+		state->invisStartTime = now + invisRemaining - duration;
+	}
+
+	return qtrue;
+}
+
+/*
+=================
+BG_Q3F_ClearAgentState
+
+Remove all agent state from a player, including the gameplay
+EF_Q3F_DISGUISE/EF_Q3F_INVISIBLE bits.
+=================
+*/
+void BG_Q3F_ClearAgentState( playerState_t *ps, entityState_t *es ) {
+	bg_q3f_agentstate_t state;
+
+	memset( &state, 0, sizeof( state ) );
+
+	if ( ps ) {
+		BG_Q3F_PackAgentStatePlayer( ps, &state, 0 );
+		ps->eFlags &= ~( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE );
+	}
+	if ( es ) {
+		BG_Q3F_WriteAgentStateEntity( es, &state );
+		es->eFlags &= ~( EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE );
+	}
+}
