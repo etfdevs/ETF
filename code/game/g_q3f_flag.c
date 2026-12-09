@@ -451,6 +451,14 @@ void G_Q3F_DropFlag( gentity_t *ent ) {
 		return;
 	}
 
+	// If the flag is still carried, the state machine owns the CARRIED ->
+	// ACTIVE transition. Its ACTIVE branch re-enters this function with
+	// state == ACTIVE to apply the drop effects exactly once.
+	if ( ent->mapdata->state == Q3F_STATE_CARRIED ) {
+		G_Q3F_TriggerEntity( ent, ent->activator, Q3F_STATE_ACTIVE, &trace, 0 );
+		return;
+	}
+
 	activator = ent->activator;
 	G_SetOrigin( ent, activator->r.currentOrigin );
 	isClipped = 0;
@@ -544,11 +552,6 @@ void G_Q3F_DropFlag( gentity_t *ent ) {
 	VectorCopy( angles, ent->s.angles );
 
 	activator = ent->activator;
-
-	// In case it's not already taking place
-	if ( ent->mapdata->state == Q3F_STATE_CARRIED ) {
-		G_Q3F_TriggerEntity( ent, activator, Q3F_STATE_ACTIVE, &trace, 0 );
-	}
 
 	trap_LinkEntity( ent );
 #ifdef _DEBUG
