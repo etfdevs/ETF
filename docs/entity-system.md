@@ -712,7 +712,7 @@ returned pointer is only valid until the next call.
 ### 8.3 `give` messages and death messages
 
 `give` itself does not send messages; the map's `*_message` keys do. The goal
-`useflag` command (`G_Q3F_FlagUse` path in `g_q3f_flag.c:707`) triggers
+`useflag` command (`G_Q3F_FlagUse` path in `g_q3f_flag.c:710`) triggers
 `use_message`/`use_sound`/`use_dict`, optionally with `usetarget`, `usegive`,
 and `useteamscore` keys.
 
@@ -852,8 +852,8 @@ Two direct results:
 
 ## 12. Correctness and robustness notes
 
-These are observations from the static read. Items 1, 3, 4, 5, 8, 9, 12, 17,
-19, 20, 21, and the gameindex half of 23 have been fixed; the rest are
+These are observations from the static read. Items 1, 2, 3, 4, 5, 8, 9, 12,
+17, 19, 20, 21, and the gameindex half of 23 have been fixed; the rest are
 unchanged.
 
 1. **Mapdata copy/free (fixed).** `G_Q3F_CopyMapData`
@@ -866,14 +866,15 @@ unchanged.
    (`g_q3f_mapents.c:676`) now also destroys `holding`, `notholding`, and
    `checkstate`, closing the leak.
 
-2. **Flag drops execute `G_Q3F_DropFlag` twice.** `G_Q3F_DropFlag` calls
-   `G_Q3F_TriggerEntity(..., ACTIVE)` while the state is `CARRIED`
-   (`g_q3f_flag.c:579`). `G_Q3F_TriggerEntity`'s `ACTIVE` branch sees a
-   carryable with a `touch` handler and calls `G_Q3F_DropFlag` again
-   (`g_q3f_mapents.c:1190`). The inner call performs the drop and nulls the
-   activator; the outer call then repeats the HUD refresh, speed-scale
-   recalculation, and `ondrop`/`onloseitem` hooks. This is both duplicated work
-   and duplicated side effects.
+2. **Flag drops executed `G_Q3F_DropFlag` twice (fixed).** `G_Q3F_DropFlag`
+   now checks the state at the top (`g_q3f_flag.c:475`). If the flag is still
+   `CARRIED`, it asks `G_Q3F_TriggerEntity` for the `ACTIVE` transition and
+   returns immediately. The state machine's `ACTIVE` branch then re-enters
+   `G_Q3F_DropFlag` with the state already `ACTIVE`
+   (`g_q3f_mapents.c:1190`), so the drop setup, HUD timer, speed-scale update,
+   throw animation, event-log entry, and `ondrop`/`onloseitem` hooks run exactly
+   once. A refused transition (ceasefire, failed criteria, loop guard) now
+   leaves the flag carried instead of partially dropping it.
 
 3. **`_all` was not multicast (fixed).** `_all_message`, `_all_dict`, and
    forced `_all_sound` now use a single `trap_SendServerCommand(-1, ...)`.
@@ -896,7 +897,7 @@ unchanged.
    `quad>0` works as "active"; `quad=30` does not mean "30 seconds".
 
 7. **`checknotheld` early-out.** `G_Q3F_CheckNotHeld`
-   (`g_q3f_flag.c:668`) returns `qtrue` as soon as one listed name has no
+   (`g_q3f_flag.c:671`) returns `qtrue` as soon as one listed name has no
    matching entity. If the map uses multiple names and an early one is absent,
    later held names are not checked.
 
@@ -1081,10 +1082,10 @@ deltas for HUD/goal/mover entities and (b) reliable command bursts.
 6. Target propagation (`carrytarget`) recursively triggers further entities,
    each with its own message fan-out.
 
-A drop is worse: as noted in section 12, `G_Q3F_DropFlag` runs twice, so the
-HUD sweep and the Lua hooks happen twice. A return-to-base runs `flag_think`
-inside the state transition and then continues the propagation, which can also
-refresh the HUD more than once in the same event.
+A drop used to be worse: `G_Q3F_DropFlag` ran twice. After the fix in item 2,
+a drop performs one HUD sweep and one set of Lua hooks. A return-to-base still
+runs `flag_think` inside the state transition and then continues the
+propagation, which can also refresh the HUD more than once in the same event.
 
 ### 13.3 Ranked hypotheses
 
@@ -1105,10 +1106,11 @@ or fragment the next snapshot on a rate-limited connection, which is exactly
 the kind of thing the lagometer shows as a spike. This is the most plausible
 "server command" contributor outside the `_all` path.
 
-**H3 - Duplicate work on the drop path.** Two full `DropFlag` executions mean
-two HUD sweeps, two speed-scale scans, two sets of Lua `ondrop`/`onloseitem`
-hooks, and duplicate event-log entries. It does not double the state message
-(only the inner trigger sends it), but it does double the HUD/entity churn.
+**H3 - Duplicate work on the drop path (eliminated).** The old path ran
+`DropFlag` twice, doubling HUD sweeps, speed-scale scans, Lua
+`ondrop`/`onloseitem` hooks, and event-log entries. Item 2 removed the
+re-entry; a drop now does one of each. This is no longer a candidate for the
+lagometer spike.
 
 **H4 - Per-frame criteria work in trigger volumes.** `G_TouchTriggers` scans a
 box of +/-40 by +/-40 by +/-52 units around every player every frame; for a
@@ -1179,10 +1181,7 @@ listed for planning, not approved changes.
 
 - **Coalesce HUD refreshes.** Mark HUD entities dirty during the frame and
   update each once at the end, instead of calling `G_Q3F_UpdateHUDIcons` from
-  every flag path. This would also fix the duplicate drop sweep's cost.
-- **Fix the duplicated drop.** Either have `G_Q3F_TriggerEntity` skip the
-  carryable drop handler when the caller is already the drop path, or move the
-  drop side effects into one place.
+  every flag path. This would reduce the remaining single drop sweep's cost.
 - **Shrink HUD deltas.** Split static presentation (model index, colour, team
   mask) from dynamic data (timer/player mask), and only rewrite the dynamic
   fields that changed.
