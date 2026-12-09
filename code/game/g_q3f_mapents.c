@@ -384,7 +384,7 @@ int G_Q3F_ProcessGameIndexString( const char *value ) {
 	bitfield = 0;
 	for ( index = -1; ( data = G_Q3F_ArrayTraverse( array, &index ) ); ) {
 		gameindex = Q_atoi( data->d.strdata );
-		if ( !gameindex ) { // integer, DUH
+		if ( gameindex < 1 || gameindex > 9 ) { // gameindexes are single digits 1-9
 			G_Error( "Invalid gameindex '%s'.", data->d.strdata );
 		}
 		bitfield |= 1 << gameindex;
@@ -619,6 +619,7 @@ void G_Q3F_ProcessMapField( const char *key, const char *value, gentity_t *ent )
 
 	else {
 		// It's not one of these, just store it raw.
+		int keylen = ( int )strlen( key );
 
 		if ( !ent->mapdata->other ) {
 			if ( !( ent->mapdata->other = G_Q3F_KeyPairArrayCreate() ) ) {
@@ -645,7 +646,7 @@ void G_Q3F_ProcessMapField( const char *key, const char *value, gentity_t *ent )
 		*dstptr = 0; // Null terminator
 
 		// (Probably) has flaginfo data (we check for faster lookups on \flaginfo command)
-		if ( !strcmp( key + strlen( key ) - 9, "_flaginfo" ) ) {
+		if ( keylen >= 9 && !strcmp( key + keylen - 9, "_flaginfo" ) ) {
 			ent->mapdata->flags |= Q3F_FLAG_FLAGINFO;
 		}
 
@@ -655,12 +656,12 @@ void G_Q3F_ProcessMapField( const char *key, const char *value, gentity_t *ent )
 		}
 		// (Probably) a sound key, let's precache it to avoid 'first play' misses (?).
 		// This could result in a LOT of pre-cached config strings - overflow problems?
-		if ( !strcmp( key + strlen( key ) - 6, "_sound" ) ) {
+		if ( keylen >= 6 && !strcmp( key + keylen - 6, "_sound" ) ) {
 			G_SoundIndex( value ); // This is the value WITHOUT a ~ prefix.
 		}
 
 		// Ensiform: Hack fix shitty maps with "q3f_hud" status icons
-		if ( !strcmp( key + strlen( key ) - 7, "_shader" ) && !Q_stricmpn( buff, "textures/q3f_hud", 16 ) ) {
+		if ( keylen >= 7 && !strcmp( key + keylen - 7, "_shader" ) && !Q_stricmpn( buff, "textures/q3f_hud", 16 ) ) {
 			buff[9]	 = 'e';
 			buff[10] = 't';
 		}
@@ -683,30 +684,42 @@ void G_Q3F_FreeMapData( gentity_t *ent ) {
 	G_Q3F_KeyPairArrayDestroy( ent->mapdata->failtarget );
 	G_Q3F_KeyPairArrayDestroy( ent->mapdata->give );
 	G_Q3F_KeyPairArrayDestroy( ent->mapdata->other );
+	G_Q3F_KeyPairArrayDestroy( ent->mapdata->checkstate );
 	G_Q3F_KeyPairArrayDestroy( ent->mapdata->clientstats );
 	G_Q3F_KeyPairArrayDestroy( ent->mapdata->spawVars );
 
 	G_Q3F_ArrayDestroy( ent->mapdata->groupname );
+	G_Q3F_ArrayDestroy( ent->mapdata->holding );
+	G_Q3F_ArrayDestroy( ent->mapdata->notholding );
 
 	G_Free( ent->mapdata );
 	ent->mapdata = NULL;
 }
 
 void G_Q3F_CopyMapData( const gentity_t *src, gentity_t *dest ) {
-	// Copy all extended mapdata from src to dest. This is
-	// mostly useful for the likes of doors and platforms
-	// that can be triggered, but create a trigger field for
-	// the purpose. All strings and subarrays are also
-	// duplicated, to prevent nasty accidents if an entity is
+	// Copy the extended map entity configuration from src to dest. This is
+	// mostly useful for the likes of doors and platforms that can be
+	// triggered, but create a trigger field for the purpose. All strings and
+	// subarrays are duplicated, to prevent nasty accidents if an entity is
 	// freed.
+	// Runtime state (current state, wait time, last activator and statethink
+	// filter) is deliberately not copied: the destination is a separate entity
+	// and starts inactive.
 
+	if ( src == dest ) {
+		return;
+	}
 	if ( !src->mapdata ) {
 		G_Q3F_FreeMapData( dest );
 		return;
 	}
-	if ( !dest->mapdata ) {
-		dest->mapdata = G_Alloc( sizeof( q3f_mapent_t ) );
+	if ( dest->mapdata ) {
+		G_Q3F_FreeMapData( dest );
 	}
+	dest->mapdata = G_Alloc( sizeof( q3f_mapent_t ) );
+
+	dest->mapdata->state	 = Q3F_STATE_INACTIVE;
+	dest->mapdata->origetype = -1;
 
 	dest->mapdata->team	   = src->mapdata->team;
 	dest->mapdata->flags   = src->mapdata->flags;
@@ -720,6 +733,11 @@ void G_Q3F_CopyMapData( const gentity_t *src, gentity_t *dest ) {
 	dest->mapdata->failtarget	   = G_Q3F_KeyPairArrayCopy( src->mapdata->failtarget );
 	dest->mapdata->give			   = G_Q3F_KeyPairArrayCopy( src->mapdata->give );
 	dest->mapdata->other		   = G_Q3F_KeyPairArrayCopy( src->mapdata->other );
+
+	dest->mapdata->holding	   = G_Q3F_ArrayCopy( src->mapdata->holding );
+	dest->mapdata->notholding  = G_Q3F_ArrayCopy( src->mapdata->notholding );
+	dest->mapdata->checkstate  = G_Q3F_KeyPairArrayCopy( src->mapdata->checkstate );
+	dest->mapdata->clientstats = G_Q3F_KeyPairArrayCopy( src->mapdata->clientstats );
 
 	dest->mapdata->groupname = G_Q3F_ArrayCopy( src->mapdata->groupname );
 }
@@ -1327,7 +1345,7 @@ void G_Q3F_StateBroadcast( gentity_t *ent, gentity_t *activator, gentity_t *quer
 	}
 
 	state = ent->mapdata->state;
-	if ( state < 0 || state > Q3F_NUM_STATES ) {
+	if ( state < 0 || state >= Q3F_NUM_STATES ) {
 		G_Error( "G_ETF_Message: Invalid state %d.", state );
 	}
 
@@ -1746,7 +1764,7 @@ qboolean G_Q3F_CheckClientStats( gentity_t *activator, q3f_keypairarray_t *array
 			EVALCLIENTSTAT( activator->client->ps.ammo[AMMO_GRENADES] & 0xFF, eval,
 							( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? cls->gren1max : data->value.d.intdata ), or );
 		} else if ( data->key == clientstatsstringptrs[9] ) { // gren2
-			EVALCLIENTSTAT( activator->client->ps.ammo[AMMO_GRENADES] & 0xFF00, eval,
+			EVALCLIENTSTAT( ( activator->client->ps.ammo[AMMO_GRENADES] >> 8 ) & 0xFF, eval,
 							( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? gren2max( activator ) : data->value.d.intdata ),
 							or );
 		} else if ( data->key == clientstatsstringptrs[10] ) { // quad
@@ -2720,7 +2738,7 @@ char	   *G_Q3F_MessageString( char *srcptr, gentity_t *activator, gentity_t *que
 					// A new colour, add it to the stack
 					colour	   = ColorIndex( toupper( *srcptr ) );
 					*buffptr++ = *srcptr++;
-					if ( colourstacksize < 32 ) {
+					if ( colourstacksize < 31 ) {
 						colourstack[++colourstacksize] = colour;
 					}
 				}

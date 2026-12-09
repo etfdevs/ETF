@@ -250,7 +250,7 @@ q3f_data_t *G_Q3F_ArrayFind( const q3f_array_t *array, intptr_t value ) {
 		return ( NULL );
 	}
 	min = 0;
-	max = array->max;
+	max = array->max - 1;
 
 	while ( min <= max ) {
 		curr = ( ( max - min ) >> 1 ) + min; // Get middle index
@@ -511,7 +511,7 @@ q3f_keypair_t *G_Q3F_KeyPairArrayFind( const q3f_keypairarray_t *array, const ch
 		return ( NULL );
 	}
 	min = 0;
-	max = array->max;
+	max = array->max - 1;
 
 	while ( min <= max ) {
 		curr = ( ( max - min ) >> 1 ) + min; // Get middle index

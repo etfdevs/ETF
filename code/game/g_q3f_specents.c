@@ -182,7 +182,7 @@ void G_Q3F_CommandPointThink( gentity_t *ent ) {
 		}
 
 		// Restore the initial 'allowteams' variable if there was one
-		kp				   = G_Q3F_KeyPairArrayFind( ent->mapdata->other, G_Q3F_GetString( "intialallowteams" ) );
+		kp				   = G_Q3F_KeyPairArrayFind( ent->mapdata->other, G_Q3F_GetString( "initialallowteams" ) );
 		ent->mapdata->team = kp ? kp->value.d.intdata : 0; // We can be triggered again, too.
 
 		ent->mapdata->ownerteam = 0; // Reset team
@@ -344,7 +344,12 @@ void SP_Q3F_func_commandpoint( gentity_t *ent ) {
 
 		G_Q3F_AddString( &str, "initialallowteams" );
 		if ( ( kp = G_Q3F_KeyPairArrayFind( ent->mapdata->other, str ) ) ) {
+			if ( kp->value.type == Q3F_TYPE_STRING ) {
+				G_Q3F_RemString( &kp->value.d.strdata );
+			}
 			kp->value.d.intdata = ent->mapdata->team;
+			kp->value.type		= Q3F_TYPE_INTEGER;
+			kp->value.flags		= 0;
 		} else {
 			if ( !ent->mapdata->other ) {
 				ent->mapdata->other = G_Q3F_KeyPairArrayCreate();
@@ -2478,7 +2483,7 @@ static qboolean G_Q3F_CheckOnKillCriteria( gentity_t *miscent, gentity_t *player
 	if ( killdata && other ) {
 		team = other->client->sess.sessionTeam;
 		cls	 = other->client->ps.persistant[PERS_CURRCLASS];
-		if ( cls == Q3F_CLASS_AGENT && other->flags & Q3F_FLAG_DISGUISECRITERIA ) {
+		if ( cls == Q3F_CLASS_AGENT && killdata->flags & Q3F_FLAG_DISGUISECRITERIA ) {
 			if ( other->client->agentclass ) {
 				cls = other->client->agentclass;
 			}
@@ -2492,8 +2497,8 @@ static qboolean G_Q3F_CheckOnKillCriteria( gentity_t *miscent, gentity_t *player
 			a1 = !killdata->team || ( killdata->team & ( 1 << team ) );
 			b1 = !killdata->classes || ( killdata->classes & ( 1 << cls ) );
 			c1 = !killdata->holding || G_Q3F_CheckHeld( other, killdata->holding );
-			d1 = !killdata->clientstats || G_Q3F_CheckClientStats( other, killdata->clientstats,
-																   ( other->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) );
+			d1 = !killdata->clientstats ||
+				 G_Q3F_CheckClientStats( other, killdata->clientstats, ( killdata->flags & Q3F_FLAG_ORCLIENTSTATS ) );
 			e1 = !killdata->notholding || G_Q3F_CheckNotHeld( other, killdata->notholding );
 
 			passedCriteria = ( a1 ) && // In the correct team?
