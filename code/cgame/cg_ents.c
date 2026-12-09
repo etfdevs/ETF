@@ -445,7 +445,7 @@ void CG_Q3F_Hud( centity_t *cent ) {
 	unsigned char  buff[Q3F_NUM_HUDPLAYERS];
 	int			   count;
 
-	if ( !cent->currentState.modelindex && !( cent->currentState.eFlags & EF_VOTED ) ) {
+	if ( !cent->currentState.modelindex && !( cent->currentState.eFlags & EF_Q3F_HUD_CLOCK ) ) {
 		return; // No model
 	}
 	if ( !( cent->currentState.modelindex2 & ( 1 << cg.snap->ps.persistant[PERS_TEAM] ) ) ) {

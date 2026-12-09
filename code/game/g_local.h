@@ -196,6 +196,9 @@ struct gentity_s {
 
 	gentity_t *hud_ent;
 
+	int		 hudTimerEnd;	 // absolute level.time for the HUD countdown
+	qboolean hudTimerActive; // HUD countdown is currently displayed
+
 	int watertype;
 	int waterlevel;
 

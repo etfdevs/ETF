@@ -3106,6 +3106,8 @@ void G_Q3F_TargetResetUse( gentity_t *self, gentity_t *other, gentity_t *activat
 		G_Q3F_KillAndRecreateEntity( resetents[index] );
 	}
 
+	G_Q3F_HUDTimersLinkAll( qfalse ); // Reconnect HUD icons without clearing active timers.
+
 	G_Printf( "Killed and recreated %i entities\n", arrayindex );
 
 	// go back to inactive

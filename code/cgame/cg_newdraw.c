@@ -3276,7 +3276,7 @@ void CG_Q3F_DrawHUDIcons( rectDef_t *rect, float tscale, vec4_t color, int textS
 			continue;
 		}
 
-		if ( cent->currentState.eFlags & EF_VOTED ) {
+		if ( cent->currentState.eFlags & EF_Q3F_HUD_CLOCK ) {
 		} else {
 			if ( !cent->currentState.modelindex ) {
 				continue;
@@ -3299,7 +3299,7 @@ void CG_Q3F_DrawHUDIcons( rectDef_t *rect, float tscale, vec4_t color, int textS
 			trap_R_DrawStretchPic( ( x + 32 ) - ( w / 2 ), ( y + 32 ) - ( h / 2 ), w, h, 0, 0, 1, 1,
 								   cgs.gameShaders[cent->currentState.modelindex] );
 
-			if ( cent->currentState.eFlags & EF_TEAMVOTED ) {
+			if ( cent->currentState.eFlags & EF_Q3F_HUD_TIMER ) {
 				float iconCenterX, iconCenterY;
 				int	  t;
 
@@ -3338,7 +3338,7 @@ void CG_Q3F_DrawHUDIcons( rectDef_t *rect, float tscale, vec4_t color, int textS
 					}
 				}
 			}
-		} else if ( cent->currentState.eFlags & EF_VOTED ) {
+		} else if ( cent->currentState.eFlags & EF_Q3F_HUD_CLOCK ) {
 			int	   secs, mins;
 			vec4_t clr;
 			char   buf[16];

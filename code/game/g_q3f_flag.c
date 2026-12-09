@@ -376,13 +376,8 @@ void Q3F_func_flag_touch( gentity_t *self, gentity_t *other, trace_t *trace ) {
 		self->mapdata->waittime	 = self->nextthink;
 	}
 
-	if ( self->hud_ent && self->hud_ent->inuse && self->mapdata && self->mapdata->state != Q3F_STATE_ACTIVE ) {
-		if ( self->hud_ent->s.eFlags & EF_TEAMVOTED ) {
-			self->hud_ent->s.eFlags &= ~EF_TEAMVOTED;
-		}
-		if ( self->hud_ent->s.constantLight != 0 ) {
-			self->hud_ent->s.constantLight = 0;
-		}
+	if ( self->mapdata && self->mapdata->state != Q3F_STATE_ACTIVE ) {
+		G_Q3F_HUDTimerStop( self );
 	}
 
 	if ( self->model ) {
@@ -412,13 +407,8 @@ void Q3F_func_flag_think( gentity_t *self ) {
 	G_Printf( "Now: %d Waittime: %d Nextthink %d\n", level.time, self->mapdata->waittime, self->nextthink );
 #endif
 
-	if ( self->hud_ent && self->hud_ent->inuse && self->mapdata->state != Q3F_STATE_ACTIVE ) {
-		if ( self->hud_ent->s.eFlags & EF_TEAMVOTED ) {
-			self->hud_ent->s.eFlags &= ~EF_TEAMVOTED;
-		}
-		if ( self->hud_ent->s.constantLight != 0 ) {
-			self->hud_ent->s.constantLight = 0;
-		}
+	if ( self->mapdata->state != Q3F_STATE_ACTIVE ) {
+		G_Q3F_HUDTimerStop( self );
 	}
 
 	if ( self->mapdata->state == Q3F_STATE_DISABLED || self->mapdata->state == Q3F_STATE_INVISIBLE ) {
@@ -626,10 +616,7 @@ void G_Q3F_DropFlag( gentity_t *ent ) {
 			  ( ent->nextthink - level.time ) / 1000 );
 #endif
 
-	if ( ent->hud_ent ) {
-		ent->hud_ent->soundLoop = ent->nextthink;
-		ent->hud_ent->s.eFlags |= EF_TEAMVOTED;
-	}
+	G_Q3F_HUDTimerStart( ent, ent->nextthink );
 
 	ent->activator				= NULL;
 	ent->mapdata->lastTriggerer = NULL;

@@ -496,6 +496,8 @@ void G_FreeEntity( gentity_t *ed ) {
 	}
 
 	G_Q3F_RemoveEntityFromTargetArray( ed ); // Un-map this entity.
+	G_Q3F_UnlinkEntityLists( ed );			 // Remove from HUD/on-kill chains.
+	G_Q3F_FreeOnKillData( ed );				 // Free per-role on-kill criteria.
 	G_Q3F_FreeMapData( ed );				 // Golliwog: Must destroy dependant data
 
 	memset( ed, 0, sizeof( *ed ) );

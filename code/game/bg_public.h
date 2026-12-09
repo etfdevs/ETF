@@ -394,6 +394,11 @@ typedef enum {
 #define EF_TEAMVOTED 0x00200000 // already cast a team vote
 #define EF_AWARD_CAP 0x00800000 // draw the capture sprite
 
+// HUD timer encodings. These reuse the existing vote bits because the client
+// already packs/draws the HUD timer in those fields.
+#define EF_Q3F_HUD_CLOCK EF_VOTED	  // modelindex = seconds, constantLight = minutes
+#define EF_Q3F_HUD_TIMER EF_TEAMVOTED // constantLight = absolute level.time end
+
 #define EF_NEXT_SNAP 0x01000000 // Preloaded from next snapshot
 
 #define EF_Q3F_FAILDIRECTION EF_Q3F_DISGUISE // Forcefield direction applies to players failing the criteria.

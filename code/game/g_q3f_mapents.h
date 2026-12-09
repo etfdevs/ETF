@@ -218,6 +218,9 @@ void SP_Q3F_target_reset( gentity_t *ent );
 // Update HUD icons on change
 void G_Q3F_UpdateHUDIcons( void );
 void G_Q3F_UpdateHUD( gentity_t *ent );
+void G_Q3F_HUDTimerStart( gentity_t *owner, int endTime );
+void G_Q3F_HUDTimerStop( gentity_t *owner );
+void G_Q3F_HUDTimersLinkAll( qboolean resetTimers );
 
 // No-build functions
 void	 SP_Q3F_func_nobuild( gentity_t *ent );
@@ -237,6 +240,7 @@ void SP_Q3F_target_cycle( gentity_t *ent );
 // Target mapping functions
 void G_Q3F_AddEntityToTargetArray( gentity_t *ent );
 void G_Q3F_RemoveEntityFromTargetArray( gentity_t *ent );
+void G_Q3F_UnlinkEntityLists( gentity_t *ent );
 
 // Target respawn function
 void SP_Q3F_target_respawn( gentity_t *ent );
@@ -251,6 +255,7 @@ void G_Q3F_CheckOnKill( gentity_t *attacker, gentity_t *victim );
 void SP_Q3F_misc_onkill( gentity_t *self );
 void SP_Q3F_misc_onprotect( gentity_t *self );
 void G_Q3F_LinkOnKillChain( void );
+void G_Q3F_FreeOnKillData( gentity_t *ent );
 
 // target_semitrigger ent
 void SP_Q3F_target_semitrigger( gentity_t *self );
@@ -275,9 +280,6 @@ void SP_Q3F_item_pack( gentity_t *ent );
 void SP_Q3F_item_flagreturn_team2( gentity_t *ent );
 void SP_Q3F_item_flagreturn_team1( gentity_t *ent );
 void G_Q3F_CTFCompatAdjust( void );
-
-void G_Q3F_SetFlagHudTimers( void );
-void G_Q3F_SetSecurityHudTimers( void );
 
 // Force-field aware trace function
 void G_Q3F_ForceFieldExtTrace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs,

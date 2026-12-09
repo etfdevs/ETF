@@ -469,10 +469,14 @@ void G_Q3F_UpdateHUD( gentity_t *ent ) {
 	gentity_t	  *player;
 	q3f_mapent_t  *mapdata;
 
+	if ( !ent || !ent->inuse || !ent->mapdata ) {
+		return;
+	}
+
 	mapdata = ent->mapdata;
 
 	// djbob: new timer hud icon
-	if ( ent->s.eFlags & EF_VOTED ) {
+	if ( ent->s.eFlags & EF_Q3F_HUD_CLOCK ) {
 		int secs, mins;
 
 		secs = ent->count;
@@ -499,8 +503,12 @@ void G_Q3F_UpdateHUD( gentity_t *ent ) {
 			}
 		}
 
-		if ( ent->flags == 666 && ( ent->s.eFlags & EF_TEAMVOTED ) && ent->soundLoop > 0 ) {
-			ent->s.constantLight = ent->soundLoop;
+		if ( ent->hudTimerActive ) {
+			ent->s.eFlags |= EF_Q3F_HUD_TIMER;
+			ent->s.constantLight = ent->hudTimerEnd;
+		} else {
+			ent->s.eFlags &= ~EF_Q3F_HUD_TIMER;
+			ent->s.constantLight = 0;
 		}
 	}
 
@@ -559,7 +567,179 @@ void G_Q3F_UpdateHUDIcons( void ) {
 	gentity_t *hud;
 
 	for ( hud = level.hudHead; hud; hud = hud->chain ) {
+		if ( !hud->inuse || !hud->mapdata ) {
+			continue;
+		}
 		G_Q3F_UpdateHUD( hud );
+	}
+}
+
+void G_Q3F_HUDTimerStart( gentity_t *owner, int endTime ) {
+	gentity_t *hud = owner ? owner->hud_ent : NULL;
+
+	if ( !hud || !hud->inuse || !hud->mapdata ) {
+		return;
+	}
+	hud->hudTimerActive = qtrue;
+	hud->hudTimerEnd	= endTime;
+	G_Q3F_UpdateHUD( hud );
+}
+
+void G_Q3F_HUDTimerStop( gentity_t *owner ) {
+	gentity_t *hud = owner ? owner->hud_ent : NULL;
+
+	if ( !hud || !hud->inuse || !hud->mapdata ) {
+		return;
+	}
+	hud->hudTimerActive = qfalse;
+	hud->hudTimerEnd	= 0;
+	G_Q3F_UpdateHUD( hud );
+}
+
+static int G_Q3F_EffectiveType( const gentity_t *ent );
+
+static qboolean G_Q3F_IsHUDTimerOwner( const gentity_t *ent ) {
+	int eType;
+
+	if ( !ent->inuse || !ent->mapdata || !ent->mapdata->activetarget || !ent->mapdata->activetarget->used ) {
+		return qfalse;
+	}
+	eType = G_Q3F_EffectiveType( ent );
+	if ( eType == ET_Q3F_GOAL && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
+		return qtrue;
+	}
+	if ( eType == ET_MOVER && ent->wait > 0 ) {
+		return qtrue;
+	}
+	if ( eType == ET_GENERAL && ( ent->r.contents & CONTENTS_TRIGGER ) && ent->wait > 0 ) {
+		return qtrue;
+	}
+	return qfalse;
+}
+
+#define Q3F_HUD_TIMER_CHAIN_DEPTH 4
+
+static int G_Q3F_EffectiveType( const gentity_t *ent ) {
+	if ( ent->s.eType == ET_INVISIBLE && ent->mapdata ) {
+		return ent->mapdata->origetype;
+	}
+	return ent->s.eType;
+}
+
+static qboolean G_Q3F_IsHUDEntity( const gentity_t *ent ) {
+	return ent->inuse && ent->mapdata && G_Q3F_EffectiveType( ent ) == ET_Q3F_HUD;
+}
+
+static gentity_t *G_Q3F_FindHUDTimerTarget( gentity_t *owner, q3f_keypairarray_t *targets, int depth ) {
+	intptr_t	   index, targindex;
+	q3f_keypair_t *curr, *targetkp;
+	q3f_array_t	  *targetarray;
+	q3f_data_t	  *target;
+	gentity_t	  *hud = NULL;
+
+	if ( !targets || !targets->used ) {
+		return NULL;
+	}
+
+	// Prefer a direct HUD target, preserving the old map behavior.
+	for ( index = -1; ( curr = G_Q3F_KeyPairArrayTraverse( targets, &index ) ); ) {
+		if ( !( targetkp = G_Q3F_KeyPairArrayFind( level.targetnameArray, curr->key ) ) ) {
+			continue;
+		}
+		targetarray = targetkp->value.d.arraydata;
+		for ( targindex = -1; ( target = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
+			gentity_t *ent = target->d.entitydata;
+			if ( G_Q3F_IsHUDEntity( ent ) ) {
+				hud = ent;
+			}
+		}
+	}
+	if ( hud || depth <= 0 ) {
+		return hud;
+	}
+
+	// No direct HUD: follow relay entities' activetarget chains. Bringit
+	// uses func_goalitem -> info_notnull -> func_hud.
+	for ( index = -1; ( curr = G_Q3F_KeyPairArrayTraverse( targets, &index ) ); ) {
+		if ( !( targetkp = G_Q3F_KeyPairArrayFind( level.targetnameArray, curr->key ) ) ) {
+			continue;
+		}
+		targetarray = targetkp->value.d.arraydata;
+		for ( targindex = -1; ( target = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
+			gentity_t *ent = target->d.entitydata;
+			if ( ent == owner || !ent->inuse || !ent->mapdata || !ent->mapdata->activetarget ) {
+				continue;
+			}
+			if ( ( hud = G_Q3F_FindHUDTimerTarget( owner, ent->mapdata->activetarget, depth - 1 ) ) != NULL ) {
+				return hud;
+			}
+		}
+	}
+	return NULL;
+}
+
+static void G_Q3F_LinkHUDTimerForOwner( gentity_t *owner, qboolean resetTimer ) {
+	gentity_t *hud;
+
+	hud = G_Q3F_FindHUDTimerTarget( owner, owner->mapdata->activetarget, Q3F_HUD_TIMER_CHAIN_DEPTH );
+	if ( !hud ) {
+		return;
+	}
+	owner->hud_ent = hud;
+	if ( resetTimer ) {
+		hud->hudTimerActive = qfalse;
+		hud->hudTimerEnd	= 0;
+		hud->s.eFlags &= ~EF_Q3F_HUD_TIMER;
+		hud->s.constantLight = 0;
+	}
+}
+
+void G_Q3F_HUDTimersLinkAll( qboolean resetTimers ) {
+	gentity_t *ent;
+
+	for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
+		if ( G_Q3F_IsHUDTimerOwner( ent ) ) {
+			G_Q3F_LinkHUDTimerForOwner( ent, resetTimers );
+		}
+	}
+}
+
+void G_Q3F_UnlinkEntityLists( gentity_t *ent ) {
+	gentity_t **link;
+	gentity_t  *scan;
+	qboolean	wasHUD = qfalse;
+	qboolean	isOnKill;
+	qboolean	mayBeHUD;
+
+	isOnKill = ( ent->classname && !Q_stricmp( ent->classname, "misc_onkill" ) );
+	mayBeHUD = ( ent->s.eType == ET_Q3F_HUD ) ||
+			   ( ent->classname &&
+				 ( !Q_stricmp( ent->classname, "func_hud" ) || !Q_stricmp( ent->classname, "misc_matchtimer" ) ) );
+
+	if ( mayBeHUD ) {
+		for ( link = &level.hudHead; *link; link = &( *link )->chain ) {
+			if ( *link == ent ) {
+				*link  = ent->chain;
+				wasHUD = qtrue;
+				break;
+			}
+		}
+	}
+	if ( isOnKill ) {
+		for ( link = &level.onKillHead; *link; link = &( *link )->chain ) {
+			if ( *link == ent ) {
+				*link = ent->chain;
+				break;
+			}
+		}
+	}
+
+	if ( wasHUD ) {
+		for ( scan = g_entities; scan < &g_entities[level.num_entities]; scan++ ) {
+			if ( scan->hud_ent == ent ) {
+				scan->hud_ent = NULL;
+			}
+		}
 	}
 }
 
@@ -1181,87 +1361,6 @@ void G_Q3F_OdiumFix( void ) {
 		AddCTFSpawnVar( "targetname", "explosion1" );
 
 		G_SpawnGEntityFromSpawnVars( qfalse, NULL );
-	}
-}
-
-// TODO bringit uses func_goalitem->info_notnulls->func_hud
-void G_Q3F_SetFlagHudTimers( void ) {
-	gentity_t	  *goalitem;
-	intptr_t	   index, targindex;
-	q3f_keypair_t *curr, *targetkp;
-	q3f_array_t	  *targetarray;
-	q3f_data_t	  *target;
-	for ( goalitem = g_entities; goalitem < &g_entities[level.num_entities]; goalitem++ ) {
-		if ( !goalitem->inuse ) {
-			continue;
-		}
-		if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && goalitem->mapdata &&
-			 ( goalitem->mapdata->flags & Q3F_FLAG_CARRYABLE ) && goalitem->mapdata->activetarget &&
-			 goalitem->mapdata->activetarget->used ) {
-			for ( index = -1; ( curr = G_Q3F_KeyPairArrayTraverse( goalitem->mapdata->activetarget, &index ) ); ) {
-				if ( !( targetkp = G_Q3F_KeyPairArrayFind( level.targetnameArray, curr->key ) ) ) {
-					continue;
-				}
-				targetarray = targetkp->value.d.arraydata;
-				for ( targindex = -1; ( target = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
-					gentity_t *hud = target->d.entitydata;
-					if ( hud->s.eType == ET_Q3F_HUD ) {
-						goalitem->hud_ent = hud;
-						hud->flags		  = 666;
-						hud->s.eFlags &= ~EF_TEAMVOTED;
-						hud->s.constantLight = 0;
-					}
-				}
-			}
-		}
-	}
-}
-
-void G_Q3F_SetSecurityHudTimers( void ) {
-	gentity_t	  *mover;
-	intptr_t	   index, targindex;
-	q3f_keypair_t *curr, *targetkp;
-	q3f_array_t	  *targetarray;
-	q3f_data_t	  *target;
-	for ( mover = g_entities; mover < &g_entities[level.num_entities]; mover++ ) {
-		if ( !mover->inuse ) {
-			continue;
-		}
-		if ( ( mover->s.eType == ET_MOVER ) && mover->wait > 0 && mover->mapdata && mover->mapdata->activetarget &&
-			 mover->mapdata->activetarget->used ) {
-			for ( index = -1; ( curr = G_Q3F_KeyPairArrayTraverse( mover->mapdata->activetarget, &index ) ); ) {
-				if ( !( targetkp = G_Q3F_KeyPairArrayFind( level.targetnameArray, curr->key ) ) ) {
-					continue;
-				}
-				targetarray = targetkp->value.d.arraydata;
-				for ( targindex = -1; ( target = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
-					gentity_t *hud = target->d.entitydata;
-					if ( hud->s.eType == ET_Q3F_HUD ) {
-						mover->hud_ent = hud;
-						hud->flags	   = 666;
-						hud->s.eFlags &= ~EF_TEAMVOTED;
-						hud->s.constantLight = 0;
-					}
-				}
-			}
-		} else if ( mover->s.eType == ET_GENERAL && mover->r.contents & CONTENTS_TRIGGER && mover->wait > 0 &&
-					mover->mapdata && mover->mapdata->activetarget && mover->mapdata->activetarget->used ) {
-			for ( index = -1; ( curr = G_Q3F_KeyPairArrayTraverse( mover->mapdata->activetarget, &index ) ); ) {
-				if ( !( targetkp = G_Q3F_KeyPairArrayFind( level.targetnameArray, curr->key ) ) ) {
-					continue;
-				}
-				targetarray = targetkp->value.d.arraydata;
-				for ( targindex = -1; ( target = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
-					gentity_t *hud = target->d.entitydata;
-					if ( hud->s.eType == ET_Q3F_HUD ) {
-						mover->hud_ent = hud;
-						hud->flags	   = 666;
-						hud->s.eFlags &= ~EF_TEAMVOTED;
-						hud->s.constantLight = 0;
-					}
-				}
-			}
-		}
 	}
 }
 
@@ -2443,6 +2542,29 @@ static g_q3f_onkill_t *G_Q3F_OnKillCriteria( gentity_t *ent, char *prefix ) {
 	return ( criteria );
 }
 
+static void G_Q3F_FreeOnKillCriteria( g_q3f_onkill_t *criteria ) {
+	if ( !criteria ) {
+		return;
+	}
+	G_Q3F_ArrayDestroy( criteria->holding );
+	G_Q3F_ArrayDestroy( criteria->notholding );
+	G_Q3F_KeyPairArrayDestroy( criteria->target );
+	G_Q3F_KeyPairArrayDestroy( criteria->clientstats );
+	G_Free( criteria );
+}
+
+void G_Q3F_FreeOnKillData( gentity_t *ent ) {
+	if ( !ent->classname || Q_stricmp( ent->classname, "misc_onkill" ) ) {
+		return;
+	}
+	G_Q3F_FreeOnKillCriteria( ( g_q3f_onkill_t * )ent->count );
+	if ( ent->methodOfDeath ) {
+		G_Q3F_FreeOnKillCriteria( ( g_q3f_onkill_t * )ent->health );
+	}
+	ent->count	= 0;
+	ent->health = 0;
+}
+
 void G_Q3F_LinkOnKillChain( void ) {
 	// Build a chain of onkill entities
 
@@ -2695,6 +2817,9 @@ void SP_Q3F_misc_onkill( gentity_t *self ) {
 		self->think		= Q3F_locateonkillwatch;
 		self->nextthink = level.time + FRAMETIME;
 	}
+
+	self->chain		 = level.onKillHead;
+	level.onKillHead = self;
 }
 
 void SP_Q3F_misc_onprotect( gentity_t *self ) {
@@ -3701,7 +3826,7 @@ void SP_Q3F_misc_matchtimer( gentity_t *ent ) {
 
 		//		ent->classname = "func_hud";
 
-		ent->s.eFlags = EF_VOTED;
+		ent->s.eFlags = EF_Q3F_HUD_CLOCK;
 
 		G_Q3F_UpdateHUD( ent );
 
