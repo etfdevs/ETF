@@ -173,7 +173,7 @@ Consequences:
   and simply fails.
 - Entity target names are also interned and put into a global
   `level.targetnameArray` (name -> array of entities) at spawn
-  (`G_Q3F_AddEntityToTargetArray`, `g_q3f_mapents.c:3093`). `groupname` adds
+  (`G_Q3F_AddEntityToTargetArray`, `g_q3f_mapents.c:3116`). `groupname` adds
   aliases. This is the hash used by `G_UseTargets`, propagation, `checkstate`,
   `holding`, `flaginfo`, and Lua entity lookup.
 
@@ -329,7 +329,7 @@ target-name array and `mapdata->state == CARRIED && activator == player`.
 ### 5.3 `clientstats` grammar
 
 `G_Q3F_ProcessClientStatsString` (`g_q3f_mapents.c:457`), evaluated by
-`G_Q3F_CheckClientStats` (`g_q3f_mapents.c:1735`):
+`G_Q3F_CheckClientStats` (`g_q3f_mapents.c:1746`):
 
 - `stat=value`, `stat<value`, `stat>value`, `stat<=value`, `stat>=value`.
 - `value` may be negative (`-` before digits).
@@ -345,10 +345,11 @@ target-name array and `mapdata->state == CARRIED && activator == player`.
 Semantics that are easy to get wrong:
 
 - Powerup stats (`quad`, `regen`, `flight`, `battlesuit`, `invis`, `speed`,
-  `invuln`, `aqualung`, `ceasefire`, `gas`, `stun`, `flash`) are compared
-  against the raw `ps.powerups[]` expiry timestamp, not a remaining duration.
-  Use `>0` to test "has it", not `=30` for "30 seconds".
-- `tranq` and `disease` likewise use raw timestamps.
+  `invuln`, `aqualung`, `ceasefire`, `gas`, `stun`, `flash`) and `tranq` are
+  converted to whole seconds remaining, rounded up; 0 means inactive. Thus
+  `quad>0` means active, `quad=30` is the 30-second mark, and `quad<30` means
+  less than 30 seconds left.
+- `disease` uses the next damage-tick timestamp, not a remaining duration.
 - `fire` compares `flameStacks` (a stack count), not time.
 - `gren1` and `gren2` read the low and high bytes of packed `AMMO_GRENADES`.
 - An entry without an operator leaves the evaluation mode at its previous
@@ -507,7 +508,7 @@ target chains such as A activates B activates A.
 
 ### 7.1 `func_goalinfo`
 
-`SP_Q3F_func_goalinfo` (`g_q3f_mapents.c:2962`):
+`SP_Q3F_func_goalinfo` (`g_q3f_mapents.c:2985`):
 
 - Requires mapdata; otherwise freed.
 - Sets `r.contents = CONTENTS_TRIGGER`, `s.eType = ET_Q3F_GOAL`,
@@ -680,7 +681,7 @@ the normal maximum".
 
 ### 8.2 Message tokens
 
-`G_Q3F_MessageString` (`g_q3f_mapents.c:2549`) expands `%` and `$` tokens.
+`G_Q3F_MessageString` (`g_q3f_mapents.c:2572`) expands `%` and `$` tokens.
 Case selects the entity: **lowercase refers to the querier (the viewer),
 uppercase refers to the activator** (the player who caused the event). For
 state messages the two are usually the same entity.
@@ -724,7 +725,7 @@ kill messages support both `%N` (attacker) and `%n` (victim).
 
 ## 9. The `give` system
 
-`G_Q3F_MapGive` (`g_q3f_mapents.c:1939`) runs on the "highest" state
+`G_Q3F_MapGive` (`g_q3f_mapents.c:1962`) runs on the "highest" state
 transition, after criteria pass. It is also called directly by command-point
 pulses (with `pulsegive`) and by Lua.
 
@@ -790,7 +791,7 @@ read their tuning keys directly from `mapdata->other`.
 
 | Entity | File | Role |
 | --- | --- | --- |
-| `func_goalinfo` | `g_q3f_mapents.c:2962` | Touch-only goal volume with model/HUD; respawn timer |
+| `func_goalinfo` | `g_q3f_mapents.c:2985` | Touch-only goal volume with model/HUD; respawn timer |
 | `func_goalitem` | `g_q3f_flag.c:162` | Carryable flag/objective with physics and drop/return |
 | `func_commandpoint` | `g_q3f_specents.c:274` | Capturable point: sets `team` masks on `teamset`/`nonteamset`, pulses `pulsetarget`, expiry via `expiretarget`, optional `pulsecount`/`pulseteamscore`/`overrideteams` |
 | `func_hud` | `g_q3f_specents.c:775` | HUD icon/status element (models/shaders per state, colour, slot, scale, team/held visibility) |
@@ -801,7 +802,7 @@ read their tuning keys directly from `mapdata->other`.
 | `misc_onkill` / `misc_onprotect` | `g_q3f_specents.c:2785`, `2836` | Per-kill criteria and message/trigger chains; supports attacker and victim criteria, same-team/same-class, range/LOS |
 | `target_accumulator` | `g_q3f_specents.c:3544` | Integer counter: `increment`, `failincrement`, `initialvalue`, `target_<count>`; always returns to `INACTIVE` |
 | `target_cycle` | `g_q3f_specents.c:1745` | Cycles to the next matching player using `cycleallowteams`, `cycleallowclasses`, `cycleholding`, `cyclenotholding`, `cycleclientstats`, `cycletarget`, `cyclefailtarget` |
-| `target_reset` | `g_q3f_mapents.c:3201` | Kills and respawns every `resetable` target from its saved spawn keys |
+| `target_reset` | `g_q3f_mapents.c:3224` | Kills and respawns every `resetable` target from its saved spawn keys |
 | `target_command` | `g_q3f_specents.c:1443` | Touch-run restricted console commands: `map`, `nextmap`, `intermission`, `ceasefire` |
 | `misc_matchtimer` / `misc_stopwatch` | `g_q3f_specents.c:3799`, `4076` | HUD timer drivers |
 | `misc_blackhole` | `g_q3f_specents.c:4015` | Removes entities by type/team/class in a volume |
@@ -852,7 +853,7 @@ Two direct results:
 
 ## 12. Correctness and robustness notes
 
-These are observations from the static read. Items 1, 2, 3, 4, 5, 8, 9, 12,
+These are observations from the static read. Items 1, 2, 3, 4, 5, 6, 8, 9, 12,
 17, 19, 20, 21, and the gameindex half of 23 have been fixed; the rest are
 unchanged.
 
@@ -888,13 +889,17 @@ unchanged.
 
 5. **`clientstats gren2` (fixed).** It compared
    `ps.ammo[AMMO_GRENADES] & 0xFF00` with `gren2max` (typically 1-5)
-   (`g_q3f_mapents.c:1802`), which is inconsistent with the byte packing. It
+   (`g_q3f_mapents.c:1813`), which is inconsistent with the byte packing. It
    now uses `( ammo >> 8 ) & 0xFF`, matching the low-byte handling of `gren1`;
    `give gren2` already shifted correctly.
 
-6. **Powerup clientstats use absolute timestamps.** `quad`, `regen`, etc. are
-   compared against `ps.powerups[]`, which stores `level.time + duration`.
-   `quad>0` works as "active"; `quad=30` does not mean "30 seconds".
+6. **Powerup clientstats used absolute timestamps (fixed).** `quad`, `regen`,
+   etc. compared `ps.powerups[]` (`level.time + duration`) against the map
+   value. `G_Q3F_StatSecondsLeft` (`g_q3f_mapents.c:1717`) now converts the
+   expiry to whole seconds remaining, rounded up; 0 means inactive. `quad>0`
+   still means active, while `quad=30` is the 30-second mark and `quad<30`
+   means less than 30 seconds left. `tranq` is converted the same way.
+   `disease` remains a next-damage-tick timestamp because it is not a duration.
 
 7. **`checknotheld` early-out.** `G_Q3F_CheckNotHeld`
    (`g_q3f_flag.c:671`) returns `qtrue` as soon as one listed name has no
@@ -995,10 +1000,10 @@ unchanged.
 
 21. **Colour-stack off-by-one (fixed).** `G_Q3F_MessageString` declares
     `colourstack[32]` and starts `colourstacksize = 0`
-    (`g_q3f_mapents.c:2557`). The guard is now
-    `if ( colourstacksize < 31 )` (`g_q3f_mapents.c:2776`), so the 32nd nested
+    (`g_q3f_mapents.c:2580`). The guard is now
+    `if ( colourstacksize < 31 )` (`g_q3f_mapents.c:2799`), so the 32nd nested
     colour is not pushed instead of writing one `int` past the array; the write
-    itself remains at `g_q3f_mapents.c:2777`.
+    itself remains at `g_q3f_mapents.c:2800`.
 
 22. **Latent null assumptions in the trigger API.** `G_Q3F_UseEntity`
     dereferences `attacker->client` without checking `attacker`
