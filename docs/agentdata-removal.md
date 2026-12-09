@@ -558,8 +558,12 @@ unused by ETF, so it carries exact millisecond countdowns for both active
 phases at once.
 
 The client expands the countdowns back to absolute times using the snapshot
-server time.  `G_Q3F_AgentClientThink()` rewrites them every server frame, so
-the delta encoder only sends changed bytes.  `BG_PlayerStateToEntityState()` no
+server time.  A zero countdown means the phase already finished and expands to a
+time strictly before the snapshot time; `cg.time` can equal the snapshot time,
+so an end time reconstructed as "now" would make the HUD and model code see a
+completed morph as still in progress for a frame.  `G_Q3F_AgentClientThink()`
+rewrites the countdowns every server frame, so the delta encoder only sends
+changed bytes.  `BG_PlayerStateToEntityState()` no
 longer copies `nextWeapon` or `teamNum`; those are only full agent fields on
 remote entities.
 

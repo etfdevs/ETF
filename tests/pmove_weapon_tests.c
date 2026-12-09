@@ -887,6 +887,34 @@ static void TestAgentStatePacking( void ) {
 	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
 	CHECK( out.invisStartTime == now );
 
+	// A zero countdown means the phase has already elapsed.  The reconstructed
+	// timestamp must be strictly in the past: cg.time can equal the snapshot
+	// server time, and a morph end reconstructed as "now" would flash the
+	// "Disguising" HUD state back on after the morph completed.
+	memset( &in, 0, sizeof( in ) );
+	in.mode			= Q3F_AGENT_DISGUISE;
+	in.classNum		= Q3F_CLASS_SOLDIER;
+	in.teamNum		= Q3F_TEAM_BLUE;
+	in.startTime	= now - Q3F_AGENT_MORPH_TIME_BOTH;
+	in.morphEndTime = now;
+	in.disguising	= DISGUISING_BOTH;
+	memset( &packed, 0, sizeof( packed ) );
+	BG_Q3F_PackAgentStatePlayer( &packed, &in, now );
+	CHECK( ( packed.classWeaponTime & 0xFFFF ) == 0 );
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.morphEndTime == now - 1 );
+	CHECK( out.morphEndTime < now );
+	CHECK( out.startTime == now - 1 - Q3F_AGENT_MORPH_TIME_BOTH );
+
+	memset( &in, 0, sizeof( in ) );
+	in.mode			  = Q3F_AGENT_INVIS;
+	in.invisStartTime = now - Q3F_AGENT_INVISIBLE_TIME;
+	memset( &packed, 0, sizeof( packed ) );
+	BG_Q3F_PackAgentStatePlayer( &packed, &in, now );
+	CHECK( ( ( unsigned )packed.classWeaponTime >> 16 ) == 0 );
+	CHECK( BG_Q3F_UnpackAgentStatePlayer( &packed, now, &out ) );
+	CHECK( out.invisStartTime + Q3F_AGENT_INVISIBLE_TIME < now );
+
 	BG_Q3F_ClearAgentState( &packed, &es );
 	CHECK( ( packed.eFlags & ( EF_Q3F_AGENTMASKS | EF_Q3F_DISGUISE | EF_Q3F_INVISIBLE ) ) == 0 );
 	CHECK( packed.nextWeapon == 0 );

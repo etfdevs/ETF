@@ -988,14 +988,23 @@ qboolean BG_Q3F_UnpackAgentStatePlayer( const playerState_t *ps, int now, bg_q3f
 	if ( state->mode & Q3F_AGENT_DISGUISE ) {
 		int duration = BG_Q3F_AgentDisguiseDuration( state );
 
-		state->morphEndTime = now + disguiseRemaining;
+		// A zero countdown means the phase has already finished.  Reconstruct
+		// its end just before "now" instead of exactly on it: cg.time can equal
+		// the snapshot server time, and consumers test the morph with strict
+		// comparisons (morphEndTime < cg.time), which would otherwise see a
+		// completed morph as still in progress for a frame and flash the HUD.
+		state->morphEndTime = disguiseRemaining ? ( now + disguiseRemaining ) : ( now - 1 );
 		state->startTime	= state->morphEndTime - duration;
 	}
 
 	if ( state->mode & Q3F_AGENT_INVIS ) {
 		int duration = BG_Q3F_AgentInvisDuration( state );
 
-		state->invisStartTime = now + invisRemaining - duration;
+		if ( invisRemaining ) {
+			state->invisStartTime = now + invisRemaining - duration;
+		} else {
+			state->invisStartTime = now - duration - 1;
+		}
 	}
 
 	return qtrue;
