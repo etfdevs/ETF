@@ -1679,6 +1679,17 @@ static qboolean G_Q3F_EvalStat( const int value, const evaltype_t eval, const in
 	return ( qfalse );
 }
 
+static int G_Q3F_StatSecondsLeft( int endTime ) {
+	// Convert an absolute expiry timestamp to whole seconds remaining. Round
+	// up so that any active powerup reports at least 1 and 0 means inactive.
+	int remaining = endTime - level.time;
+
+	if ( remaining <= 0 ) {
+		return 0;
+	}
+	return ( remaining + 999 ) / 1000;
+}
+
 #define EVALCLIENTSTAT( v, e, c, o )                                                                                   \
 	if ( G_Q3F_EvalStat( v, e, c ) ) {                                                                                 \
 		if ( o )                                                                                                       \
@@ -1768,17 +1779,23 @@ qboolean G_Q3F_CheckClientStats( gentity_t *activator, q3f_keypairarray_t *array
 							( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? gren2max( activator ) : data->value.d.intdata ),
 							or );
 		} else if ( data->key == clientstatsstringptrs[10] ) { // quad
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_QUAD], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_QUAD] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[11] ) { // regen
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_REGEN], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_REGEN] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[12] ) { // flight
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_FLIGHT], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_FLIGHT] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[13] ) { // battlesuit
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_BATTLESUIT], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_BATTLESUIT] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[14] ) { // invis
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_INVIS], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_INVIS] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[15] ) { // haste
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_HASTE], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_HASTE] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[16] ) { // medikit
 			EVALCLIENTSTAT( activator->client->ps.ammo[AMMO_MEDIKIT], eval,
 							( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? cls->maxammo_medikit : data->value.d.intdata ),
@@ -1788,23 +1805,29 @@ qboolean G_Q3F_CheckClientStats( gentity_t *activator, q3f_keypairarray_t *array
 							( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? cls->maxammo_charge : data->value.d.intdata ),
 							or );
 		} else if ( data->key == clientstatsstringptrs[18] ) { // invuln
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_INVULN], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_INVULN] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[19] ) { // aqualung
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_AQUALUNG], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_AQUALUNG] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[20] ) { // gas
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_GAS], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_GAS] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[21] ) { // stun
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_CONCUSS], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_CONCUSS] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[22] ) { // flash
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_FLASH], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_FLASH] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[23] ) { // tranq
-			EVALCLIENTSTAT( activator->client->tranqTime, eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->tranqTime ), eval, data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[24] ) { // fire
 			EVALCLIENTSTAT(
 				activator->flameStacks, eval,
 				( data->value.flags & Q3F_VFLAG_CLSTAT_CM ? Q3F_MAX_FLAMES_PER_PERSON : data->value.d.intdata ), or );
 		} else if ( data->key == clientstatsstringptrs[25] ) { // ceasefire
-			EVALCLIENTSTAT( activator->client->ps.powerups[PW_Q3F_CEASEFIRE], eval, data->value.d.intdata, or );
+			EVALCLIENTSTAT( G_Q3F_StatSecondsLeft( activator->client->ps.powerups[PW_Q3F_CEASEFIRE] ), eval,
+							data->value.d.intdata, or );
 		} else if ( data->key == clientstatsstringptrs[26] ) { // disease
 			EVALCLIENTSTAT(
 				activator->client->diseaseTime, eval,
