@@ -1912,7 +1912,7 @@ static void CountPipes( void ) {
 	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 		cl = &g_entities[i];
 		if ( cl->client && cl->inuse && ( cl->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_GRENADIER ) ) {
-			cl->client->ps.ammoclip[1] = teamcount[cl->client->ps.persistant[PERS_TEAM]];
+			cl->client->ps.ammoclip[Q3F_AMMOCLIP_TEAM_PIPES] = teamcount[cl->client->ps.persistant[PERS_TEAM]];
 		}
 	}
 }

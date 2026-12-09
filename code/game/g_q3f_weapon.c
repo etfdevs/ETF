@@ -1045,7 +1045,7 @@ void G_ExplodePipe( gentity_t *ent ) {
 		ent->parent->client->pipecount--;
 
 		// player pipe count
-		ent->parent->client->ps.ammoclip[0] = ent->parent->client->pipecount;
+		ent->parent->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = ent->parent->client->pipecount;
 	}
 	trap_LinkEntity( ent );
 }

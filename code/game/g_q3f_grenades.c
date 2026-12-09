@@ -185,7 +185,7 @@ qboolean ConcussExplode( gentity_t *ent ) {
 			} else {
 				// TF-style conc-blast (Oh, the horror!)
 				effect = distance * ( ( 230 /*g_grenadeConcBlast.integer*/ - 0.5 * distance ) / 20 );
-				if ( cls->maxammo_nails != 200 ) {
+				if ( cls->mass != 200 ) {
 					effect *= 200.f / cls->mass;
 				}
 				VectorNormalize2( distancevec, bouncevec );
@@ -236,10 +236,10 @@ qboolean FlashExplode( gentity_t *ent ) {
 		//)
 		{
 			// Leave this one effective through forcefields :)
-			trap_Trace( &trace, ent->r.currentOrigin, NULL, NULL, player->r.currentOrigin, ( level.gentities - ent ),
+			trap_Trace( &trace, ent->r.currentOrigin, NULL, NULL, player->r.currentOrigin, ( ent - level.gentities ),
 						MASK_OPAQUE );
 			effect = 9000 * ( 1.0 - ( ( distance * distance ) / ( FLASHRADIUS * FLASHRADIUS ) ) );
-			if ( trace.fraction != 1.0 && trace.entityNum != level.gentities - player ) {
+			if ( trace.fraction != 1.0 && trace.entityNum != ( player - level.gentities ) ) {
 				effect *= 0.5; // Reduce effect through walls
 			}
 			if ( player->client->ps.powerups[PW_Q3F_FLASH] > level.time ) {
@@ -819,7 +819,7 @@ static struct gnail *NailArrayCreate( gentity_t *grenade ) {
 
 	angles[YAW] = angles[PITCH] = angles[ROLL] = 0;
 	ptr										   = ( struct gnail * )array;
-	starttime								   = grenade->s.time + 500;
+	starttime								   = grenade->s.time + Q3F_NAILGREN_DELAY;
 	for ( index = 0; index < Q3F_NUM_NAILGRENNAILS; ) {
 		AngleVectors( angles, direction, 0, 0 );
 
@@ -855,7 +855,8 @@ static struct gnail *NailArrayCreate( gentity_t *grenade ) {
 		z += 8;                                                                                                        \
 	}
 static void PackNailBits( gentity_t *grenade, char *bitptr ) {
-	// Pack the nail bits into the entitystate (macro is to prevent overflows)
+	// Pack the nail bits into the entitystate. The calls below copy 25 bytes
+	// (200 bits); the macro prevents overflows if the nail count is reduced.
 	int size, temp;
 
 	size = 0;
@@ -894,8 +895,17 @@ static void PackNailBits( gentity_t *grenade, char *bitptr ) {
 
 	NBITCOPY( bitptr, &grenade->s.generic1, 0, size )
 	NBITCOPY( bitptr, &grenade->s.generic1, 1, size )
-	//	NBITCOPY( bitptr, &grenade->s.generic1,			2, size )
+	NBITCOPY( bitptr, &grenade->s.generic1, 2, size )
 	//	NBITCOPY( bitptr, &grenade->s.generic1,			3, size )
+}
+
+static void G_Q3F_NailArrayFree( gentity_t *grenade ) {
+	// The nail array lives in health so it can be shared by the think function.
+	// Free it through the entity callback so no removal path leaks it.
+	if ( grenade->health ) {
+		G_Free( ( void * )grenade->health );
+		grenade->health = 0;
+	}
 }
 
 static void NailThink( gentity_t *grenade ) {
@@ -903,24 +913,24 @@ static void NailThink( gentity_t *grenade ) {
 	// start time. Once that's done, the NailThink function can work out
 	// if they hit anything and remove their bit from the array.
 
-	int			  index, damage;
+	int			  index, damage, elapsed;
 	trace_t		  trace;
 	struct gnail *array, *ptr;
 	char		 *bitptr;
 	vec3_t		  start, end;
+	qboolean	  expired;
 	// qboolean nailhit;
 	gentity_t *hitent;
 	vec3_t	   mins, maxs;
 
 	// nailhit = qfalse;
 	if ( ( grenade->s.time + Q3F_NAILGRENADETIME ) <= level.time ) {
-		// We're finished altogether, just clean up and go.
-		G_Free( ( void * )grenade->health );
+		// We're finished altogether; the free callback releases the nail array.
 		G_FreeEntity( grenade );
 		return;
 	}
 	if ( !grenade->damage &&
-		 ( grenade->s.time + Q3F_NAILGRENINTERVAL * Q3F_NUM_NAILGRENNAILS / 2 + 500 ) <= level.time ) {
+		 ( grenade->s.time + Q3F_NAILGRENINTERVAL * Q3F_NUM_NAILGRENNAILS / 2 + Q3F_NAILGREN_DELAY ) <= level.time ) {
 		gentity_t *temp;
 
 		// Do a trailing explosion
@@ -959,16 +969,18 @@ static void NailThink( gentity_t *grenade ) {
 		if ( !ptr->starttime || ptr->starttime > level.time ) {
 			continue;
 		}
-		if ( level.time - ptr->starttime >= 500 ) {
-			ptr->starttime = 0;										 // expire nail
-			*( bitptr + ( index >> 3 ) ) &= ~( 1 << ( index & 7 ) ); // tell client it's gone
-			continue;
+		elapsed = level.time - ptr->starttime;
+		expired = ( elapsed >= Q3F_NAILGREN_TRAVELTIME ) ? qtrue : qfalse;
+		if ( expired ) {
+			// Trace the final segment up to the exact travel limit before expiring,
+			// so server reach matches the client's 450-unit visual travel.
+			elapsed = Q3F_NAILGREN_TRAVELTIME;
 		}
 		start[0] = ptr->xpos;
 		start[1] = ptr->ypos;
 		start[2] = grenade->r.currentOrigin[2];
-		end[0]	 = grenade->r.currentOrigin[0] + ( level.time - ptr->starttime ) * ptr->xvel * Q3F_NAILSPEED / 1000;
-		end[1]	 = grenade->r.currentOrigin[1] + ( level.time - ptr->starttime ) * ptr->yvel * Q3F_NAILSPEED / 1000;
+		end[0]	 = grenade->r.currentOrigin[0] + elapsed * ptr->xvel * Q3F_NAILSPEED / 1000;
+		end[1]	 = grenade->r.currentOrigin[1] + elapsed * ptr->yvel * Q3F_NAILSPEED / 1000;
 		end[2]	 = grenade->r.currentOrigin[2];
 		// trap_Trace( &trace, start, mins, maxs, end, grenade->s.number, MASK_SHOT );
 		G_Q3F_ForceFieldExtTrace( &trace, start, mins, maxs, end, grenade->s.number, grenade->r.ownerNum, MASK_SHOT );
@@ -1013,6 +1025,10 @@ static void NailThink( gentity_t *grenade ) {
 		} else {
 			ptr->xpos = end[0];
 			ptr->ypos = end[1];
+		}
+		if ( expired ) {
+			ptr->starttime = 0;
+			*( bitptr + ( index >> 3 ) ) &= ~( 1 << ( index & 7 ) ); // tell client it's gone
 		}
 	}
 	// We need to pack the bits into the entitystate for transmission to the client
@@ -1060,7 +1076,7 @@ qboolean NailExplode( gentity_t *grenade ) {
 	grenade->s.pos.trTime	   = level.time;
 	grenade->s.groundEntityNum = ENTITYNUM_NONE;
 	//	grenade->s.time = level.time + 500;		// Prevent nail trigger on client side.
-	grenade->nextthink = level.time + 500;
+	grenade->nextthink = level.time + Q3F_NAILGREN_DELAY;
 	BG_EvaluateTrajectory( &grenade->s.apos, level.time, vec );
 	grenade->s.apos.trBase[0]	= AngleMod( vec[0] );
 	grenade->s.apos.trBase[1]	= AngleMod( vec[1] );
@@ -1073,6 +1089,7 @@ qboolean NailExplode( gentity_t *grenade ) {
 	grenade->s.apos.trTime		= level.time;
 	grenade->think				= NailThink;
 	grenade->health				= ( intptr_t )NailArrayCreate( grenade ); // Generate the array
+	grenade->free				= G_Q3F_NailArrayFree;
 	grenade->pain_debounce_time = level.time + Q3F_NAILGREN_PACKINTERVAL;
 	PackNailBits( grenade, ( char * )( ( ( struct gnail * )grenade->health ) + Q3F_NUM_NAILGRENNAILS ) );
 	trap_LinkEntity( grenade );
@@ -1088,7 +1105,8 @@ qboolean NormalExplode( gentity_t *grenade ) {
 		temp->s.powerups |= 1 << PW_QUAD;
 		temp->s.otherEntityNum = grenade->activator->s.number;
 	}
-	temp->s.angles[1] = bg_q3f_grenade_flash.damage;
+	temp->s.angles[1] = ( grenade->s.weapon == Q3F_GREN_CLUSTERSECTION ) ? bg_q3f_grenade_clustersection.damage
+																		 : bg_q3f_grenade_normal.damage;
 	temp->r.svFlags	  = SVF_BROADCAST; // send to everyone
 
 	return ( qtrue );
@@ -1130,7 +1148,7 @@ g_q3f_grenade_t g_q3f_grenade_nail = {
 };
 
 g_q3f_grenade_t g_q3f_grenade_cluster = {
-	&bg_q3f_grenade_clustersection,
+	&bg_q3f_grenade_cluster,
 	NULL,
 	&ClusterExplode,
 };
@@ -1202,7 +1220,9 @@ static void G_Q3F_GrenadeThink( gentity_t *ent ) {
 	statnum = G_StatsModIndex( gren->g->mod );
 
 	client = ( ent->activator && ent->activator->client ) ? ent->activator->client : NULL;
-	if ( client ) {
+	// Thrown grenades are counted when they are thrown. Cluster sections are
+	// spawned rather than thrown, so they are counted here when they detonate.
+	if ( client && gren->g->mod == MOD_CLUSTERGREN ) {
 		client->pers.stats.data[statnum].shots++;
 	}
 
@@ -1442,15 +1462,17 @@ qboolean G_Q3F_GrenadeCommand( gentity_t *ent ) {
 	grenent->s.eFlags |= EF_BOUNCE;
 
 	grenent->think			  = G_Q3F_GrenadeThink;
-	grenent->nextthink		  = grenent->s.time; // Three seconds. Boom!
+	grenent->nextthink		  = grenent->s.time; // Four seconds. Boom!
 	grenent->activator		  = ent;
 	grenent->r.ownerNum		  = ent - level.gentities;
 	grenent->s.otherEntityNum = ent - level.gentities;
 	grenent->physicsObject	  = qtrue;
 
+	// If the thrower is underwater, mark the grenade wet even if it spawns
+	// slightly above the surface. This must target the grenade, not the player.
 	contents = trap_PointContents( ent->s.pos.trBase, -1 );
 	if ( contents & CONTENTS_WATER ) {
-		ent->hasbeeninwater = qtrue;
+		grenent->hasbeeninwater = qtrue;
 	}
 
 	if ( gren->ThrowGren ) {
@@ -1599,8 +1621,7 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 						VectorCopy( ent->s.apos.trDelta, ent->s.angles );
 					}
 
-					if ( !( g_entities[tr.entityNum].s.eType == ET_PLAYER &&
-							g_entities[ent->s.groundEntityNum].health <= 0 ) ) {
+					if ( !( g_entities[tr.entityNum].s.eType == ET_PLAYER && g_entities[tr.entityNum].health <= 0 ) ) {
 						ent->s.groundEntityNum = tr.entityNum;
 						BG_EvaluateTrajectory( &g_entities[tr.entityNum].s.pos, level.time, ent->pos1 );
 						VectorSubtract( ent->r.currentOrigin, ent->pos1, ent->pos1 );

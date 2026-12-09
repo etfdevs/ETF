@@ -382,11 +382,17 @@ void G_Q3F_GenericEndCleanup( struct gentity_s *self ) {
 		} else if ( ent->s.eType == ET_Q3F_GRENADE ) {
 			if ( ent->activator == self ) {
 				gren = BG_Q3F_GetGrenade( ent->s.weapon );
-				if ( gren->damage ) {
+				// Grenades whose think runs below apply their own damage. Only
+				// pre-apply damage for extended-effect grenades (whose think is
+				// intentionally skipped) and for grenades without a think.
+				if ( gren->damage && ( ( gren->flags & Q3F_GFLAG_EXTENDEDEFFECT ) || !ent->think ) ) {
 					G_RadiusDamage( ent->r.currentOrigin, ent, ent->activator, gren->damage, ent, gren->mod, 0 );
 				}
 				if ( !( gren->flags & Q3F_GFLAG_EXTENDEDEFFECT ) && ent->think ) {
 					ent->think( ent );
+					if ( !ent->inuse ) {
+						continue; // The think already removed the entity.
+					}
 				}
 				G_FreeEntity( ent );
 			}

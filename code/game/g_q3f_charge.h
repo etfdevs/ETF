@@ -41,5 +41,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 void	 G_Q3F_ToggleChargeCommand( gentity_t *ent );
 qboolean G_Q3F_ChargeCommand( gentity_t *ent );
+void	 G_Q3F_ChargeSetHud( gclient_t *client, int count, int total );
+void	 G_Q3F_ChargeClearHud( gclient_t *client );
 
 #endif

@@ -643,8 +643,13 @@ void ClientTimerActions( gentity_t *ent ) {
 	}
 	// Laying a charge.
 	if ( client->chargeTime ) {
-		if ( client->chargeTime <= level.time ) {
-			client->ps.ammoclip[3] = client->chargeEntity->soundPos1;
+		if ( !client->chargeEntity ) {
+			// The charge disappeared while we were still laying it.
+			client->chargeTime = 0;
+			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+			G_Q3F_ChargeClearHud( client );
+		} else if ( client->chargeTime <= level.time ) {
+			G_Q3F_ChargeSetHud( client, client->chargeEntity->count, client->chargeEntity->soundPos1 );
 			trap_SendServerCommand( ent->s.number, "print \"Charge set.\n\"" );
 			if ( client->ps.ammo[AMMO_CHARGE] > 0 ) {
 				client->ps.ammo[AMMO_CHARGE]--;
@@ -652,9 +657,12 @@ void ClientTimerActions( gentity_t *ent ) {
 			client->chargeTime = 0; // Allow movement again
 			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
 			client->chargeEntity->s.legsAnim = 1;
+			client->chargeEntity->soundPos2	 = level.time + ( client->chargeEntity->soundPos1 * 1000 );
+			client->chargeEntity->s.time	 = client->chargeEntity->soundPos2;
 #ifdef BUILD_BOTS
 			Bot_Event_DetpackBuilt( ent, client->chargeEntity );
 #endif
+			// Count the charge as a shot once it is armed on the ground.
 			ent->client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].shots++;
 		} else {
 			other = client->chargeEntity;
@@ -697,11 +705,13 @@ void ClientTimerActions( gentity_t *ent ) {
 			// We've finished, clean this ent up.
 
 			trap_SendServerCommand( ent->s.number, "print \"HE Charge Disarmed.\n\"" );
-			if ( client->chargeDisarmEnt->activator && client->chargeDisarmEnt->activator->inuse ) {
-				client->chargeDisarmEnt->activator->client->chargeEntity = NULL;
-				client->chargeDisarmEnt->activator->client->chargeTime	 = 0;
+			if ( client->chargeDisarmEnt->activator && client->chargeDisarmEnt->activator->inuse &&
+				 client->chargeDisarmEnt->activator->client ) {
+				client->chargeDisarmEnt->activator->client->chargeTime = 0;
 				client->chargeDisarmEnt->activator->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+				G_Q3F_ChargeClearHud( client->chargeDisarmEnt->activator->client );
 			}
+			// The charge free callback clears the planter's chargeEntity pointer and HUD clips.
 			G_FreeEntity( client->chargeDisarmEnt );
 			client->chargeDisarmEnt	 = NULL;
 			client->chargeDisarmTime = 0;

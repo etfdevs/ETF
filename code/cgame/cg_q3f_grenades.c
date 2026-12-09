@@ -37,7 +37,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 /*
 **	cg_q3f_grenades.c
 **
-**	Server-side functions for handling grenades
+**	Client-side functions for handling grenades
 */
 
 #include "cg_local.h"
@@ -47,9 +47,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 /*
 **	Rendering functions for grenades
 */
-
-#include "cg_local.h"
-#include "cg_q3f_grenades.h"
 
 #define PULSEDURATION 800
 
@@ -117,7 +114,7 @@ static qboolean FlareRender( centity_t *cent, refEntity_t *ent ) {
 		CG_AddRefEntityWithPowerups( ent, &cent->currentState, Q3F_TEAM_FREE );
 	}
 
-	return ( qfalse ); // Prevent normal rendering
+	return ( qtrue ); // Prevent normal rendering
 }
 
 static qboolean NapalmRender( centity_t *cent, refEntity_t *ent ) {
@@ -226,9 +223,7 @@ static qboolean HallucinogenicRender( centity_t *cent, refEntity_t *ent ) {
 	}
 	do {
 		needed--;
-		if ( !CG_SpawnGasSprite( cent, fraction ) ) {
-			CG_SpawnGasSprite( cent, fraction );
-		}
+		CG_SpawnGasSprite( cent, fraction );
 		fraction += fraction_add;
 	} while ( needed > cent->muzzleFlashTime );
 	/* Determine the next time to add a sprite */
@@ -295,8 +290,12 @@ static qboolean PulseRender( centity_t *cent, refEntity_t *ent ) {
 
 		trap_S_StartSound( ent->origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.sfx_pulseexp );
 		CG_PulseExplosion( cent->lerpOrigin );
-		CG_OldMark( cgs.media.energyMarkShader, cent->lerpOrigin, dir, ETF_random() * 360, gren->g->damage / 2,
-					colorWhite, cg_markTime.integer >> 1, LEMFT_ALPHA );
+		// EMP has no damage value of its own; only add the mark for types that do.
+		if ( gren->g->damage > 0 ) {
+			VectorSet( dir, 0, 0, 1 );
+			CG_OldMark( cgs.media.energyMarkShader, cent->lerpOrigin, dir, ETF_random() * 360, gren->g->damage / 2,
+						colorWhite, cg_markTime.integer >> 1, LEMFT_ALPHA );
+		}
 		CG_Q3F_Vibrate( gren->g->damage, ent->origin );
 	}
 	return ( qtrue );
@@ -326,23 +325,21 @@ static int NailEndTime( struct gnail *nail, float zpos, int parentnum ) {
 	end[0]	 = nail->xvel;
 	end[1]	 = nail->yvel;
 	end[2]	 = 0;
-	VectorScale(
-		end, 500 * Q3F_NAILSPEED / 1000,
-		end ); // 20 seconds travel - Default; Tulkas - adjusted to 1 second travel duration to reduce nail spam
+	VectorScale( end, Q3F_NAILGREN_TRAVELTIME * Q3F_NAILSPEED / 1000, end );
 	VectorAdd( start, end, end );
 
 	CG_Trace( &tr, start, NULL, NULL, end, parentnum, MASK_SHOT );
-	return ( nail->starttime + 500 * tr.fraction );
+	return ( nail->starttime + Q3F_NAILGREN_TRAVELTIME * tr.fraction );
 }
 
 static int InitNailArray( centity_t *cent ) {
-	// Find an unused array, or return Q3F_NUM_NAILGRENADES
+	// Find an unused array, or return -1 if none is available.
 
 	int			  index, nailindex, starttime;
 	vec3_t		  angles, direction, origin;
 	struct gnail *ptr;
 
-	starttime = cent->currentState.time + 500; // There's a half-second delay before starting
+	starttime = cent->currentState.time + Q3F_NAILGREN_DELAY; // There's a short delay before starting
 	BG_EvaluateTrajectory( &cent->currentState.pos, starttime, origin );
 
 	for ( index = 0; index < Q3F_NUM_NAILGRENADES; index++ ) {
@@ -381,7 +378,7 @@ static int InitNailArray( centity_t *cent ) {
 			return ( index );
 		}
 	}
-	return ( Q3F_NUM_NAILGRENADES );
+	return ( -1 );
 }
 
 static unsigned char nailbits[Q3F_NUM_NAILGRENNAILS >> 3];
@@ -394,7 +391,7 @@ static unsigned char nailbits[Q3F_NUM_NAILGRENNAILS >> 3];
 static void ExpandNailBits( centity_t *cent ) {
 	// Extract the nail bits into a single block. This function MUST
 	// only extract as many bits as required, or it'll overflow the buffer.
-	// Every two bytes below are 16 bits, so 16*18 = 320 nails (!)
+	// The calls below read 25 bytes (200 bits) from the packed entity state.
 
 	int			   size, temp;
 	unsigned char *bitptr;
@@ -434,7 +431,7 @@ static void ExpandNailBits( centity_t *cent ) {
 
 	NBITCOPY( bitptr, &cent->currentState.generic1, 0, size )
 	NBITCOPY( bitptr, &cent->currentState.generic1, 1, size )
-	//	NBITCOPY( bitptr, &cent->currentState.generic1,			2, size )
+	NBITCOPY( bitptr, &cent->currentState.generic1, 2, size )
 	//	NBITCOPY( bitptr, &cent->currentState.generic1,			3, size )
 }
 
@@ -470,9 +467,10 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 
 	AxisClear( nailent.axis );
 
-	if ( cg.time >= ( cent->currentState.time + 500 ) ) {
+	if ( cg.time >= ( cent->currentState.time + Q3F_NAILGREN_DELAY ) ) {
 		// Check we have an array
-		if ( !cent->muzzleFlashTime || nailarrayowner[cent->muzzleFlashTime - 1] != cent ||
+		if ( !cent->muzzleFlashTime || cent->muzzleFlashTime > Q3F_NUM_NAILGRENADES ||
+			 nailarrayowner[cent->muzzleFlashTime - 1] != cent ||
 			 nailarraylifetime[cent->muzzleFlashTime - 1] < cg.time ) {
 			// Attempt to locate it (in case we have one running)
 			for ( index = 0; index < Q3F_NUM_NAILGRENADES; index++ ) {
@@ -487,6 +485,7 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 
 				index = InitNailArray( cent );
 				if ( index < 0 ) {
+					cent->muzzleFlashTime = 0;
 					return ( qtrue ); // Failed to allocate.
 				}
 				cent->muzzleFlashTime = index + 1;
@@ -553,34 +552,37 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 
 							CG_Trace( &trace, start, NULL, NULL, end, cent->currentState.otherEntityNum, MASK_SHOT );
 
-							trap_S_StartSound( trace.endpos, ENTITYNUM_WORLD,
-											   ( ( rand() & 1 ) ? CHAN_WEAPON : CHAN_ITEM ), sfx );
+							if ( trace.fraction < 1.0f ) {
+								trap_S_StartSound( trace.endpos, ENTITYNUM_WORLD,
+												   ( ( rand() & 1 ) ? CHAN_WEAPON : CHAN_ITEM ), sfx );
 
-							dir[0] = ptr->xvel;
-							dir[1] = ptr->yvel;
-							dir[2] = 0;
+								dir[0] = ptr->xvel;
+								dir[1] = ptr->yvel;
+								dir[2] = 0;
 
-							if ( !cg_lowEffects.integer && trace.fraction < 1.0f ) {
-								if ( trace.entityNum != ENTITYNUM_NONE && trace.contents & CONTENTS_FORCEFIELD ) {
-									vec3_t axis[3];
-									VectorNormalize2( trace.plane.normal, axis[2] );
-									MakeNormalVectors( axis[2], axis[1], axis[0] );
-									/* Ensiform - We do a check here because some surfaces are forcefield'd but not
-									 * necessarily func_forcefield */
-									if ( !VectorCompare( cg_entities[trace.entityNum].currentState.angles2,
-														 vec3_origin ) ) {
-										Spirit_SetCustomColor( cg_entities[trace.entityNum].currentState.angles2 );
-									} else {
-										Spirit_SetCustomColor( colorWhite );
+								if ( !cg_lowEffects.integer ) {
+									if ( trace.entityNum != ENTITYNUM_NONE && trace.contents & CONTENTS_FORCEFIELD ) {
+										vec3_t axis[3];
+										VectorNormalize2( trace.plane.normal, axis[2] );
+										MakeNormalVectors( axis[2], axis[1], axis[0] );
+										/* Ensiform - We do a check here because some surfaces are forcefield'd but not
+										 * necessarily func_forcefield */
+										if ( !VectorCompare( cg_entities[trace.entityNum].currentState.angles2,
+															 vec3_origin ) ) {
+											Spirit_SetCustomColor( cg_entities[trace.entityNum].currentState.angles2 );
+										} else {
+											Spirit_SetCustomColor( colorWhite );
+										}
+										Spirit_RunScript( cgs.spirit.forcefieldspark, trace.endpos, trace.endpos, axis,
+														  0 );
+									} else if ( !( trace.surfaceFlags & SURF_NOIMPACT ) ) {
+										// Adding this extra check prevents nailbomb nails from creating explosion marks
+										// on sky and other noimpact surfaces
+										trace.endpos[2] += ETF_crandom() * 6;
+										CG_BulletExplosion( trace.endpos, trace.plane.normal );
+										CG_BulletMark( cgs.media.bulletMarkShader, trace.endpos, trace.plane.normal, 8,
+													   colorWhite );
 									}
-									Spirit_RunScript( cgs.spirit.forcefieldspark, trace.endpos, trace.endpos, axis, 0 );
-								} else if ( !( trace.surfaceFlags & SURF_NOIMPACT ) ) {
-									// Adding this extra check prevents nailbomb nails from creating explosion marks on
-									// sky and other noimpact surfaces
-									trace.endpos[2] += ETF_crandom() * 6;
-									CG_BulletExplosion( trace.endpos, trace.plane.normal );
-									CG_BulletMark( cgs.media.bulletMarkShader, trace.endpos, trace.plane.normal, 8,
-												   colorWhite );
 								}
 							}
 
@@ -595,7 +597,8 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 
 	gren = CG_Q3F_GetGrenade( cent->currentState.weapon );
 	if ( cent->miscTime != cent->currentState.time ) {
-		if ( cg.time >= ( cent->currentState.time + Q3F_NAILGRENINTERVAL * Q3F_NUM_NAILGRENNAILS / 2 + 500 ) ) {
+		if ( cg.time >=
+			 ( cent->currentState.time + Q3F_NAILGRENINTERVAL * Q3F_NUM_NAILGRENNAILS / 2 + Q3F_NAILGREN_DELAY ) ) {
 			cent->miscTime = cent->currentState.time;
 			/* Ensiform - Don't need this here as server sends us the EV_ETF_GRENADE_EXPLOSION anyway */
 			/*if ( cg_no3DExplosions.value  ) {
@@ -960,6 +963,11 @@ void CG_Q3F_GrenOneThrow( void ) {
 
 	bg_q3f_playerclass_t *cls;
 
+	if ( !cg.snap ) {
+		cg.grenade1latch = qfalse;
+		return;
+	}
+
 	cls = BG_Q3F_GetClass( &cg.snap->ps );
 	if ( cg.grenadetype == cls->gren1type ) {
 		CG_Q3F_GrenThrow();
@@ -977,6 +985,11 @@ void CG_Q3F_GrenTwoThrow( void ) {
 	// If gren2 is primed, throw it
 
 	bg_q3f_playerclass_t *cls;
+
+	if ( !cg.snap ) {
+		cg.grenade2latch = qfalse;
+		return;
+	}
 
 	cls = BG_Q3F_GetClass( &cg.snap->ps );
 	if ( cg.grenadetype == cls->gren2type ) {

@@ -2899,7 +2899,7 @@ class ETFInterface : public IEngineInterface {
 			case TF_MSG_TEAMPIPEINFO: {
 				OB_GETMSG( TF_TeamPipeInfo );
 				if ( pMsg && pEnt && pEnt->inuse && pEnt->client ) {
-					pMsg->m_NumTeamPipes	 = pEnt->client->ps.ammoclip[1];
+					pMsg->m_NumTeamPipes	 = pEnt->client->ps.ammoclip[Q3F_AMMOCLIP_TEAM_PIPES];
 					pMsg->m_NumTeamPipers	 = G_Q3F_ClassCount( pEnt->client->sess.sessionTeam, Q3F_CLASS_GRENADIER );
 					pMsg->m_MaxPipesPerPiper = Q3F_MAX_PIPES_PER_GRENADIER;
 				}

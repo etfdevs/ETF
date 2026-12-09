@@ -41,31 +41,78 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_mapents.h"
 #include "g_bot_interface.h"
 
-#define Q3F_CHARGE_DAMAGE	   1000 // FIXME - this is a VERY temp value :)
-#define Q3F_CHARGE_LAYTIME	   3000 // 3 seconds to lay (?) (was 5)
-#define Q3F_CHARGE_LAYDIST	   40	// 40 units in front (?)
-#define Q3F_CHARGE_DISARM_TIME 5000 // 5 seconds to disarm
+#define Q3F_CHARGE_DAMAGE		  1000				// FIXME - this is a VERY temp value :)
+#define Q3F_CHARGE_TRIGGER_RADIUS Q3F_CHARGE_DAMAGE // TODO: tune separately from damage
+#define Q3F_CHARGE_LAYTIME		  3000				// 3 seconds to lay (?) (was 5)
+#define Q3F_CHARGE_LAYDIST		  40				// 40 units in front (?)
+#define Q3F_CHARGE_DISARM_TIME	  5000				// 5 seconds to disarm
 
-static void G_Q3F_ChargeFree( gentity_t *ent ) {
-	if ( ent->activator && ent->activator->inuse && ent->activator->client->chargeEntity == ent ) {
-		ent->activator->client->ps.ammoclip[2] = 0;
-		ent->activator->client->ps.ammoclip[3] = 0;
-		ent->activator->client->chargeEntity   = NULL;
+void G_Q3F_ChargeSetHud( gclient_t *client, int count, int total ) {
+	// HUD-only counters; see Q3F_AMMOCLIP_* in bg_public.h.
+	if ( !client ) {
+		return;
 	}
+	client->ps.ammoclip[Q3F_AMMOCLIP_CHARGE_COUNT] = count;
+	client->ps.ammoclip[Q3F_AMMOCLIP_CHARGE_TOTAL] = total;
+}
+
+void G_Q3F_ChargeClearHud( gclient_t *client ) { G_Q3F_ChargeSetHud( client, 0, 0 ); }
+
+static void G_Q3F_ChargeClearOwner( gentity_t *ent ) {
+	// Clear the planter's charge state. This is called both when the charge is
+	// freed and before the explosion damages the planter; without the early
+	// clear, a death cleanup could free the charge while its think is running.
+	if ( ent->activator && ent->activator->inuse && ent->activator->client &&
+		 ent->activator->client->chargeEntity == ent ) {
+		ent->activator->client->chargeEntity = NULL;
+		ent->activator->client->chargeTime	 = 0;
+		ent->activator->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+		G_Q3F_ChargeClearHud( ent->activator->client );
+	}
+}
+
+static void G_Q3F_ChargeFree( gentity_t *ent ) { G_Q3F_ChargeClearOwner( ent ); }
+
+static void G_Q3F_ChargeCancel( gentity_t *ent ) {
+	// Cancel a charge that is still being laid. Also clears any stale HUD
+	// state if the entity pointer was already lost.
+	gentity_t *charge = ent->client->chargeEntity;
+
+	if ( charge ) {
+		if ( charge->inuse && charge->s.eType == ET_Q3F_GRENADE && charge->s.weapon == Q3F_GREN_CHARGE ) {
+			G_FreeEntity( charge );
+		} else {
+			G_Printf( "Attempted to free '%s' as charge.\n", charge->classname ? charge->classname : "NULL" );
+		}
+		ent->client->chargeEntity = NULL;
+	}
+
+	ent->client->chargeTime = 0;
+	ent->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+	G_Q3F_ChargeClearHud( ent->client );
 }
 
 static void G_Q3F_ChargeThink( gentity_t *ent ) {
 	// Think about what we do. We know what we do, of course... :)
 
 	gentity_t  *te, *scan;
+	gclient_t  *client;
 	const char *str;
 	trace_t		tr;
-	vec3_t		src, dest;
+	vec3_t		src, dest, diff;
+	float		triggerRadiusSq;
+	int			given = 0;
+	int			numEntities;
+
+	client = ( ent->activator && ent->activator->client ) ? ent->activator->client : NULL;
 
 	if ( ent->count > 0 ) {
-		ent->activator->client->ps.ammoclip[2] = ent->count;
-		ent->nextthink						   = level.time + 1000;
-		if ( ent->count <= 5 ) {
+		if ( client ) {
+			G_Q3F_ChargeSetHud( client, ent->count, ent->soundPos1 );
+		}
+		ent->nextthink = level.time + 1000;
+		ent->s.time	   = level.time + ent->count * 1000;
+		if ( ent->count <= 5 && client ) {
 			// Send a message to owner
 			str = va( "print \"%d...\n\"", ( int )ent->count );
 			trap_SendServerCommand( ent->activator->s.number, str );
@@ -77,6 +124,7 @@ static void G_Q3F_ChargeThink( gentity_t *ent ) {
 				te = G_TempEntity( ent->r.currentOrigin, EV_HE_BEEP );
 				//			te->s.eventParm = G_SoundIndex( "sound/misc/q3f_det_beep1.wav" );
 				te->r.svFlags |= SVF_BROADCAST;
+				ent->sound2to1 = qtrue;
 				break;
 			/*case 4:
 			case 3:
@@ -88,28 +136,35 @@ static void G_Q3F_ChargeThink( gentity_t *ent ) {
 				break;
 		}
 	} else if ( !ent->count ) {
+		// Clear the planter before the blast can kill them. Otherwise the death
+		// cleanup could free this entity while we are still in its think.
+		G_Q3F_ChargeClearOwner( ent );
+
 #ifdef BUILD_BOTS
 		if ( ent->activator ) {
 			Bot_Event_DetpackDetonated( ent->activator );
 		}
 #endif
+		if ( client ) {
+			given = client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].given;
+		}
 		G_RadiusDamage( ent->r.currentOrigin, ent, &level.gentities[ent->r.ownerNum], Q3F_CHARGE_DAMAGE, NULL,
 						MOD_CHARGE, 0 );
+		if ( client && given < client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].given ) {
+			client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].hits++;
+		}
 		trap_SendServerCommand( -1, "print \"FIRE IN THE HOLE!\n\"" );
 		G_AddEvent( ent, EV_HE_EXPLODE, 0 );
 		ent->r.svFlags |= SVF_BROADCAST;
 		ent->freeAfterEvent = qtrue;
 
-		if ( ent->activator && ent->activator->inuse ) {
-			ent->activator->client->ps.ammoclip[2] = 0;
-			ent->activator->client->ps.ammoclip[3] = 0;
-			ent->activator->client->chargeEntity   = NULL;
-		}
-
-		// Trigger all chargeable ents
+		// Trigger all chargeable ents. Cache the count so entities spawned by
+		// triggers during this loop are not considered as well.
 		VectorAdd( ent->r.absmax, ent->r.absmin, src );
 		VectorScale( src, 0.5, src );
-		for ( scan = g_entities; scan < &g_entities[level.num_entities]; scan++ ) {
+		numEntities		= level.num_entities;
+		triggerRadiusSq = ( float )Q3F_CHARGE_TRIGGER_RADIUS * Q3F_CHARGE_TRIGGER_RADIUS;
+		for ( scan = &g_entities[MAX_CLIENTS]; scan < &g_entities[numEntities]; scan++ ) {
 			if ( scan->inuse && scan->mapdata && ( scan->mapdata->flags & Q3F_FLAG_CHARGEABLE ) &&
 				 scan->mapdata->state != Q3F_STATE_INVISIBLE && scan->mapdata->state != Q3F_STATE_DISABLED ) {
 				if ( scan->r.bmodel ) {
@@ -118,7 +173,8 @@ static void G_Q3F_ChargeThink( gentity_t *ent ) {
 				} else {
 					VectorCopy( scan->r.currentOrigin, dest );
 				}
-				if ( Distance( src, dest ) <= Q3F_CHARGE_DAMAGE ) {
+				VectorSubtract( dest, src, diff );
+				if ( VectorLengthSquared( diff ) <= triggerRadiusSq ) {
 					trap_Trace( &tr, src, NULL, NULL, dest, ent->s.number, CONTENTS_SOLID );
 					if ( tr.fraction == 1 || tr.entityNum == scan->s.number ) {
 						G_Q3F_TriggerEntity( scan, ent->activator, Q3F_STATE_ACTIVE, &tr, qfalse );
@@ -127,11 +183,9 @@ static void G_Q3F_ChargeThink( gentity_t *ent ) {
 			}
 		}
 	} else {
-		if ( ent->activator && ent->activator->inuse ) {
-			ent->activator->client->ps.ammoclip[2] = 0;
-			ent->activator->client->ps.ammoclip[3] = 0;
-		}
+		G_Q3F_ChargeClearOwner( ent );
 		G_FreeEntity( ent );
+		return;
 	}
 
 	ent->count--;
@@ -142,8 +196,8 @@ static void G_Q3F_ChargeTouch( gentity_t *ent, gentity_t *other, trace_t *tr ) {
 
 	gclient_t *client;
 
-	client = other->client;
-	if ( client->chargeDisarmTime || !client || client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_RECON ||
+	client = other ? other->client : NULL;
+	if ( !client || client->chargeDisarmTime || client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_RECON ||
 		 !( client->ps.pm_flags & PMF_DUCKED ) ) {
 		return;
 	}
@@ -160,38 +214,8 @@ static void G_Q3F_ChargeTouch( gentity_t *ent, gentity_t *other, trace_t *tr ) {
 	trap_SendServerCommand( other->s.number, "print \"Disarming HE charge...\n\"" );
 }
 
-static void G_Q3F_ChargePain( gentity_t *self, gentity_t *attacker, int damage ) {
-	// If we're on a player, knock it off.
-
-	gentity_t *player;
-	vec3_t	   movevec, currpos;
-
-	self->health = 100000; // Stop us ever dying.
-
-	if ( self->s.groundEntityNum < 0 || self->s.groundEntityNum >= MAX_CLIENTS ) {
-		return;
-	}
-	player = &g_entities[self->s.groundEntityNum];
-	if ( !player->inuse || !player->client ) {
-		return;
-	}
-
-	VectorCopy( player->client->ps.velocity, movevec );
-	movevec[0] += ETF_crandom() * damage;
-	movevec[1] += ETF_crandom() * damage;
-	movevec[2] = 10 + ETF_random() * damage * 0.5;
-
-	BG_EvaluateTrajectory( &self->s.pos, level.time, currpos );
-	currpos[2] += 4;
-	VectorCopy( currpos, self->s.pos.trBase );
-	VectorCopy( movevec, self->s.pos.trDelta );
-	self->s.pos.trTime		= level.time;
-	self->s.pos.trType		= TR_GRAVITY;
-	self->s.groundEntityNum = ENTITYNUM_NONE;
-}
-
 void G_Q3F_ToggleChargeCommand( gentity_t *ent ) {
-	if ( !ent->client || ent->health <= 0 ) {
+	if ( !ent->client || ent->health <= 0 || level.intermissiontime ) {
 		return;
 	}
 
@@ -206,16 +230,7 @@ void G_Q3F_ToggleChargeCommand( gentity_t *ent ) {
 
 	if ( ent->client->ps.stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_LAYCHARGE ) ) {
 		if ( ent->client->chargeTime ) {
-			if ( ent->client->chargeEntity->inuse && ent->client->chargeEntity->s.eType == ET_Q3F_GRENADE &&
-				 ent->client->chargeEntity->s.weapon == Q3F_GREN_CHARGE ) {
-				G_FreeEntity( ent->client->chargeEntity );
-			} else {
-				G_Printf( "Attempted to free '%s' as charge.\n", ent->client->chargeEntity->classname );
-			}
-			ent->client->chargeEntity = NULL;
-			ent->client->chargeTime	  = 0;
-			ent->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
-
+			G_Q3F_ChargeCancel( ent );
 			trap_SendServerCommand( ent->s.number, "print \"Charge canceled.\n\"" );
 		}
 	} else {
@@ -229,10 +244,10 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 	int		   timer;
 	char	   strbuff[16];
 	gentity_t *charge;
-	vec3_t	   offset, offset2, mins, maxs;
+	vec3_t	   offset, offset2, mins, maxs, groundpos;
 	trace_t	   tr;
 
-	if ( !ent->client || ent->health <= 0 ) {
+	if ( !ent->client || ent->health <= 0 || level.intermissiontime ) {
 		return ( qfalse );
 	}
 
@@ -250,16 +265,7 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 		// Cancel charge
 
 		if ( ent->client->chargeTime ) {
-			if ( ent->client->chargeEntity->inuse && ent->client->chargeEntity->s.eType == ET_Q3F_GRENADE &&
-				 ent->client->chargeEntity->s.weapon == Q3F_GREN_CHARGE ) {
-				G_FreeEntity( ent->client->chargeEntity );
-			} else {
-				G_Printf( "Attempted to free '%s' as charge.\n", ent->client->chargeEntity->classname );
-			}
-			ent->client->chargeEntity = NULL;
-			ent->client->chargeTime	  = 0;
-			ent->client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
-
+			G_Q3F_ChargeCancel( ent );
 			trap_SendServerCommand( ent->s.number, "print \"Charge canceled.\n\"" );
 			return ( qtrue );
 		}
@@ -326,7 +332,7 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 		offset2[2] -= 64;
 		//		VectorSet( mins, -8, -8, -8 );	// Fix this?
 		//		VectorSet( maxs, 8, 8, 8 );
-		VectorSet( mins, -6, 6, 0 ); // Fix this?
+		VectorSet( mins, -6, -6, 0 );
 		VectorSet( maxs, 6, 6, 6 );
 		//		trap_Trace( &tr, offset, mins, maxs, offset2, ent->s.number, MASK_PLAYERSOLID );
 		G_Q3F_ForceFieldTrace( &tr, offset, mins, maxs, offset2, ent->s.number, MASK_PLAYERSOLID );
@@ -337,6 +343,9 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 #endif
 			return ( qfalse );
 		}
+		// Remember the resting position so the no-build/no-annoy checks use the
+		// floor box rather than the charge's spawn height.
+		VectorCopy( tr.endpos, groundpos );
 		//		trap_Trace( &tr, offset, mins, maxs, ent->r.currentOrigin, ent->s.number, MASK_PLAYERSOLID );
 		G_Q3F_ForceFieldTrace( &tr, ent->r.currentOrigin, mins, maxs, offset, ent->s.number, MASK_PLAYERSOLID );
 		if ( tr.fraction < 1 && ( tr.startsolid || tr.entityNum != ent->s.number ) ) {
@@ -346,8 +355,8 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 #endif
 			return ( qfalse );
 		}
-		VectorAdd( tr.endpos, mins, offset );
-		VectorAdd( tr.endpos, maxs, offset2 );
+		VectorAdd( groundpos, mins, offset );
+		VectorAdd( groundpos, maxs, offset2 );
 		if ( G_Q3F_NoBuildCheck( offset, offset2, ent->client->sess.sessionTeam, Q3F_NOBUILD_CHARGE ) ) {
 			trap_SendServerCommand( ent->s.number, "print \"You cannot lay a charge here.\n\"" );
 #ifdef BUILD_BOTS
@@ -387,20 +396,16 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 		charge->activator  = ent;
 		charge->count	   = timer; // 5
 		charge->soundPos1  = timer;
-		charge->damage	   = ent->client->sess.sessionTeam;
 		charge->s.weapon   = Q3F_GREN_CHARGE;
 		charge->think	   = G_Q3F_ChargeThink;
 		charge->nextthink  = level.time + Q3F_CHARGE_LAYTIME;
 		// charge->nextthink	= charge->s.time - 5000;		// Time to start countdown
 		charge->touch	   = G_Q3F_ChargeTouch;
 		charge->r.contents = CONTENTS_TRIGGER;
-		charge->health	   = 100000;
-		charge->takedamage = qtrue;
-		charge->pain	   = G_Q3F_ChargePain;
 		charge->free	   = G_Q3F_ChargeFree;
 
 		// Drop it and set the motion
-		G_SetOrigin( charge, offset );
+		G_SetOrigin( charge, tr.endpos );
 		charge->s.groundEntityNum = ENTITYNUM_NONE;
 		charge->s.pos.trDelta[0]  = 0;
 		charge->s.pos.trDelta[1]  = 0;
@@ -412,7 +417,7 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 		charge->s.apos.trBase[PITCH] = 0.f;
 		charge->s.apos.trBase[YAW]	 = 180.f + ent->client->ps.viewangles[YAW];
 		charge->s.apos.trBase[ROLL]	 = 0.f;
-		ent->s.apos.trType			 = TR_STATIONARY;
+		charge->s.apos.trType		 = TR_STATIONARY;
 
 		contents = trap_PointContents( charge->s.pos.trBase, -1 );
 		if ( contents & CONTENTS_WATER ) {

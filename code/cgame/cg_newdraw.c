@@ -508,16 +508,30 @@ static void CG_DrawGrenadeValue( int grenNum, rectDef_t *rect, float scale, vec4
 				   font, textalignment );
 }
 
+static qboolean CG_Q3F_GetChargeTimer( int *count, int *total ) {
+	*count = 0;
+	*total = 0;
+
+	if ( !cg.snap ) {
+		return qfalse;
+	}
+
+	*count = cg.snap->ps.ammoclip[Q3F_AMMOCLIP_CHARGE_COUNT];
+	*total = cg.snap->ps.ammoclip[Q3F_AMMOCLIP_CHARGE_TOTAL];
+
+	return ( *total > 0 && *count >= 0 ) ? qtrue : qfalse;
+}
+
 void CG_DrawChargeCountdown( rectDef_t *rect, float scale, const vec4_t color, int textStyle, int textalignment,
 							 float text_x, float text_y, fontStruct_t *font ) {
 	char   num[16];
-	int	   count = 0;
+	int	   count = 0, total = 0;
 	vec4_t clr, newclr;
 
 	VectorCopy4( color, newclr );
 
-	if ( cg.snap->ps.ammoclip[3] > 0 && cg.snap->ps.ammoclip[2] >= 0 ) {
-		count = cg.snap->ps.ammoclip[2] > 0 ? cg.snap->ps.ammoclip[2] : cg.snap->ps.ammoclip[3];
+	if ( CG_Q3F_GetChargeTimer( &count, &total ) ) {
+		count = count > 0 ? count : total;
 		Com_sprintf( num, 16, "%i secs...", count );
 		if ( count <= 10 ) {
 			clr[0] = 0.8 * colorRed[0];
@@ -526,79 +540,90 @@ void CG_DrawChargeCountdown( rectDef_t *rect, float scale, const vec4_t color, i
 			clr[3] = 0.8 * colorRed[3];
 			LerpColor( colorRed, clr, newclr, 0.5 + 0.5 * sin( cgDC.realTime / PULSE_DIVISOR ) );
 		}
-		CG_Text_Paint( rect->x + text_x, rect->y + rect->h + text_y, scale, newclr, num, 0, 0, textStyle, font,
-					   textalignment );
+		CG_Text_Paint( rect->x + rect->w / 2 + text_x, rect->y + rect->h + text_y, scale, newclr, num, 0, 0, textStyle,
+					   font, textalignment );
 	}
 }
 
-void CG_DrawChargeModel( rectDef_t *rect ) {
-	int				 ammo  = cg.snap->ps.ammo[AMMO_CHARGE];
+void CG_DrawChargeModel( rectDef_t *rect, float text_x, float text_y, const vec4_t color, int textStyle,
+						 fontStruct_t *font ) {
+	int				 ammo = cg.snap->ps.ammo[AMMO_CHARGE];
+	qboolean		 showTimer;
 	static qhandle_t model = 0;
 	vec3_t			 mins, maxs, origin, angles;
 	refdef_t		 refdef;
 	refEntity_t		 ent;
 	float			 x, y, w, h;
 	float			 len;
+	int				 useTextStyle;
+	int				 count, total;
 
 	if ( cg.predictedPlayerState.persistant[PERS_CURRCLASS] != Q3F_CLASS_GRENADIER ) {
 		return;
 	}
 
-	if ( !model ) {
-		model = trap_R_RealRegisterModel( "models/objects/charge/charge.md3" );
+	showTimer = CG_Q3F_GetChargeTimer( &count, &total );
+
+	if ( ( ammo || showTimer ) && cg_draw3dIcons.integer && cg_drawIcons.integer ) {
 		if ( !model ) {
-			model = -1;
+			model = trap_R_RealRegisterModel( "models/objects/charge/charge.md3" );
+			if ( !model ) {
+				model = -1;
+			}
+		}
+
+		if ( model > 0 ) {
+			VectorClear( angles );
+			// offset the origin y and z to center the flag
+			trap_R_ModelBounds( model, mins, maxs );
+			origin[2] = -0.5 * ( mins[2] + maxs[2] );
+			origin[1] = 0.5 * ( mins[1] + maxs[1] );
+			// calculate distance so the flag nearly fills the box
+			// assume heads are taller than wide
+			len			  = 1.5 * ( maxs[2] - mins[2] );
+			origin[0]	  = len / 0.268; // len / tan( fov/2 )
+			angles[YAW]	  = 60 * sin( 1 * 30 + cg.time / 2000.0 );
+			angles[PITCH] = 300;
+			//		CG_Draw3DModel( x, y, w, h, cm, 0, origin, angles );
+
+			x = rect->x;
+			y = rect->y;
+			w = rect->w;
+			h = rect->h;
+
+			CG_AdjustFrom640( &x, &y, &w, &h );
+
+			memset( &refdef, 0, sizeof( refdef ) );
+			memset( &ent, 0, sizeof( ent ) );
+			AnglesToAxis( angles, ent.axis );
+			VectorCopy( origin, ent.origin );
+			ent.hModel		  = model;
+			ent.renderfx	  = RF_NOSHADOW | RF_MINLIGHT | RF_DEPTHHACK; // no stencil shadows
+			ent.shaderRGBA[0] = 2;
+			ent.shaderRGBA[1] = 2;
+			ent.shaderRGBA[2] = 2;
+			ent.shaderRGBA[3] = 0xFF;
+
+			trap_R_ClearScene();
+			trap_R_AddRefEntityToScene( &ent, NULL );
+			refdef.rdflags = RDF_NOWORLDMODEL;
+			AxisClear( refdef.viewaxis );
+			refdef.fov_x  = 30;
+			refdef.fov_y  = 30;
+			refdef.x	  = x;
+			refdef.y	  = y;
+			refdef.width  = w;
+			refdef.height = h;
+			refdef.time	  = cg.time;
+			trap_R_RenderScene( &refdef );
 		}
 	}
 
-	if ( cg.snap->ps.ammoclip[3] > 0 && cg.snap->ps.ammoclip[2] >= 0 ) {
-		CG_DrawChargeCountdown( rect, 0.25f, colorWhite, ITEM_TEXTSTYLE_SHADOWED, ITEM_ALIGN_CENTER, 0, -20, NULL );
-	}
-
-	if ( ( model > 0 ) && ( ammo || ( cg.snap->ps.ammoclip[3] > 0 && cg.snap->ps.ammoclip[2] >= 0 ) ) ) {
-		VectorClear( angles );
-		// offset the origin y and z to center the flag
-		trap_R_ModelBounds( model, mins, maxs );
-		origin[2] = -0.5 * ( mins[2] + maxs[2] );
-		origin[1] = 0.5 * ( mins[1] + maxs[1] );
-		// calculate distance so the flag nearly fills the box
-		// assume heads are taller than wide
-		len			  = 1.5 * ( maxs[2] - mins[2] );
-		origin[0]	  = len / 0.268; // len / tan( fov/2 )
-		angles[YAW]	  = 60 * sin( 1 * 30 + cg.time / 2000.0 );
-		angles[PITCH] = 300;
-		//		CG_Draw3DModel( x, y, w, h, cm, 0, origin, angles );
-
-		x = rect->x;
-		y = rect->y;
-		w = rect->w;
-		h = rect->h;
-
-		CG_AdjustFrom640( &x, &y, &w, &h );
-
-		memset( &refdef, 0, sizeof( refdef ) );
-		memset( &ent, 0, sizeof( ent ) );
-		AnglesToAxis( angles, ent.axis );
-		VectorCopy( origin, ent.origin );
-		ent.hModel		  = model;
-		ent.renderfx	  = RF_NOSHADOW | RF_MINLIGHT | RF_DEPTHHACK; // no stencil shadows
-		ent.shaderRGBA[0] = 2;
-		ent.shaderRGBA[1] = 2;
-		ent.shaderRGBA[2] = 2;
-		ent.shaderRGBA[3] = 0xFF;
-
-		trap_R_ClearScene();
-		trap_R_AddRefEntityToScene( &ent, NULL );
-		refdef.rdflags = RDF_NOWORLDMODEL;
-		AxisClear( refdef.viewaxis );
-		refdef.fov_x  = 30;
-		refdef.fov_y  = 30;
-		refdef.x	  = x;
-		refdef.y	  = y;
-		refdef.width  = w;
-		refdef.height = h;
-		refdef.time	  = cg.time;
-		trap_R_RenderScene( &refdef );
+	if ( showTimer ) {
+		// Keep the legacy look by default, but let the HUD item nudge the text
+		// through textalignx/textaligny and optionally change its color/style.
+		useTextStyle = ( textStyle != ITEM_TEXTSTYLE_NORMAL ) ? textStyle : ITEM_TEXTSTYLE_SHADOWED;
+		CG_DrawChargeCountdown( rect, 0.25f, color, useTextStyle, ITEM_ALIGN_CENTER, text_x, text_y - 20.0f, font );
 	}
 }
 
@@ -2061,7 +2086,7 @@ static void CG_DrawTeamPipes( rectDef_t *rect, float scale, vec4_t color, int te
 							  float text_x, float text_y, fontStruct_t *font ) {
 	char num[16];
 
-	Com_sprintf( num, 16, "%i", cg.snap->ps.ammoclip[1] );
+	Com_sprintf( num, 16, "%i", cg.snap->ps.ammoclip[Q3F_AMMOCLIP_TEAM_PIPES] );
 	CG_Text_Paint( rect->x + text_x, rect->y + rect->h + text_y, scale, color, num, 0, 0, textStyle, font,
 				   textalignment );
 }
@@ -2070,7 +2095,7 @@ static void CG_DrawPlayerPipes( rectDef_t *rect, float scale, vec4_t color, int 
 								float text_x, float text_y, fontStruct_t *font ) {
 	char num[16];
 
-	Com_sprintf( num, 16, "%i", cg.snap->ps.ammoclip[0] );
+	Com_sprintf( num, 16, "%i", cg.snap->ps.ammoclip[Q3F_AMMOCLIP_PIPES] );
 	CG_Text_Paint( rect->x + text_x, rect->y + rect->h + text_y, scale, color, num, 0, 0, textStyle, font,
 				   textalignment );
 }
@@ -3811,7 +3836,7 @@ void CG_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, float te
 								 text_y, parentfont );
 			break;
 		case CG_CHARGE_ICON:
-			CG_DrawChargeModel( &rect );
+			CG_DrawChargeModel( &rect, text_x, text_y, color, textStyle, parentfont );
 			break;
 
 		// case CG_CHARGE_ICON2:

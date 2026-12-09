@@ -381,7 +381,7 @@ void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 						ent->parent->client->pipecount--;
 
 						// player pipe count
-						ent->parent->client->ps.ammoclip[0] = ent->parent->client->pipecount;
+						ent->parent->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = ent->parent->client->pipecount;
 					}
 					G_FreeEntity( ent );
 					return;
@@ -463,7 +463,7 @@ void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 							ent->parent->client->pipecount--;
 
 							// player pipe count
-							ent->parent->client->ps.ammoclip[0] = ent->parent->client->pipecount;
+							ent->parent->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = ent->parent->client->pipecount;
 						}
 						G_FreeEntity( ent );
 						return;
@@ -768,7 +768,7 @@ gentity_t *fire_pipe( gentity_t *self, vec3_t start, vec3_t dir ) {
 	self->client->pipecount++;
 
 	// player pipe count
-	self->client->ps.ammoclip[0] = self->client->pipecount;
+	self->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = self->client->pipecount;
 
 	return bolt;
 }

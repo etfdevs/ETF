@@ -3925,7 +3925,7 @@ void G_Q3F_BlackHoleUse( gentity_t *self, gentity_t *other, gentity_t *activator
 					hit->parent->client->pipecount--;
 
 					// player pipe count
-					hit->parent->client->ps.ammoclip[0] = hit->parent->client->pipecount;
+					hit->parent->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = hit->parent->client->pipecount;
 				}
 				G_FreeEntity( hit );
 			}
@@ -3966,7 +3966,7 @@ void G_Q3F_BlackHoleUse( gentity_t *self, gentity_t *other, gentity_t *activator
 					hit->parent->client->pipecount --;
 
 					// player pipe count
-					hit->parent->client->ps.ammoclip[0] = hit->parent->client->pipecount;
+					hit->parent->client->ps.ammoclip[Q3F_AMMOCLIP_PIPES] = hit->parent->client->pipecount;
 				}
 				G_FreeEntity( hit );
 			}

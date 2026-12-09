@@ -494,6 +494,13 @@ typedef enum {
 
 } q3f_ammo_t;
 
+// Q3F uses otherwise-unused playerState_t.ammoclip[] slots as HUD counters.
+// Real Q3F weapon clips live in ammo[AMMO_CLIP1/AMMO_CLIP2], not here.
+#define Q3F_AMMOCLIP_PIPES		  0
+#define Q3F_AMMOCLIP_TEAM_PIPES	  1
+#define Q3F_AMMOCLIP_CHARGE_COUNT 2
+#define Q3F_AMMOCLIP_CHARGE_TOTAL 3
+
 // RR2DO2
 #define Q3F_BEAM_STRAIGHT		0x1
 #define Q3F_BEAM_NO_EFFECT		0x2
@@ -765,8 +772,10 @@ extern const char *eventnames[EV_MAX];
 #define Q3F_GRENADE_PRIME_TIME 4000 // Time between prime and detonate on handgrenades
 
 #define Q3F_NUM_NAILGRENADES	  10	// Allow 10 nail grenades at once
-#define Q3F_NUM_NAILGRENNAILS	  200	// Ensure it's divisible by 16 (max 200)
+#define Q3F_NUM_NAILGRENNAILS	  200	// Max 200; packed into 25 bytes of entity state
 #define Q3F_NAILGRENADETIME		  10000 // Lasts 10000 milliseconds
+#define Q3F_NAILGREN_TRAVELTIME	  500	// Milliseconds each nail travels before expiring
+#define Q3F_NAILGREN_DELAY		  500	// Milliseconds after detonation before nails start
 #define Q3F_NAILSPEED			  900	// Units per second (not millisecond)
 #define Q3F_NAILGRENINTERVAL	  50	// Milliseconds between nails
 #define Q3F_NAILGRENANGLE		  31	// Angle offset for each succeeding nail
