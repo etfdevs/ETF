@@ -128,7 +128,7 @@ Fields:
 | Field | Purpose |
 | --- | --- |
 | `state` | Current `Q3F_STATE_*`. Default 0 (`INACTIVE`). |
-| `statechangetime`, `statechangecount` | Same-millisecond loop guard. More than 100 changes in one millisecond is refused (`g_q3f_mapents.c:991`). |
+| `statechangetime`, `statechangecount` | Same-millisecond loop guard. More than 100 changes in one millisecond is refused (`g_q3f_mapents.c:994`). |
 | `waittime` | Absolute `level.time` at which an `ACTIVE` entity auto-reverts to `INACTIVE`. `-1` disables the auto-revert (used by doors/plats). |
 | `origetype` | Saved `s.eType` while the entity is forcibly invisible; `-1` means "not hidden". |
 | `team` | Bitmask of teams allowed to pass criteria (also used by command points / HUD visibility / forcefields). |
@@ -173,7 +173,7 @@ Consequences:
   and simply fails.
 - Entity target names are also interned and put into a global
   `level.targetnameArray` (name -> array of entities) at spawn
-  (`G_Q3F_AddEntityToTargetArray`, `g_q3f_mapents.c:3116`). `groupname` adds
+  (`G_Q3F_AddEntityToTargetArray`, `g_q3f_mapents.c:3119`). `groupname` adds
   aliases. This is the hash used by `G_UseTargets`, propagation, `checkstate`,
   `holding`, `flaginfo`, and Lua entity lookup.
 
@@ -285,7 +285,7 @@ state.
 
 ## 5. Criteria
 
-`G_Q3F_CheckCriteria` (`g_q3f_mapents.c:884`) is the gatekeeper for touches,
+`G_Q3F_CheckCriteria` (`g_q3f_mapents.c:887`) is the gatekeeper for touches,
 uses, triggers, and forcefields. It returns `qtrue` when the entity has no
 mapdata or the activator is not a client (so non-player triggers are not
 blocked).
@@ -329,7 +329,7 @@ target-name array and `mapdata->state == CARRIED && activator == player`.
 ### 5.3 `clientstats` grammar
 
 `G_Q3F_ProcessClientStatsString` (`g_q3f_mapents.c:457`), evaluated by
-`G_Q3F_CheckClientStats` (`g_q3f_mapents.c:1746`):
+`G_Q3F_CheckClientStats` (`g_q3f_mapents.c:1749`):
 
 - `stat=value`, `stat<value`, `stat>value`, `stat<=value`, `stat>=value`.
 - `value` may be negative (`-` before digits).
@@ -371,7 +371,7 @@ values when set.
 | --- | --- | --- |
 | Player touches | `G_Q3F_TouchEntity` (`g_q3f_mapents.c:806`) via `ClientImpacts` / `G_TouchTriggers` (`g_active.c:229`, `g_active.c:266`) | Pick up a flag, touch a door trigger, enter a goalinfo volume |
 | Entity is used | `G_Q3F_UseEntity` (`g_q3f_mapents.c:754`) via `G_UseTargets` (`g_utils.c:269`), `target_relay`, shooting (`g_combat.c`) | Buttons, doors, relays, shootable entities |
-| Direct trigger | `G_Q3F_TriggerEntity` (`g_q3f_mapents.c:928`) | Propagation, Lua goal methods, map logic, `target_reset`, automatic reverts |
+| Direct trigger | `G_Q3F_TriggerEntity` (`g_q3f_mapents.c:931`) | Propagation, Lua goal methods, map logic, `target_reset`, automatic reverts |
 | Damage | `G_Q3F_Damage` routes gauntlet-only and `ET_MOVER` hits to `G_Q3F_UseEntity` (`g_combat.c:671`, `g_combat.c:683`) | Axe-only objectives, shootable doors |
 
 `G_Q3F_UseEntity` is a deliberate hack: it saves `ent->use`/`ent->touch`,
@@ -391,7 +391,7 @@ run twice or from running when criteria failed.
 
 ### 6.2 Legal transitions
 
-Unless `force` is set, `G_Q3F_TriggerEntity` refuses (`g_q3f_mapents.c:997`):
+Unless `force` is set, `G_Q3F_TriggerEntity` refuses (`g_q3f_mapents.c:1000`):
 
 | From | Cannot go to |
 | --- | --- |
@@ -458,7 +458,7 @@ flag code relies on it).
 
 ### 6.5 Propagation
 
-`G_Q3F_PropogateTrigger` (`g_q3f_mapents.c:1633`) walks the key/pair list for
+`G_Q3F_PropogateTrigger` (`g_q3f_mapents.c:1636`) walks the key/pair list for
 the state. Each key is a name; each value is the desired state plus an optional
 `FORCE` flag. For every name it finds the entity array in
 `level.targetnameArray` and calls `G_Q3F_TriggerEntity` for every entity in it.
@@ -508,7 +508,7 @@ target chains such as A activates B activates A.
 
 ### 7.1 `func_goalinfo`
 
-`SP_Q3F_func_goalinfo` (`g_q3f_mapents.c:2985`):
+`SP_Q3F_func_goalinfo` (`g_q3f_mapents.c:2988`):
 
 - Requires mapdata; otherwise freed.
 - Sets `r.contents = CONTENTS_TRIGGER`, `s.eType = ET_Q3F_GOAL`,
@@ -635,7 +635,7 @@ The message is rendered with `G_Q3F_MessageString`, so all tokens below work.
 
 ### 8.1 State key generation
 
-`G_Q3F_StateMessage` (`g_q3f_mapents.c:1315`) calls `G_Q3F_StateBroadcast` three
+`G_Q3F_StateMessage` (`g_q3f_mapents.c:1318`) calls `G_Q3F_StateBroadcast` three
 times, once per media suffix: `_message`, `_sound`, `_dict`.
 
 For a normal state change, the key names are built from
@@ -681,7 +681,7 @@ the normal maximum".
 
 ### 8.2 Message tokens
 
-`G_Q3F_MessageString` (`g_q3f_mapents.c:2572`) expands `%` and `$` tokens.
+`G_Q3F_MessageString` (`g_q3f_mapents.c:2575`) expands `%` and `$` tokens.
 Case selects the entity: **lowercase refers to the querier (the viewer),
 uppercase refers to the activator** (the player who caused the event). For
 state messages the two are usually the same entity.
@@ -713,7 +713,7 @@ returned pointer is only valid until the next call.
 ### 8.3 `give` messages and death messages
 
 `give` itself does not send messages; the map's `*_message` keys do. The goal
-`useflag` command (`G_Q3F_FlagUse` path in `g_q3f_flag.c:710`) triggers
+`useflag` command (`G_Q3F_FlagUse` path in `g_q3f_flag.c:706`) triggers
 `use_message`/`use_sound`/`use_dict`, optionally with `usetarget`, `usegive`,
 and `useteamscore` keys.
 
@@ -725,7 +725,7 @@ kill messages support both `%N` (attacker) and `%n` (victim).
 
 ## 9. The `give` system
 
-`G_Q3F_MapGive` (`g_q3f_mapents.c:1962`) runs on the "highest" state
+`G_Q3F_MapGive` (`g_q3f_mapents.c:1965`) runs on the "highest" state
 transition, after criteria pass. It is also called directly by command-point
 pulses (with `pulsegive`) and by Lua.
 
@@ -791,7 +791,7 @@ read their tuning keys directly from `mapdata->other`.
 
 | Entity | File | Role |
 | --- | --- | --- |
-| `func_goalinfo` | `g_q3f_mapents.c:2985` | Touch-only goal volume with model/HUD; respawn timer |
+| `func_goalinfo` | `g_q3f_mapents.c:2988` | Touch-only goal volume with model/HUD; respawn timer |
 | `func_goalitem` | `g_q3f_flag.c:162` | Carryable flag/objective with physics and drop/return |
 | `func_commandpoint` | `g_q3f_specents.c:274` | Capturable point: sets `team` masks on `teamset`/`nonteamset`, pulses `pulsetarget`, expiry via `expiretarget`, optional `pulsecount`/`pulseteamscore`/`overrideteams` |
 | `func_hud` | `g_q3f_specents.c:775` | HUD icon/status element (models/shaders per state, colour, slot, scale, team/held visibility) |
@@ -802,7 +802,7 @@ read their tuning keys directly from `mapdata->other`.
 | `misc_onkill` / `misc_onprotect` | `g_q3f_specents.c:2785`, `2836` | Per-kill criteria and message/trigger chains; supports attacker and victim criteria, same-team/same-class, range/LOS |
 | `target_accumulator` | `g_q3f_specents.c:3544` | Integer counter: `increment`, `failincrement`, `initialvalue`, `target_<count>`; always returns to `INACTIVE` |
 | `target_cycle` | `g_q3f_specents.c:1745` | Cycles to the next matching player using `cycleallowteams`, `cycleallowclasses`, `cycleholding`, `cyclenotholding`, `cycleclientstats`, `cycletarget`, `cyclefailtarget` |
-| `target_reset` | `g_q3f_mapents.c:3224` | Kills and respawns every `resetable` target from its saved spawn keys |
+| `target_reset` | `g_q3f_mapents.c:3227` | Kills and respawns every `resetable` target from its saved spawn keys |
 | `target_command` | `g_q3f_specents.c:1443` | Touch-run restricted console commands: `map`, `nextmap`, `intermission`, `ceasefire` |
 | `misc_matchtimer` / `misc_stopwatch` | `g_q3f_specents.c:3799`, `4076` | HUD timer drivers |
 | `misc_blackhole` | `g_q3f_specents.c:4015` | Removes entities by type/team/class in a volume |
@@ -853,9 +853,9 @@ Two direct results:
 
 ## 12. Correctness and robustness notes
 
-These are observations from the static read. Items 1, 2, 3, 4, 5, 6, 8, 9, 12,
-17, 19, 20, 21, and the gameindex half of 23 have been fixed; the rest are
-unchanged.
+These are observations from the static read. Items 1, 2, 3, 4, 5, 6, 7, 8, 9,
+11, 12, 17, 19, 20, 21, 22, and the gameindex half of 23 have been fixed; the
+rest are unchanged.
 
 1. **Mapdata copy/free (fixed).** `G_Q3F_CopyMapData`
    (`g_q3f_mapents.c:702`) now copies `holding`, `notholding`, `checkstate`,
@@ -872,7 +872,7 @@ unchanged.
    `CARRIED`, it asks `G_Q3F_TriggerEntity` for the `ACTIVE` transition and
    returns immediately. The state machine's `ACTIVE` branch then re-enters
    `G_Q3F_DropFlag` with the state already `ACTIVE`
-   (`g_q3f_mapents.c:1190`), so the drop setup, HUD timer, speed-scale update,
+   (`g_q3f_mapents.c:1193`), so the drop setup, HUD timer, speed-scale update,
    throw animation, event-log entry, and `ondrop`/`onloseitem` hooks run exactly
    once. A refused transition (ceasefire, failed criteria, loop guard) now
    leaves the flag carried instead of partially dropping it.
@@ -889,22 +889,23 @@ unchanged.
 
 5. **`clientstats gren2` (fixed).** It compared
    `ps.ammo[AMMO_GRENADES] & 0xFF00` with `gren2max` (typically 1-5)
-   (`g_q3f_mapents.c:1813`), which is inconsistent with the byte packing. It
+   (`g_q3f_mapents.c:1816`), which is inconsistent with the byte packing. It
    now uses `( ammo >> 8 ) & 0xFF`, matching the low-byte handling of `gren1`;
    `give gren2` already shifted correctly.
 
 6. **Powerup clientstats used absolute timestamps (fixed).** `quad`, `regen`,
    etc. compared `ps.powerups[]` (`level.time + duration`) against the map
-   value. `G_Q3F_StatSecondsLeft` (`g_q3f_mapents.c:1717`) now converts the
+   value. `G_Q3F_StatSecondsLeft` (`g_q3f_mapents.c:1720`) now converts the
    expiry to whole seconds remaining, rounded up; 0 means inactive. `quad>0`
    still means active, while `quad=30` is the 30-second mark and `quad<30`
    means less than 30 seconds left. `tranq` is converted the same way.
    `disease` remains a next-damage-tick timestamp because it is not a duration.
 
-7. **`checknotheld` early-out.** `G_Q3F_CheckNotHeld`
-   (`g_q3f_flag.c:671`) returns `qtrue` as soon as one listed name has no
-   matching entity. If the map uses multiple names and an early one is absent,
-   later held names are not checked.
+7. **`checknotheld` early-out (fixed).** `G_Q3F_CheckNotHeld`
+   (`g_q3f_flag.c:671`) used to return `qtrue` as soon as one listed name was
+   not held, so later held names were never checked. It now returns `qfalse` as
+   soon as any named entity is held and only returns `qtrue` after all names
+   have been checked. A missing targetname still fails closed.
 
 8. **Out-of-bounds suffix checks (fixed).** `G_Q3F_ProcessMapField` used to
    compute `key + strlen(key) - 9`, `- 6`, and `- 7` before `strcmp` without
@@ -926,20 +927,21 @@ unchanged.
     that reaches the same entity during that window could restore stale
     handlers. This is acknowledged in the source comments as a "nasty hack".
 
-11. **`G_Q3F_StateBroadcast` null-client queryent.** The team loop dereferences
-    `queryent->client->sess.sessionTeam`. All current call sites either pass a
-    client or pass the same pointer as activator/queryent (which skips the
-    block), but the function itself has no guard.
+11. **`G_Q3F_StateBroadcast` null-client queryent (fixed).** The player/team
+    block and the text log paths now require `queryent && queryent->client`
+    (`g_q3f_mapents.c:1418`, `:1581`, `:1625`), so a non-client querier skips
+    the player/team/non-team audiences and only the `_all` broadcast runs.
 
 12. **State-range check (fixed).** `G_Q3F_StateBroadcast` now rejects
-    `state >= Q3F_NUM_STATES` (`g_q3f_mapents.c:1351`) as well as negative
+    `state >= Q3F_NUM_STATES` (`g_q3f_mapents.c:1354`) as well as negative
     states, so `state == Q3F_NUM_STATES` can no longer index past
     `q3f_statestrings`.
 
 13. **`G_Q3F_ProcessInitialStateString` forbids `ACTIVE` and `CARRIED`.**
-    `initialstate` can only select `inactive`, `disabled`, or `invisible`.
-    Any other value is fatal. `CARRIED` at spawn is downgraded to `INACTIVE`
-    anyway.
+    `initialstate` can only select `inactive`, `disabled`, or `invisible`;
+    any other value is fatal. This is intentional: `ACTIVE` and `CARRIED`
+    need runtime context (activator, holder, timers) that does not exist at
+    spawn. A flag with no explicit `initialstate` starts `INACTIVE`.
 
 14. **`state` is committed before handlers run.** Map `use`/`touch` functions
     see the new state. Code that checks the old state inside those handlers
@@ -970,8 +972,8 @@ unchanged.
     `victimflags`/`attackerflags` parsed by `G_Q3F_OnKillCriteria`.
 
 18. **`give` runs before `statethink`.** In `G_Q3F_TriggerEntity`, the `give`
-    block is at `g_q3f_mapents.c:1041` and `statethink` is invoked at
-    `g_q3f_mapents.c:1068`. A filter that rewrites or vetoes the transition
+    block is at `g_q3f_mapents.c:1044` and `statethink` is invoked at
+    `g_q3f_mapents.c:1071`. A filter that rewrites or vetoes the transition
     therefore cannot stop the give. The visible case is
     `target_accumulator`: its `statethink` always rewrites `ACTIVE` to
     `INACTIVE`, but an accumulator with a `give` key still grants that give on
@@ -1000,20 +1002,17 @@ unchanged.
 
 21. **Colour-stack off-by-one (fixed).** `G_Q3F_MessageString` declares
     `colourstack[32]` and starts `colourstacksize = 0`
-    (`g_q3f_mapents.c:2580`). The guard is now
-    `if ( colourstacksize < 31 )` (`g_q3f_mapents.c:2799`), so the 32nd nested
+    (`g_q3f_mapents.c:2583`). The guard is now
+    `if ( colourstacksize < 31 )` (`g_q3f_mapents.c:2802`), so the 32nd nested
     colour is not pushed instead of writing one `int` past the array; the write
-    itself remains at `g_q3f_mapents.c:2800`.
+    itself remains at `g_q3f_mapents.c:2803`.
 
-22. **Latent null assumptions in the trigger API.** `G_Q3F_UseEntity`
-    dereferences `attacker->client` without checking `attacker`
-    (`g_q3f_mapents.c:763`); `G_Q3F_TouchEntity` calls
-    `Q3F_IsSpectator(ent->client)` even when `ent->client` is NULL
-    (`g_q3f_mapents.c:815`); and `G_Q3F_StateBroadcast` dereferences
-    `queryent->client` in the team loop (`g_q3f_mapents.c:1473`). Current call
-    sites mostly guarantee a client, but the stock `G_UseTargets`/`target_delay`
-    pattern can carry a NULL activator, and the functions themselves do not
-    defend against it.
+22. **Latent null assumptions in the trigger API (fixed).** `G_Q3F_UseEntity`
+    now rejects a NULL attacker (`g_q3f_mapents.c:763`), `G_Q3F_TouchEntity`
+    rejects a non-client toucher (`:815`), and the `G_Q3F_StateBroadcast`
+    player/team and log paths guard `queryent` (`:1418`, `:1581`, `:1625`).
+    These were crash paths rather than valid map behaviour; the rest of the
+    trigger API still assumes valid entities.
 
 23. **Gameindex range (fixed); duplicate target aliases (open).**
     `G_Q3F_ProcessGameIndexString` now rejects gameindex values outside the
@@ -1029,7 +1028,7 @@ unchanged.
 24. **Visibility restore condition uses `&&` instead of `||`.**
     `G_Q3F_TriggerEntity`'s restore branch tests
     `!(state == Q3F_STATE_INVISIBLE && (state == Q3F_STATE_ACTIVE && HIDEACTIVE))`
-    (`g_q3f_mapents.c:1153`). A state cannot be both `INVISIBLE` and `ACTIVE`,
+    (`g_q3f_mapents.c:1156`). A state cannot be both `INVISIBLE` and `ACTIVE`,
     so the inner expression is always false and the branch runs whenever
     `origetype != -1`. A forced `INVISIBLE` -> `ACTIVE` transition on a
     `hideactive` entity therefore restores visibility immediately instead of

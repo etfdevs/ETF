@@ -648,18 +648,14 @@ qboolean G_Q3F_CheckNotHeld( gentity_t *holder, q3f_array_t *array ) {
 		}
 		targarray = targkp->value.d.arraydata;
 		// Check each ent in that hash
-		for ( index2 = -1, ent = NULL; ( data2 = G_Q3F_ArrayTraverse( targarray, &index2 ) ); ) {
+		for ( index2 = -1; ( data2 = G_Q3F_ArrayTraverse( targarray, &index2 ) ); ) {
 			ent = data2->d.entitydata;
 			if ( ent->mapdata && ent->mapdata->state == Q3F_STATE_CARRIED && ent->activator == holder ) {
-				break; // Found this one, go for the next entry
+				return ( qfalse ); // Holding one of the forbidden entities
 			}
-			ent = NULL;
-		}
-		if ( !ent ) {
-			return ( qtrue ); // Didn't find any of this one
 		}
 	}
-	return ( qfalse ); // We found all of these.
+	return ( qtrue ); // None of them are held.
 }
 
 /*

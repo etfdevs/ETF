@@ -757,7 +757,7 @@ qboolean G_Q3F_UseEntity( gentity_t *ent, gentity_t *other, gentity_t *attacker 
 	trace_t	 trace;
 	qboolean allowuse;
 
-	if ( !attacker->client || Q3F_IsSpectator( attacker->client ) || attacker->health <= 0 ) {
+	if ( !attacker || !attacker->client || Q3F_IsSpectator( attacker->client ) || attacker->health <= 0 ) {
 		return ( qfalse ); // Dead players can't use triggers.
 	}
 
@@ -809,7 +809,10 @@ qboolean G_Q3F_TouchEntity( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 	q3f_mapent_t *mapdata;
 	// qboolean isholdable;
 
-	if ( !ent->client || Q3F_IsSpectator( ent->client ) || ent->health <= 0 ) {
+	if ( !ent->client ) {
+		return ( qfalse ); // Only players can touch map entities.
+	}
+	if ( Q3F_IsSpectator( ent->client ) || ent->health <= 0 ) {
 		// RR2DO2: fix, spectators may go through doors! (spectator teleport)
 		if ( !Q3F_IsSpectator( ent->client ) && strcmp( other->classname, "func_door" ) ) {
 			return ( qfalse ); // Dead players can't use triggers.
@@ -1409,7 +1412,7 @@ void G_Q3F_StateBroadcast( gentity_t *ent, gentity_t *activator, gentity_t *quer
 	if ( !activator || !activator->client || !( actstring = activator->client->pers.netname ) ) {
 		actstring = ""; // Activator name
 	}
-	if ( *actstring || queryent != activator ) {
+	if ( queryent && queryent->client && ( *actstring || queryent != activator ) ) {
 		// Message to player
 		if ( ( entry = G_Q3F_KeyPairArrayFind( otherdata, strarray[state][0] ) ) ) {
 			message = G_Q3F_MessageString( entry->value.d.strdata, activator, queryent, 7 );
@@ -1541,52 +1544,77 @@ void G_Q3F_StateBroadcast( gentity_t *ent, gentity_t *activator, gentity_t *quer
 	}
 
 	for ( i = 3; i < max; i++ ) {
-		if ( ( entry = G_Q3F_KeyPairArrayFind( otherdata, strarray[state][i] ) ) ) {
-			if ( i == 3 && type == Q3F_BROADCAST_SOUND && !( entry->value.flags & Q3F_VFLAG_FORCE ) ) {
-				G_AddEvent( ent, EV_GENERAL_SOUND, G_SoundIndex( entry->value.d.strdata ) );
-				continue;
-			}
-			message = G_Q3F_MessageString( entry->value.d.strdata, activator, queryent, 7 );
-			for ( index = 0; index < level.maxclients; index++ ) {
-				if ( ( 1 << level.clients[index].sess.sessionTeam ) & team_for_suffix[i - 3] ) {
-					switch ( type ) {
-						case Q3F_BROADCAST_TEXT:
-							trap_SendServerCommand(
-								index, va( "%s \"%s\n\"", ( ( entry->value.flags & Q3F_VFLAG_FORCE ) ? "cp" : "print" ),
-										   message ) );
-							break;
-						case Q3F_BROADCAST_SOUND:
-							trap_SendServerCommand( index, va( "play %d\n", G_SoundIndex( entry->value.d.strdata ) ) );
-							break;
-						case Q3F_BROADCAST_DICT:
-							trap_SendServerCommand( index, va( "playstring %s\n", message ) );
-							break;
-					}
+		if ( !( entry = G_Q3F_KeyPairArrayFind( otherdata, strarray[state][i] ) ) ) {
+			continue;
+		}
+
+		if ( i == 3 ) {
+			// The _all_ slot is a true broadcast: everyone, including free
+			// spectators. Keep the existing sound distinction: an unforced
+			// _all_sound goes through the entity event, while a forced one uses
+			// the client-side local "play" path.
+			if ( type == Q3F_BROADCAST_SOUND ) {
+				if ( entry->value.flags & Q3F_VFLAG_FORCE ) {
+					trap_SendServerCommand( -1, va( "play %d\n", G_SoundIndex( entry->value.d.strdata ) ) );
+				} else {
+					G_AddEvent( ent, EV_GENERAL_SOUND, G_SoundIndex( entry->value.d.strdata ) );
 				}
-				if ( level.clients[index].pers.connected == CON_CONNECTED &&
-					 level.clients[index].sess.sessionTeam == Q3F_TEAM_SPECTATOR &&
-					 ( level.clients[index].sess.spectatorState == SPECTATOR_FOLLOW ||
-					   level.clients[index].sess.spectatorState == SPECTATOR_CHASE ) &&
-					 ( 1 << level.clients[index].spectatorTeam ) & team_for_suffix[i - 3] ) {
-					switch ( type ) {
-						case Q3F_BROADCAST_TEXT:
-							trap_SendServerCommand(
-								index, va( "%s \"%s\n\"", ( ( entry->value.flags & Q3F_VFLAG_FORCE ) ? "cp" : "print" ),
-										   message ) );
-							break;
-						case Q3F_BROADCAST_SOUND:
-							trap_SendServerCommand( index, va( "play %d\n", G_SoundIndex( entry->value.d.strdata ) ) );
-							break;
-						case Q3F_BROADCAST_DICT:
-							trap_SendServerCommand( index, va( "playstring %s\n", message ) );
-							break;
-					}
+			} else {
+				message = G_Q3F_MessageString( entry->value.d.strdata, activator, queryent, 7 );
+				if ( type == Q3F_BROADCAST_TEXT ) {
+					trap_SendServerCommand(
+						-1, va( "%s \"%s\n\"", ( entry->value.flags & Q3F_VFLAG_FORCE ) ? "cp" : "print", message ) );
+				} else {
+					trap_SendServerCommand( -1, va( "playstring %s\n", message ) );
 				}
 			}
-			if ( type == Q3F_BROADCAST_TEXT && queryent->client ) {
-				G_LogPrintf( "etfbroadcast: %s%s \"%s\" %s\n", ( prefix ? prefixinfobuff : messagesuffix ),
-							 team_suffixes[i - 3], queryent->client->pers.netname, message );
+			if ( type == Q3F_BROADCAST_TEXT && queryent && queryent->client ) {
+				G_LogPrintf( "etfbroadcast: all%s \"%s\" %s\n", ( prefix ? prefixinfobuff : messagesuffix ),
+							 queryent->client->pers.netname, message );
 			}
+			continue;
+		}
+
+		message = G_Q3F_MessageString( entry->value.d.strdata, activator, queryent, 7 );
+		for ( index = 0; index < level.maxclients; index++ ) {
+			if ( ( 1 << level.clients[index].sess.sessionTeam ) & team_for_suffix[i - 3] ) {
+				switch ( type ) {
+					case Q3F_BROADCAST_TEXT:
+						trap_SendServerCommand(
+							index, va( "%s \"%s\n\"", ( ( entry->value.flags & Q3F_VFLAG_FORCE ) ? "cp" : "print" ),
+									   message ) );
+						break;
+					case Q3F_BROADCAST_SOUND:
+						trap_SendServerCommand( index, va( "play %d\n", G_SoundIndex( entry->value.d.strdata ) ) );
+						break;
+					case Q3F_BROADCAST_DICT:
+						trap_SendServerCommand( index, va( "playstring %s\n", message ) );
+						break;
+				}
+			}
+			if ( level.clients[index].pers.connected == CON_CONNECTED &&
+				 level.clients[index].sess.sessionTeam == Q3F_TEAM_SPECTATOR &&
+				 ( level.clients[index].sess.spectatorState == SPECTATOR_FOLLOW ||
+				   level.clients[index].sess.spectatorState == SPECTATOR_CHASE ) &&
+				 ( 1 << level.clients[index].spectatorTeam ) & team_for_suffix[i - 3] ) {
+				switch ( type ) {
+					case Q3F_BROADCAST_TEXT:
+						trap_SendServerCommand(
+							index, va( "%s \"%s\n\"", ( ( entry->value.flags & Q3F_VFLAG_FORCE ) ? "cp" : "print" ),
+									   message ) );
+						break;
+					case Q3F_BROADCAST_SOUND:
+						trap_SendServerCommand( index, va( "play %d\n", G_SoundIndex( entry->value.d.strdata ) ) );
+						break;
+					case Q3F_BROADCAST_DICT:
+						trap_SendServerCommand( index, va( "playstring %s\n", message ) );
+						break;
+				}
+			}
+		}
+		if ( type == Q3F_BROADCAST_TEXT && queryent && queryent->client ) {
+			G_LogPrintf( "etfbroadcast: %s%s \"%s\" %s\n", ( prefix ? prefixinfobuff : messagesuffix ),
+						 team_suffixes[i - 3], queryent->client->pers.netname, message );
 		}
 	}
 }
