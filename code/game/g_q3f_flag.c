@@ -165,7 +165,6 @@ void SP_Q3F_func_flag( gentity_t *ent ) {
 	q3f_keypair_t *kp;
 	qboolean	   lightSet, colorSet;
 	float		   light;
-	char		  *shaderStr;
 
 	if ( !ent->mapdata ) {
 		G_FreeEntity( ent ); // A flag with no ext. data is pretty useless
@@ -200,66 +199,7 @@ void SP_Q3F_func_flag( gentity_t *ent ) {
 	ent->nextthink		  = 0;
 
 	// Find the simple shader to use.
-	G_SpawnString( "simpleshader", "", &shaderStr );
-	if ( !shaderStr || !*shaderStr ||
-		 !( ent->s.torsoAnim = G_ShaderIndex( shaderStr ) ) ) // damn you Cana, switching legsAnim -> torsoAnim
-	{
-		// Use a default shader if appropriate.
-
-		if ( !Q_stricmp( ent->model, "models/flags/r_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/red_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/b_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/blue_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/g_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/green_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/y_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/yellow_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_red.md3" ) ) {
-			shaderStr = "textures/etf_hud/red_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_blue.md3" ) ) {
-			shaderStr = "textures/etf_hud/blue_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_green.md3" ) ) {
-			shaderStr = "textures/etf_hud/green_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_yellow.md3" ) ) {
-			shaderStr = "textures/etf_hud/yellow_safe";
-		} else if ( !Q_stricmp( ent->model, "models/mapobjects/keycard/keycard_red.md3" ) ) {
-			shaderStr = "textures/etf_hud/key_safe_red";
-		} else if ( !Q_stricmp( ent->model, "models/mapobjects/keycard/keycard_blue.md3" ) ) {
-			shaderStr = "textures/etf_hud/key_safe_blue";
-		} else if ( !Q_stricmp( ent->model, "models/objects/backpack/backpack.md3" ) ) {
-			shaderStr = "icons/backpack";
-		} else if ( !Q_stricmp( ent->model, "models/objects/backpack/backpack_small.md3" ) ) {
-			shaderStr = "icons/backpack";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/quad.md3" ) ) {
-			shaderStr = "icons/quad";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/regen.md3" ) ) {
-			shaderStr = "icons/regen";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/enviro.md3" ) ) {
-			shaderStr = "icons/envirosuit";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/flight.md3" ) ) {
-			shaderStr = "icons/flight";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/invis.md3" ) ) {
-			shaderStr = "icons/invis";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/speed.md3" ) ) {
-			shaderStr = "icons/haste";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_red.md3" ) ) {
-			shaderStr = "icons/iconr_red";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_blue.md3" ) ) {
-			shaderStr = "icons/iconr_blue";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_green.md3" ) ) {
-			shaderStr = "icons/iconr_green";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_yellow.md3" ) ) {
-			shaderStr = "icons/iconr_yellow";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/shard.md3" ) ) {
-			shaderStr = "icons/iconr_shard";
-		} else {
-			shaderStr = NULL;
-		}
-
-		if ( shaderStr && *shaderStr ) {
-			ent->s.torsoAnim = G_ShaderIndex( shaderStr );
-		}
-	}
+	G_Q3F_SetupSimpleShader( ent );
 
 	if ( ent->mapdata->flags & Q3F_FLAG_ROTATING ) {
 		ent->s.eFlags |= EF_Q3F_ROTATING;

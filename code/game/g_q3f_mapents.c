@@ -2777,8 +2777,104 @@ static void G_Q3F_func_goalinfo_think( gentity_t *self ) {
 	// A placeholder function, that does nothing except prevent a crash.
 }
 
+typedef struct q3f_simpleShader_s {
+	const char *model;
+	const char *shader;
+} q3f_simpleShader_t;
+
+// Default cg_simpleItems icons for well-known models. Mappers can override
+// these with a "simpleshader" key; this table is only the fallback.
+static const q3f_simpleShader_t q3f_simpleShaders[] = {
+	// Team flags
+	{ "models/flags/r_flag.md3", "textures/etf_hud/red_safe" },
+	{ "models/flags/b_flag.md3", "textures/etf_hud/blue_safe" },
+	{ "models/flags/g_flag.md3", "textures/etf_hud/green_safe" },
+	{ "models/flags/y_flag.md3", "textures/etf_hud/yellow_safe" },
+	{ "models/flags/jap_flag_red.md3", "textures/etf_hud/red_safe" },
+	{ "models/flags/jap_flag_blue.md3", "textures/etf_hud/blue_safe" },
+	{ "models/flags/jap_flag_green.md3", "textures/etf_hud/green_safe" },
+	{ "models/flags/jap_flag_yellow.md3", "textures/etf_hud/yellow_safe" },
+	{ "models/flags/diamr1.md3", "textures/etf_hud/red_safe" },
+	{ "models/flags/diamb1.md3", "textures/etf_hud/blue_safe" },
+	{ "models/flags/diamy1.md3", "textures/etf_hud/yellow_safe" },
+	{ "models/newflags/r_flag.md3", "textures/etf_hud/red_safe" },
+	{ "models/newflags/b_flag.md3", "textures/etf_hud/blue_safe" },
+	{ "models/mapobjects/cross/r_cross.md3", "textures/etf_hud/red_safe" },
+	{ "models/mapobjects/cross/b_cross.md3", "textures/etf_hud/blue_safe" },
+	{ "models/mapobjects/goalitem2nd/goalitem_red.md3", "textures/etf_hud/red_safe" },
+	{ "models/mapobjects/goalitem2nd/goalitem_blue.md3", "textures/etf_hud/blue_safe" },
+	{ "models/mapobjects/goalitem2nd/goalitem_yellow.md3", "textures/etf_hud/yellow_safe" },
+
+	// Keycards
+	{ "models/mapobjects/keycard/keycard_red.md3", "textures/etf_hud/redkey_safe" },
+	{ "models/mapobjects/keycard/keycard_blue.md3", "textures/etf_hud/bluekey_safe" },
+	{ "models/mapobjects/keycard/keycard_green.md3", "textures/etf_hud/greenkey_safe" },
+	{ "models/mapobjects/keycard/keycard_yellow.md3", "textures/etf_hud/yellowkey_safe" },
+	{ "models/powerups/keys/keycard-r.md3", "textures/etf_hud/redkey_safe" },
+	{ "models/powerups/keys/keycard-b.md3", "textures/etf_hud/bluekey_safe" },
+	{ "models/powerups/keys/keycard-g.md3", "textures/etf_hud/greenkey_safe" },
+	{ "models/powerups/keys/keycard-y.md3", "textures/etf_hud/yellowkey_safe" },
+
+	// Pickups
+	{ "models/objects/backpack/backpack.md3", "icons/backpack" },
+	{ "models/objects/backpack/backpack_small.md3", "icons/backpack" },
+	{ "models/powerups/ammo/shotgunam.md3", "icons/icona_shotgun" },
+	{ "models/powerups/ammo/machinegunam.md3", "icons/icona_machinegun" },
+	{ "models/powerups/ammo/plasmaam.md3", "icons/icona_plasma" },
+	{ "models/powerups/ammo/rocketam.md3", "icons/icona_rocket" },
+	{ "models/powerups/health/medium_sphere.md3", "icons/iconh_yellow" },
+	{ "models/powerups/health/mega_sphere.md3", "icons/iconh_mega" },
+	{ "models/powerups/instant/quad.md3", "icons/quad" },
+	{ "models/powerups/instant/regen.md3", "icons/regen" },
+	{ "models/powerups/instant/enviro.md3", "icons/envirosuit" },
+	{ "models/powerups/instant/flight.md3", "icons/flight" },
+	{ "models/powerups/instant/invis.md3", "icons/invis" },
+	{ "models/powerups/instant/speed.md3", "icons/haste" },
+	{ "models/powerups/armor/armor_red.md3", "icons/iconr_red" },
+	{ "models/powerups/armor/armor_blue.md3", "icons/iconr_blue" },
+	{ "models/powerups/armor/armor_green.md3", "icons/iconr_green" },
+	{ "models/powerups/armor/armor_yellow.md3", "icons/iconr_yellow" },
+	{ "models/powerups/armor/shard.md3", "icons/iconr_shard" },
+
+	{ NULL, NULL } };
+
+static const char *G_Q3F_SimpleShaderForModel( const char *model ) {
+	const q3f_simpleShader_t *entry;
+
+	if ( !model || !*model ) {
+		return NULL;
+	}
+	for ( entry = q3f_simpleShaders; entry->model; entry++ ) {
+		if ( !Q_stricmp( entry->model, model ) ) {
+			return entry->shader;
+		}
+	}
+	return NULL;
+}
+
+void G_Q3F_SetupSimpleShader( gentity_t *ent ) {
+	char	   *shaderStr;
+	const char *defaultShader;
+
+	if ( !ent || !ent->model ) {
+		return;
+	}
+
+	G_SpawnString( "simpleshader", "", &shaderStr );
+	if ( shaderStr && *shaderStr ) {
+		ent->s.torsoAnim = G_ShaderIndex( shaderStr );
+		if ( ent->s.torsoAnim ) {
+			return;
+		}
+	}
+
+	defaultShader = G_Q3F_SimpleShaderForModel( ent->model );
+	if ( defaultShader ) {
+		ent->s.torsoAnim = G_ShaderIndex( defaultShader );
+	}
+}
+
 void SP_Q3F_func_goalinfo( gentity_t *ent ) {
-	char *shaderStr;
 
 	if ( !ent->mapdata ) {
 		G_FreeEntity( ent ); // A flag with no ext. data is pretty useless
@@ -2816,64 +2912,7 @@ void SP_Q3F_func_goalinfo( gentity_t *ent ) {
 	G_SpawnVector( "maxs", "15 15 15", ent->r.maxs );
 
 	// Find the simple shader to use.
-	G_SpawnString( "simpleshader", "", &shaderStr );
-	if ( !shaderStr || !*shaderStr || !( ent->s.torsoAnim = G_ShaderIndex( shaderStr ) ) ) {
-		// Use a default shader if appropriate.
-
-		if ( !Q_stricmp( ent->model, "models/flags/r_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/red_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/b_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/blue_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/g_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/green_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/y_flag.md3" ) ) {
-			shaderStr = "textures/etf_hud/yellow_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_red.md3" ) ) {
-			shaderStr = "textures/etf_hud/red_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_blue.md3" ) ) {
-			shaderStr = "textures/etf_hud/blue_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_green.md3" ) ) {
-			shaderStr = "textures/etf_hud/green_safe";
-		} else if ( !Q_stricmp( ent->model, "models/flags/jap_flag_yellow.md3" ) ) {
-			shaderStr = "textures/etf_hud/yellow_safe";
-		} else if ( !Q_stricmp( ent->model, "models/mapobjects/keycard/keycard_red.md3" ) ) {
-			shaderStr = "textures/etf_hud/key_safe_red";
-		} else if ( !Q_stricmp( ent->model, "models/mapobjects/keycard/keycard_blue.md3" ) ) {
-			shaderStr = "textures/etf_hud/key_safe_blue";
-		} else if ( !Q_stricmp( ent->model, "models/objects/backpack/backpack.md3" ) ) {
-			shaderStr = "icons/backpack";
-		} else if ( !Q_stricmp( ent->model, "models/objects/backpack/backpack_small.md3" ) ) {
-			shaderStr = "icons/backpack";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/quad.md3" ) ) {
-			shaderStr = "icons/quad";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/regen.md3" ) ) {
-			shaderStr = "icons/regen";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/enviro.md3" ) ) {
-			shaderStr = "icons/envirosuit";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/flight.md3" ) ) {
-			shaderStr = "icons/flight";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/invis.md3" ) ) {
-			shaderStr = "icons/invis";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/instant/speed.md3" ) ) {
-			shaderStr = "icons/haste";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_red.md3" ) ) {
-			shaderStr = "icons/iconr_red";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_blue.md3" ) ) {
-			shaderStr = "icons/iconr_blue";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_green.md3" ) ) {
-			shaderStr = "icons/iconr_green";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/armor_yellow.md3" ) ) {
-			shaderStr = "icons/iconr_yellow";
-		} else if ( !Q_stricmp( ent->model, "models/powerups/armor/shard.md3" ) ) {
-			shaderStr = "icons/iconr_shard";
-		} else {
-			shaderStr = NULL;
-		}
-
-		if ( shaderStr ) {
-			ent->s.torsoAnim = G_ShaderIndex( shaderStr );
-		}
-	}
+	G_Q3F_SetupSimpleShader( ent );
 
 	VectorCopy( ent->s.angles, ent->s.apos.trBase );
 	ent->s.apos.trType = TR_STATIONARY;

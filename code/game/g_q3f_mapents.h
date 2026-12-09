@@ -202,6 +202,7 @@ void G_Q3F_RunGoal( gentity_t *ent );
 
 // Spawn a func_goalinfo
 void SP_Q3F_func_goalinfo( gentity_t *ent );
+void G_Q3F_SetupSimpleShader( gentity_t *ent );
 // Spawn a func_commandpoint
 void SP_Q3F_func_commandpoint( gentity_t *ent );
 // Spawn a func_hud
