@@ -830,8 +830,14 @@ void CG_Q3F_GrenOnePrime( void ) {
 		return; // JT - Safety - stops crashed by pushing prime buttons during map loads.
 	}
 
-	// Check we can throw
+	// Cloaked agents cannot start priming a grenade.
 	ps = &cg.snap->ps;
+	if ( ps->eFlags & EF_Q3F_INVISIBLE ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "You cannot prime grenades while invisible.\n" );
+		return;
+	}
+
+	// Check we can throw
 	if ( cg.grenadeprimeTime || cg.grenadenextTime > cg.time || ( ps->stats[STAT_HEALTH] <= 0 ) ||
 		 ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ) || ( ps->eFlags & EF_Q3F_NOSPAWN ) ||
 		 cg.snap->ps.pm_flags & PMF_FOLLOW || cg.snap->ps.pm_flags & PMF_CHASE || ( ps->pm_type == PM_INTERMISSION ) ||
@@ -881,8 +887,14 @@ void CG_Q3F_GrenTwoPrime( void ) {
 		return; // JT - Safety - stops crashed by pushing prime buttons during map loads.
 	}
 
-	// Check we can throw
+	// Cloaked agents cannot start priming a grenade.
 	ps = &cg.snap->ps;
+	if ( ps->eFlags & EF_Q3F_INVISIBLE ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "You cannot prime grenades while invisible.\n" );
+		return;
+	}
+
+	// Check we can throw
 	if ( cg.grenadeprimeTime || cg.grenadenextTime > cg.time || ( ps->stats[STAT_HEALTH] <= 0 ) ||
 		 ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ) || cg.snap->ps.pm_flags & PMF_FOLLOW ||
 		 cg.snap->ps.pm_flags & PMF_CHASE || ( ps->pm_type == PM_INTERMISSION ) || ( ps->eFlags & EF_Q3F_NOSPAWN ) ||
