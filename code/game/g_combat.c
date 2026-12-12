@@ -937,15 +937,16 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 	if ( attacker->client && targ != attacker && targ->health > 0 && targ->s.eType != ET_MISSILE &&
 		 !( targ->s.eType == ET_Q3F_GRENADE && targ->s.weapon == Q3F_GREN_CHARGE ) && targ->s.eType != ET_GENERAL &&
 		 trap_InPVS( attacker->r.currentOrigin, targ->r.currentOrigin ) ) {
+		int hitvalue = ( int )fdamage;
+
 		// RR2DO2: cvar implementation
+		// "charge", "pipe" and "grenade" are already excluded by the eType checks above.
 		if ( isallied ||
 			 ( !g_agentHitBeep.integer && targ->client && targ->client->agentteam &&
-			   ( g_q3f_teamlist[attacker->client->sess.sessionTeam].allyteams & ( 1 << targ->client->agentteam ) ) ) ||
-			 !Q_stricmp( targ->classname, "charge" ) || !Q_stricmp( targ->classname, "pipe" ) ||
-			 !Q_stricmp( targ->classname, "grenade" ) ) {
-			attacker->client->ps.persistant[PERS_HITS] -= ( int )fdamage;
+			   ( g_q3f_teamlist[attacker->client->sess.sessionTeam].allyteams & ( 1 << targ->client->agentteam ) ) ) ) {
+			attacker->client->ps.persistant[PERS_HITS] -= hitvalue;
 		} else {
-			attacker->client->ps.persistant[PERS_HITS] += ( int )fdamage;
+			attacker->client->ps.persistant[PERS_HITS] += hitvalue;
 		}
 	}
 
