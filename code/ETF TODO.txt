@@ -1,6 +1,5 @@
 Redo animation system to fix the missing animation errors seemingly with gas grenades / disguising.
 "Client doesn't have version ETF 1.6" randomly happening.
-Ignore & UnIgnore may still crash server, need to test with multiple people.
 New demo stuff from ET still needs fine tuning and visuals on HUD :/
 Speak with DrEvil about merging 0.8+ bots again, but existing 0.4 waypoints won't work anymore afaik.
 misc_flamethrower needs to be finished up and polished so it can have criteria based damaging.

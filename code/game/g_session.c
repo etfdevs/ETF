@@ -90,7 +90,7 @@ static void G_WriteClientSessionData( const gclient_t *client ) {
 	cJSON_AddNumberToObject( root, "adminLevel", sess->adminLevel );
 	cJSON_AddBoolToObject( root, "muted", !!sess->muted );
 	cJSON_AddBoolToObject( root, "shoutcaster", !!sess->shoutcaster );
-	array = cJSON_CreateIntArray( sess->ignoreClients, 2 );
+	array = cJSON_CreateIntArray( sess->ignoreClients, ( int )ARRAY_LEN( sess->ignoreClients ) );
 	cJSON_AddItemToObject( root, "ignoreClients", array );
 
 	trap_FS_FOpenFile( fileName, &f, FS_WRITE );
@@ -189,7 +189,7 @@ void G_ReadClientSessionData( gclient_t *client ) {
 		int count = cJSON_GetArraySize( object );
 		int i	  = 0;
 
-		if ( count == 2 ) {
+		if ( count == ( int )ARRAY_LEN( sess->ignoreClients ) ) {
 			cJSON_ArrayForEach( elem, object ) {
 				if ( cJSON_IsNumber( elem ) ) {
 					sess->ignoreClients[i] = elem->valueint;

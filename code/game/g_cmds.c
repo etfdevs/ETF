@@ -1488,7 +1488,9 @@ static qboolean G_SayTo( gentity_t *ent, gentity_t *other, int mode, int color, 
 	}
 
 	/* Ensiform - ET Ignore */
-	if ( COM_BitCheck( other->client->sess.ignoreClients, ent - g_entities ) ) {
+	// Ignore lists are indexed by client slot; never index them with a non-client entity.
+	if ( ent && ent >= g_entities && ent < g_entities + MAX_CLIENTS &&
+		 COM_BitCheck( other->client->sess.ignoreClients, ent - g_entities ) ) {
 		// Return true to fool the counter so you can't see that someone has you ignored via "Nobody heard message."
 		// Purposely fall through if ceasefire is on so that we can still chat
 		if ( !level.ceaseFire ) {
