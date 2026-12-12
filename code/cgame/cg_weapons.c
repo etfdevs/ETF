@@ -2096,8 +2096,10 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, im
 	vec3_t		  end;
 
 	// Golliwog: See if we're really hitting off a forcefield.
+	// Pass the projectile owner so CG_Trace applies the same forcefield criteria
+	// the server used instead of always reporting the raw forcefield brush.
 	VectorMA( origin, -10, dir, end );
-	CG_Trace( &tr, origin, NULL, NULL, end, ENTITYNUM_NONE, MASK_SHOT );
+	CG_Trace( &tr, origin, NULL, NULL, end, clientNum, MASK_SHOT );
 	forcefield = ( tr.entityNum != ENTITYNUM_NONE && ( tr.contents & CONTENTS_FORCEFIELD ) ) ? qtrue : qfalse;
 	// Golliwog.
 
@@ -2333,7 +2335,7 @@ static void CG_MinigunPellet( vec3_t start, vec3_t end, int skipNum ) {
 			// SURF_NOIMPACT will not make a flame puff or a mark
 			return;
 		}
-		CG_MissileHitWall( WP_SHOTGUN, 0, tr.endpos, tr.plane.normal, IMPACTSOUND_DEFAULT );
+		CG_MissileHitWall( WP_SHOTGUN, skipNum, tr.endpos, tr.plane.normal, IMPACTSOUND_DEFAULT );
 		// CG_Tracer(start, tr.endpos, qfalse);
 		rgba[0] = rgba[1] = rgba[2] = rgba[3] = 1.f;
 
@@ -2368,7 +2370,7 @@ static void CG_ShotgunPellet( vec3_t start, vec3_t end, int skipNum ) {
 			// SURF_NOIMPACT will not make a flame puff or a mark
 			return;
 		}
-		CG_MissileHitWall( WP_SHOTGUN, 0, tr.endpos, tr.plane.normal, IMPACTSOUND_DEFAULT );
+		CG_MissileHitWall( WP_SHOTGUN, skipNum, tr.endpos, tr.plane.normal, IMPACTSOUND_DEFAULT );
 	}
 	CG_Q3F_Vibrate( 1, tr.endpos ); // Golliwog: Each pellet does a single point of vibration
 }
@@ -2623,7 +2625,7 @@ void CG_Bullet( vec3_t end, int sourceEntityNum, vec3_t normal, qboolean flesh, 
 	if ( flesh ) {
 		CG_Bleed( end, fleshEntityNum );
 	} else {
-		CG_MissileHitWall( WP_NAILGUN, 0, end, normal, IMPACTSOUND_DEFAULT );
+		CG_MissileHitWall( WP_NAILGUN, sourceEntityNum, end, normal, IMPACTSOUND_DEFAULT );
 	}
 }
 
@@ -2654,6 +2656,6 @@ Renders bullet effects.
 	if ( flesh ) {
 		CG_Bleed( end, fleshEntityNum );
 	} else {
-		CG_MissileHitWall( WP_NAILGUN, 0, end, normal, IMPACTSOUND_DEFAULT );
+		CG_MissileHitWall( WP_NAILGUN, sourceEntityNum, end, normal, IMPACTSOUND_DEFAULT );
 	}
 }*/

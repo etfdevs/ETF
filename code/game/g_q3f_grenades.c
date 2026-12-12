@@ -1542,6 +1542,27 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 
 		VectorCopy( tr.endpos, ent->r.currentOrigin );
 
+		if ( tr.startsolid || tr.allsolid ) {
+			trace_t stuck;
+
+			G_Q3F_ForceFieldTrace( &stuck, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, ent->r.currentOrigin,
+								   ent->r.ownerNum, MASK_SHOT );
+
+			if ( stuck.startsolid || stuck.allsolid || stuck.contents || stuck.entityNum != ENTITYNUM_NONE ) {
+				tr			= stuck;
+				tr.fraction = 0;
+			} else {
+				// Only a passable forcefield was overlapping the start; now that the
+				// forcefield has been filtered, retry the move to the intended end.
+				G_Q3F_ForceFieldTrace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, ent->r.ownerNum,
+									   MASK_SHOT );
+				VectorCopy( tr.endpos, ent->r.currentOrigin );
+				if ( tr.startsolid || tr.allsolid ) {
+					tr.fraction = 0;
+				}
+			}
+		}
+
 		/* This is going to be expensive */
 		if ( levelhasnoannoys ) {
 			if ( ent->activator && ent->activator->client && ent->s.weapon != Q3F_GREN_CHARGE &&
