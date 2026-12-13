@@ -196,7 +196,11 @@ static qboolean HallucinogenicRender( centity_t *cent, refEntity_t *ent ) {
 
 	volume = cg.time - cent->currentState.time;
 	if ( volume > 4000 ) {
-		volume = 90 - 60 * ( volume - 4000 ) / 2000;
+		// Fade to silence at the 6 second cloud lifetime.
+		volume = 90 - 90 * ( volume - 4000 ) / 2000;
+		if ( volume < 0 ) {
+			volume = 0;
+		}
 	} else {
 		volume = 90;
 	}
