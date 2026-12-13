@@ -919,8 +919,11 @@ void CG_PredictPlayerState( void ) {
 			cg_pmove.ps->pm_type = PM_FREEZE;
 		}
 
-		cg_pmove.airleft	= ( cg.waterundertime - cg.time );
-		cg_pmove.retflags	= 0;
+		cg_pmove.airleft = ( cg.waterundertime - cg.time );
+		// Hand signals are cheap and cooldown-free, so predict them locally.
+		// The taunt stays server-authoritative: the client would have to mirror
+		// the server's taunt cooldown/latch to predict it safely.
+		cg_pmove.retflags	= PMRF_SKIP_TAUNT;
 		cg_pmove.agentclass = agentClass;
 
 		if ( cg_optimizePrediction.integer ) {

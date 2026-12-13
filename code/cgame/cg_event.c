@@ -1986,7 +1986,8 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			break;
 		case EV_TAUNT:
 			DEBUGNAME( "EV_TAUNT" );
-			trap_S_StartSound( NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, "*taunt.wav" ) );
+			// The taunt voice is started by CG_PlayerAnimation when the torso
+			// animation changes, so the sound cannot be lost with the event.
 			break;
 		case EV_WATER_TOUCH:
 			DEBUGNAME( "EV_WATER_TOUCH" );

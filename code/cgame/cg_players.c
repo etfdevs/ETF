@@ -1023,6 +1023,7 @@ static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, ref
 	int			  realClass;
 	int			  gasClass	= 0;
 	qboolean	  gasEffect = qfalse;
+	int			  oldTorsoAnimNumber;
 
 	clientNum = cent->currentState.clientNum;
 
@@ -1031,6 +1032,8 @@ static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, ref
 		legs->backlerp = torso->backlerp = 0;
 		return;
 	}
+
+	oldTorsoAnimNumber = cent->pe.torso.animationNumber;
 
 	if ( cent->currentState.powerups & ( 1 << PW_HASTE ) ) {
 		speedScale = 1.5;
@@ -1130,6 +1133,16 @@ static void CG_PlayerAnimation( centity_t *cent, int cls, refEntity_t *legs, ref
 	torso->oldframe = cent->pe.torso.oldFrame;
 	torso->frame	= cent->pe.torso.frame;
 	torso->backlerp = cent->pe.torso.backlerp;
+
+	// The taunt voice follows the replicated torso animation instead of the
+	// droppable EV_TAUNT event, so the animation and sound always start together.
+	// There is no way to stop a one-shot sound, so the voice is allowed to run
+	// past the end of the animation.
+	if ( cent->currentState.eType != ET_Q3F_CORPSE &&
+		 ( cent->currentState.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_TAUNT &&
+		 cent->currentState.torsoAnim != oldTorsoAnimNumber ) {
+		trap_S_StartSound( NULL, clientNum, CHAN_AUTO, CG_CustomSound( clientNum, "*taunt.wav" ) );
+	}
 }
 
 /*

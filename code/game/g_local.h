@@ -498,9 +498,10 @@ struct gclient_s {
 
 	int torsoanimEndTime; // when does the dropanim end
 
-	// Canabis: Taunt limits
-	int		 tauntTime;
-	qboolean tauntHeld;
+	// Canabis: taunt/gesture limits
+	int		 tauntNextTime;			// level.time when the next taunt is allowed
+	qboolean tauntHeld;				// taunt started and the key has not been released
+	qboolean tauntStartedThisFrame; // a taunt started during this server frame
 
 	// Slothy: player being punished
 	int punishTime;

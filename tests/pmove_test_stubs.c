@@ -47,7 +47,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 int g_test_now;
 
 int g_fire_event_count;
-int g_taunt_event_count;
 int g_fire_event_times[256];
 int g_fire_event_count_times;
 
@@ -127,7 +126,5 @@ void BG_AddPredictableEventToPlayerstate( int newEvent, int eventParm, playerSta
 		if ( g_fire_event_count_times < ( int )( sizeof( g_fire_event_times ) / sizeof( g_fire_event_times[0] ) ) ) {
 			g_fire_event_times[g_fire_event_count_times++] = g_test_now;
 		}
-	} else if ( newEvent == EV_TAUNT ) {
-		g_taunt_event_count++;
 	}
 }

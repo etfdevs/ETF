@@ -1271,7 +1271,10 @@ void ClientThink_real( gentity_t *ent ) {
 
 	pm.airleft	  = ent->client->airOutTime - level.time;
 	pm.agentclass = client->agentclass;
-	pm.retflags	  = ( client->tauntTime > 5000 || client->tauntHeld ) ? PMRF_SKIP_TAUNT : 0;
+	pm.retflags	  = 0;
+	if ( client->tauntHeld || level.time < client->tauntNextTime ) {
+		pm.retflags |= PMRF_SKIP_TAUNT;
+	}
 	pm.autoreload = ent->client->pers.autoReload;
 
 	// perform a pmove
@@ -1302,13 +1305,9 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	if ( pm.retflags & PMRF_DONE_TAUNT ) {
-		client->tauntHeld = qtrue;
-		client->tauntTime *= 5;
-		if ( client->tauntTime < 5000 ) {
-			client->tauntTime = 5000;
-		} else if ( client->tauntTime > 60000 ) {
-			client->tauntTime = 60000;
-		}
+		client->tauntHeld			  = qtrue;
+		client->tauntStartedThisFrame = qtrue;
+		client->tauntNextTime		  = level.time + Q_max( client->ps.torsoTimer, Q3F_TAUNT_SOUND_MS );
 	}
 
 	// use the snapped origin for linking so it matches client predicted versions
@@ -1596,15 +1595,8 @@ void ClientEndFrame( gentity_t *ent ) {
 		return;
 	}
 
-	if ( ent->client->tauntHeld ) {
-		if ( !( ent->client->pers.cmd.flags & UCMDF_GESTURE_MASK ) ) {
-			ent->client->tauntHeld = qfalse;
-		}
-	} else if ( ent->client->tauntTime ) {
-		ent->client->tauntTime -= level.time - level.previousTime;
-		if ( ent->client->tauntTime < 0 ) {
-			ent->client->tauntTime = 0;
-		}
+	if ( ent->client->tauntHeld && ( ent->client->pers.cmd.flags & UCMDF_GESTURE_MASK ) != GESTURE_TAUNT ) {
+		ent->client->tauntHeld = qfalse;
 	}
 
 	if ( Q3F_IsSpectator( ent->client ) ) { // RR2DO2
@@ -1665,6 +1657,15 @@ void ClientEndFrame( gentity_t *ent ) {
 	G_SetClientSound( ent );
 
 	G_Q3F_AgentClientThink( ent );
+
+	if ( ent->client->tauntStartedThisFrame ) {
+		ent->client->tauntStartedThisFrame = qfalse;
+		if ( ( ent->client->ps.torsoAnim & ~ANIM_TOGGLEBIT ) != ANI_SIGNAL_TAUNT ) {
+			// The taunt was cancelled before it could reach a snapshot.  Do not
+			// charge a cooldown for a gesture nobody could see or hear.
+			ent->client->tauntNextTime = level.time;
+		}
+	}
 
 	BG_PlayerStateToEntityState( &ent->client->ps, &ent->s, qtrue );
 

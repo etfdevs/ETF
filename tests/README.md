@@ -8,21 +8,29 @@ No engine, game module, map, or network connection is needed.
 Two executables are built from the same sources:
 
 - `etf_pmove_tests` — server-side pmove (`QAGAME`-style).
-- `etf_pmove_predict_tests` — client prediction (`CGAME`), which mirrors
-  `cg_predict.c` always passing `retflags = 0`.
+- `etf_pmove_predict_tests` — the client-prediction (`CGAME`) build. The
+  explicit taunt-skip prediction path is covered by its own test.
 
 The tests drive `Pmove()` with synthetic `usercmd_t` input and assert on:
 
 - `playerState_t.weaponstate`, `weaponTime`, `torsoAnim`, `torsoTimer`
 - clip/ammo changes
-- `EV_FIRE_WEAPON` / `EV_TAUNT` event counts
+- `EV_FIRE_WEAPON` event counts
 - fire-event intervals
 
 Covered scenarios:
 
 - sustained fire with/without `+gesture taunt`, including held and spammed
   gesture input
-- taunt suppression while the gesture is held, and the `EV_TAUNT` event
+- taunt one-shot/latch handling and a cooldown tied to
+  `max(class animation, Q3F_TAUNT_SOUND_MS)`
+- hand signals: tap plays once, point/stop/beacon/look hold their final pose
+  while held, and wave yes/no repeat while held
+- gestures being suppressed by firing/reloading and cancelled by firing,
+  weapon swaps, and build/interaction animations
+- client prediction skipping the taunt with `PMRF_SKIP_TAUNT`; hand signals
+  are predicted normally
+- the taunt animation state and the minigunner beacon animation duration
 - `pmove_fixed` 0 and 1, including 1 ms command intervals and a zero `pmove_msec` fallback
 - talk-button suppression of fire and reload on `pmove_fixed` partial frames
 - complete per-shell reloads
@@ -41,7 +49,7 @@ Covered scenarios:
 
 ```powershell
 cmake -B build-tests -G "Visual Studio 18 2026" -A x64 -DETF_BUILD_TESTS=ON
-cmake --build build-tests --config Release --target etf_pmove_tests
+cmake --build build-tests --config Release --target etf_pmove_tests etf_pmove_predict_tests
 ctest --test-dir build-tests -C Release --output-on-failure
 ```
 

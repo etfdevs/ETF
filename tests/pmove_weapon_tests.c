@@ -52,7 +52,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 extern int g_test_now;
 extern int g_fire_event_count;
-extern int g_taunt_event_count;
 extern int g_fire_event_times[256];
 extern int g_fire_event_count_times;
 
@@ -111,7 +110,6 @@ static void ResetPlayer( int weapon, int playerClass ) {
 
 	g_test_now				 = 0;
 	g_fire_event_count		 = 0;
-	g_taunt_event_count		 = 0;
 	g_fire_event_count_times = 0;
 
 	ps.pm_type					  = PM_NORMAL;
@@ -174,36 +172,29 @@ static void Step( int dt, int buttons, int wbuttons, int cmdFlags, int retflags 
 }
 
 typedef struct {
-	qboolean held;
-	int		 time;
-} taunt_state_t;
+	qboolean tauntHeld;
+	int		 tauntNextTime;
+} gesture_state_t;
 
-// Mirrors the taunt bookkeeping in g_active.c so held/spammed gestures are
-// simulated exactly as the server processes them.
-static int TauntRetflags( taunt_state_t *taunt, int dt, int cmdFlags ) {
-	if ( taunt->held ) {
-		if ( !( cmdFlags & UCMDF_GESTURE_MASK ) ) {
-			taunt->held = qfalse;
-		}
-	} else if ( taunt->time ) {
-		taunt->time -= dt;
-		if ( taunt->time < 0 ) {
-			taunt->time = 0;
-		}
+// Mirrors the taunt bookkeeping in g_active.c.  Hand signals are not latched
+// (they hold/repeat while the key is down); only the taunt is one-shot.
+static int GestureRetflags( gesture_state_t *state, int now, int cmdFlags ) {
+	int flags = 0;
+
+	if ( state->tauntHeld && ( cmdFlags & UCMDF_GESTURE_MASK ) != GESTURE_TAUNT ) {
+		state->tauntHeld = qfalse;
+	}
+	if ( state->tauntHeld || now < state->tauntNextTime ) {
+		flags |= PMRF_SKIP_TAUNT;
 	}
 
-	return ( taunt->time > 5000 || taunt->held ) ? PMRF_SKIP_TAUNT : 0;
+	return flags;
 }
 
-static void TauntAfterPmove( taunt_state_t *taunt ) {
+static void GestureAfterPmove( gesture_state_t *state, int now ) {
 	if ( pm.retflags & PMRF_DONE_TAUNT ) {
-		taunt->held = qtrue;
-		taunt->time *= 5;
-		if ( taunt->time < 5000 ) {
-			taunt->time = 5000;
-		} else if ( taunt->time > 60000 ) {
-			taunt->time = 60000;
-		}
+		state->tauntHeld	 = qtrue;
+		state->tauntNextTime = now + Q_max( pm.ps->torsoTimer, Q3F_TAUNT_SOUND_MS );
 	}
 }
 
@@ -227,11 +218,11 @@ static int MinFireInterval( int firetime ) {
 }
 
 static int RunFireEx( int weapon, int duration, int dt, int cmdFlags, qboolean spamGesture, qboolean fixedPmove ) {
-	int			  elapsed;
-	int			  firetime;
-	taunt_state_t taunt;
+	int				elapsed;
+	int				firetime;
+	gesture_state_t gesture;
 
-	memset( &taunt, 0, sizeof( taunt ) );
+	memset( &gesture, 0, sizeof( gesture ) );
 	ResetPlayer( weapon, Q3F_CLASS_SOLDIER );
 	firetime	   = BG_Q3F_GetWeapon( weapon )->firetime;
 	pm.pmove_fixed = fixedPmove ? 1 : 0;
@@ -245,11 +236,9 @@ static int RunFireEx( int weapon, int duration, int dt, int cmdFlags, qboolean s
 			flags = ( ( elapsed / dt ) & 1 ) ? GESTURE_TAUNT : 0;
 		}
 
-		retflags = ( cmdFlags & UCMDF_GESTURE_MASK ) || spamGesture ? TauntRetflags( &taunt, dt, flags ) : 0;
+		retflags = GestureRetflags( &gesture, g_test_now + dt, flags );
 		Step( dt, BUTTON_ATTACK, 0, flags, retflags );
-		if ( ( cmdFlags & UCMDF_GESTURE_MASK ) || spamGesture ) {
-			TauntAfterPmove( &taunt );
-		}
+		GestureAfterPmove( &gesture, g_test_now );
 	}
 
 	CHECK( g_fire_event_count > 0 );
@@ -279,9 +268,8 @@ static void TestFireRateNoTaunt( void ) {
 
 static void TestFireRateTauntHeld( void ) {
 	int fires = RunFire( WP_NAILGUN, 2000, GESTURE_TAUNT, qfalse, qfalse );
-	printf( "  taunt held: %d fires in 2000 ms, %d taunt event(s)\n", fires, g_taunt_event_count );
+	printf( "  taunt held: %d fires in 2000 ms\n", fires );
 	CHECK( fires >= 15 && fires <= 20 );
-	CHECK( g_taunt_event_count == 1 ); // server taunt suppression
 }
 
 static void TestFireRateTauntSpammed( void ) {
@@ -301,17 +289,287 @@ static void TestTauntDoneFlag( void ) {
 	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
 
 	Step( 8, 0, 0, GESTURE_TAUNT, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
 	CHECK( pm.retflags & PMRF_DONE_TAUNT );
-	CHECK( g_taunt_event_count == 1 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_TAUNT );
+	CHECK( ps.torsoTimer > 0 );
 
+	// A held taunt does not repeat.
+	ps.torsoTimer = 0;
 	Step( 8, 0, 0, GESTURE_TAUNT, PMRF_SKIP_TAUNT );
+	CHECK( !( pm.retflags & PMRF_DONE_GESTURE ) );
 	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
-	CHECK( g_taunt_event_count == 1 );
+	CHECK( ps.torsoTimer == 0 );
 
+	// A hand signal is a gesture but not a taunt.
 	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
 	Step( 8, 0, 0, GESTURE_WAVENO, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_WAVENO );
+	CHECK( ps.torsoTimer > 0 );
+
+	// The taunt cooldown must not block the hand signals.
+	ps.torsoTimer = 0;
+	Step( 8, 0, 0, GESTURE_POINT, PMRF_SKIP_TAUNT );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_POINT );
+	CHECK( ps.torsoTimer > 0 );
+}
+
+static void TestTauntCooldown( void ) {
+	gesture_state_t state;
+	int				retflags;
+
+	memset( &state, 0, sizeof( state ) );
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	retflags = GestureRetflags( &state, g_test_now + 8, GESTURE_TAUNT );
+	Step( 8, 0, 0, GESTURE_TAUNT, retflags );
+	GestureAfterPmove( &state, g_test_now );
 	CHECK( pm.retflags & PMRF_DONE_TAUNT );
-	CHECK( g_taunt_event_count == 0 );
+	CHECK( state.tauntNextTime == g_test_now + Q_max( pm.ps->torsoTimer, Q3F_TAUNT_SOUND_MS ) );
+
+	// Release and try again before the cooldown expires: blocked.
+	state.tauntHeld = qfalse;
+	ps.torsoTimer	= 0;
+	retflags		= GestureRetflags( &state, g_test_now + 1, GESTURE_TAUNT );
+	CHECK( retflags & PMRF_SKIP_TAUNT );
+	Step( 1, 0, 0, GESTURE_TAUNT, retflags );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+
+	// Hand signals ignore the taunt cooldown: the server still passes the
+	// skip flag, but PM_Animate only applies it to the taunt.
+	ps.torsoTimer = 0;
+	retflags	  = GestureRetflags( &state, g_test_now + 1, GESTURE_WAVENO );
+	CHECK( retflags & PMRF_SKIP_TAUNT );
+	Step( 1, 0, 0, GESTURE_WAVENO, retflags );
+	GestureAfterPmove( &state, g_test_now );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+
+	// Once the cooldown has elapsed the taunt is allowed again.
+	state.tauntHeld = qfalse;
+	ps.torsoTimer	= 0;
+	retflags		= GestureRetflags( &state, state.tauntNextTime, GESTURE_TAUNT );
+	CHECK( !( retflags & PMRF_SKIP_TAUNT ) );
+	Step( 1, 0, 0, GESTURE_TAUNT, retflags );
+	CHECK( pm.retflags & PMRF_DONE_TAUNT );
+}
+
+static void TestTauntCooldownLongAnimation( void ) {
+	gesture_state_t state;
+	int				retflags;
+
+	memset( &state, 0, sizeof( state ) );
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_RECON );
+
+	// Recon's taunt animation is longer than the voice line, so the cooldown
+	// follows the animation rather than Q3F_TAUNT_SOUND_MS.
+	retflags = GestureRetflags( &state, g_test_now + 8, GESTURE_TAUNT );
+	Step( 8, 0, 0, GESTURE_TAUNT, retflags );
+	GestureAfterPmove( &state, g_test_now );
+	CHECK( pm.retflags & PMRF_DONE_TAUNT );
+	CHECK( ps.torsoTimer > Q3F_TAUNT_SOUND_MS );
+	CHECK( state.tauntNextTime == g_test_now + ps.torsoTimer );
+}
+
+static void TestTauntPredictionSkip( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	// Prediction skips the taunt (server owns its cooldown/latch)...
+	Step( 8, 0, 0, GESTURE_TAUNT, PMRF_SKIP_TAUNT );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ps.torsoTimer == 0 );
+
+	// ...but hand signals are predicted normally.
+	Step( 8, 0, 0, GESTURE_WAVENO, PMRF_SKIP_TAUNT );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_WAVENO );
+	CHECK( ps.torsoTimer > 0 );
+}
+
+static void TestGestureDuration( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_MINIGUNNER );
+
+	// ANI_SIGNAL_BECON is 19 frames at 16 fps in the minigunner F2R.
+	Step( 8, 0, 0, GESTURE_BECON, 0 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_BECON );
+	CHECK( ps.torsoTimer == 1237 );
+}
+
+static void TestDeadDoesNotTaunt( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+	ps.pm_type			  = PM_DEAD;
+	ps.stats[STAT_HEALTH] = 0;
+
+	Step( 8, 0, 0, GESTURE_TAUNT, 0 );
+	CHECK( !( pm.retflags & PMRF_DONE_GESTURE ) );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestGestureSuppressedByFire( void ) {
+	gesture_state_t state;
+	int				retflags;
+
+	memset( &state, 0, sizeof( state ) );
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	// Firing owns the torso; the gesture must not start or consume the cooldown.
+	retflags = GestureRetflags( &state, g_test_now + 8, GESTURE_TAUNT );
+	Step( 8, BUTTON_ATTACK, 0, GESTURE_TAUNT, retflags );
+	GestureAfterPmove( &state, g_test_now );
+	CHECK( !( pm.retflags & PMRF_DONE_GESTURE ) );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) != ANI_SIGNAL_TAUNT );
+	CHECK( ps.torsoTimer == 0 );
+	CHECK( state.tauntNextTime == 0 );
+	CHECK( !state.tauntHeld );
+}
+
+static void TestGestureCancelledByFire( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_TAUNT, 0 );
+	CHECK( ps.torsoTimer > 0 );
+
+	// Firing replaces the gesture and clears its timer.
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == PM_GetAttackAnim( WP_NAILGUN, Q3F_CLASS_SOLDIER ) );
+	CHECK( ps.torsoTimer == 0 );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+}
+
+static void TestGestureCancelledByWeaponSwap( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_TAUNT, 0 );
+	CHECK( ps.torsoTimer > 0 );
+
+	cmd.weapon = WP_SHOTGUN;
+	Step( 8, 0, 0, 0, 0 );
+	CHECK( ps.weaponstate == WEAPON_DROPPING );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_INTERACT_WPCHANGE_START );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestGestureSuppressedByReload( void ) {
+	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+	Q3F_SetClipValue( WP_SHOTGUN, 1, &ps );
+
+	Step( 8, 0, WBUTTON_RELOAD, GESTURE_TAUNT, 0 );
+	CHECK( ps.weaponstate == WEAPON_RDROPPING );
+	CHECK( !( pm.retflags & PMRF_DONE_GESTURE ) );
+	CHECK( !( pm.retflags & PMRF_DONE_TAUNT ) );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) != ANI_SIGNAL_TAUNT );
+}
+
+static void TestGestureCancelledByBuilding( void ) {
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_TAUNT, 0 );
+	CHECK( ps.torsoTimer > 0 );
+
+	ps.stats[STAT_Q3F_FLAGS] |= ( 1 << FL_Q3F_BUILDING );
+	Step( 8, 0, 0, 0, 0 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SPECIAL );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestSignalHoldPose( void ) {
+	int i;
+
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_POINT, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_POINT );
+
+	// Holding past the one-shot should keep the final point pose.
+	for ( i = 0; i < 63; i++ ) {
+		Step( 8, 0, 0, GESTURE_POINT, 0 );
+	}
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_POINT );
+	CHECK( ps.torsoTimer > Q3F_GESTURE_HOLD_THRESHOLD_MS );
+
+	// Release ends the hold and returns to idle.
+	Step( 8, 0, 0, 0, 0 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) != ANI_SIGNAL_POINT );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestSignalTapFinishes( void ) {
+	int i;
+	int restarts = 0;
+
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_POINT, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+
+	// Release immediately; the one-shot should finish and must not hold.
+	Step( 8, 0, 0, 0, 0 );
+	for ( i = 0; i < 125; i++ ) {
+		Step( 8, 0, 0, 0, 0 );
+		if ( pm.retflags & PMRF_DONE_GESTURE ) {
+			restarts++;
+		}
+	}
+	CHECK( restarts == 0 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) != ANI_SIGNAL_POINT );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestSignalHoldRepeatWave( void ) {
+	int i;
+	int restarts = 0;
+
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_WAVENO, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+
+	// Waves repeat while held instead of freezing.
+	for ( i = 0; i < 300; i++ ) {
+		Step( 8, 0, 0, GESTURE_WAVENO, 0 );
+		if ( pm.retflags & PMRF_DONE_GESTURE ) {
+			restarts++;
+		}
+	}
+	CHECK( restarts >= 1 );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_WAVENO );
+
+	// Release; no further wave cycles should start.
+	Step( 8, 0, 0, 0, 0 );
+	restarts = 0;
+	for ( i = 0; i < 125; i++ ) {
+		Step( 8, 0, 0, 0, 0 );
+		if ( pm.retflags & PMRF_DONE_GESTURE ) {
+			restarts++;
+		}
+	}
+	CHECK( restarts == 0 );
+	CHECK( ps.torsoTimer == 0 );
+}
+
+static void TestSignalSwitchWhileHeld( void ) {
+	int i;
+
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+
+	Step( 8, 0, 0, GESTURE_POINT, 0 );
+	for ( i = 0; i < 63; i++ ) {
+		Step( 8, 0, 0, GESTURE_POINT, 0 );
+	}
+	CHECK( ps.torsoTimer > Q3F_GESTURE_HOLD_THRESHOLD_MS );
+
+	// A different signal should replace the held pose.
+	Step( 8, 0, 0, GESTURE_STOP, 0 );
+	CHECK( pm.retflags & PMRF_DONE_GESTURE );
+	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == ANI_SIGNAL_STOP );
 }
 
 static void TestFireRateHighFpsFixed( void ) {
@@ -610,7 +868,7 @@ static void TestClipUnderflowGuard( void ) {
 static void TestRetflagsCleared( void ) {
 	ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
 
-	pm.retflags		  = PMRF_SKIP_TAUNT | PMRF_DONE_TAUNT | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END;
+	pm.retflags		  = PMRF_SKIP_TAUNT | PMRF_DONE_TAUNT | PMRF_DONE_GESTURE | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END;
 	pm.cmd			  = cmd;
 	pm.cmd.serverTime = 8;
 	Pmove( &pm );
@@ -937,6 +1195,34 @@ int main( void ) {
 
 	printf( "taunt done flag\n" );
 	TestTauntDoneFlag();
+	printf( "taunt cooldown\n" );
+	TestTauntCooldown();
+	printf( "taunt cooldown (long animation)\n" );
+	TestTauntCooldownLongAnimation();
+	printf( "taunt prediction skip\n" );
+	TestTauntPredictionSkip();
+	printf( "gesture duration\n" );
+	TestGestureDuration();
+	printf( "dead does not taunt\n" );
+	TestDeadDoesNotTaunt();
+	printf( "gesture suppressed by fire\n" );
+	TestGestureSuppressedByFire();
+	printf( "gesture cancelled by fire\n" );
+	TestGestureCancelledByFire();
+	printf( "gesture cancelled by weapon swap\n" );
+	TestGestureCancelledByWeaponSwap();
+	printf( "gesture suppressed by reload\n" );
+	TestGestureSuppressedByReload();
+	printf( "gesture cancelled by building\n" );
+	TestGestureCancelledByBuilding();
+	printf( "signal holds pose\n" );
+	TestSignalHoldPose();
+	printf( "signal tap finishes\n" );
+	TestSignalTapFinishes();
+	printf( "signal hold repeats wave\n" );
+	TestSignalHoldRepeatWave();
+	printf( "signal switch while held\n" );
+	TestSignalSwitchWhileHeld();
 
 	printf( "fire rate (no taunt)\n" );
 	TestFireRateNoTaunt();

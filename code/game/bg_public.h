@@ -230,13 +230,25 @@ typedef enum {
 
 #define PMF_ALL_TIMES ( PMF_TIME_WATERJUMP | PMF_TIME_LAND | PMF_TIME_KNOCKBACK )
 
-#define PMRF_SKIP_TAUNT	   0x00001 // Done a taunt this pmove
-#define PMRF_DONE_TAUNT	   0x00002 // Done a taunt this pmove
+#define PMRF_SKIP_TAUNT	   0x00001 // in: taunt cooldown or taunt key held
+#define PMRF_DONE_TAUNT	   0x00002 // out: taunt animation started this pmove
 #define PMRF_PMOVE_PARTIAL 0x00004 // PMOVE_FIXED frame that didn't update position
 #define PMRF_RELOAD_END	   0x00008 // Reload finished this pmove
+#define PMRF_DONE_GESTURE  0x00020 // out: any gesture animation started this pmove
 
 #define PMRF_INPUT_BITS	 PMRF_SKIP_TAUNT
-#define PMRF_OUTPUT_BITS ( PMRF_DONE_TAUNT | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END )
+#define PMRF_OUTPUT_BITS ( PMRF_DONE_TAUNT | PMRF_DONE_GESTURE | PMRF_PMOVE_PARTIAL | PMRF_RELOAD_END )
+
+// Upper bound for the shared taunt voice line (sound/player/taunt.wav is
+// ~2436 ms).  The taunt cooldown is the longer of this and the class taunt
+// animation, so another taunt cannot cut off the previous voice line.
+#define Q3F_TAUNT_SOUND_MS 2500
+
+// A held point/stop/beacon/look signal keeps its final frame on screen.  The
+// timer is set well above Q3F_GESTURE_HOLD_THRESHOLD_MS so PM_Animate can tell
+// an indefinite hold apart from a normal one-shot.
+#define Q3F_GESTURE_HOLD_TIME_MS	  60000
+#define Q3F_GESTURE_HOLD_THRESHOLD_MS 5000
 
 #define MAXTOUCH 32
 typedef struct {

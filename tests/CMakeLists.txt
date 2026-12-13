@@ -37,6 +37,6 @@ endfunction()
 etf_add_pmove_test(etf_pmove_tests FALSE)
 add_test(NAME pmove_weapon COMMAND etf_pmove_tests)
 
-# Client-prediction behaviour (cg_predict.c always passes retflags = 0).
+# Client-prediction build; the taunt prediction test covers PMRF_SKIP_TAUNT.
 etf_add_pmove_test(etf_pmove_predict_tests TRUE)
 add_test(NAME pmove_weapon_predict COMMAND etf_pmove_predict_tests)

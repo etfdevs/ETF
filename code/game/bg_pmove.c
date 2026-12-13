@@ -136,7 +136,9 @@ static void PM_StartTorsoAnim( int anim ) {
 	if ( pm->ps->pm_type != PM_INVISIBLE && pm->ps->pm_type >= PM_DEAD ) {
 		return;
 	}
-	pm->ps->torsoAnim = ( ( pm->ps->torsoAnim & ANIM_TOGGLEBIT ) ^ ANIM_TOGGLEBIT ) | anim;
+	// A new torso animation always takes ownership from a timed gesture.
+	pm->ps->torsoTimer = 0;
+	pm->ps->torsoAnim  = ( ( pm->ps->torsoAnim & ANIM_TOGGLEBIT ) ^ ANIM_TOGGLEBIT ) | anim;
 }
 
 static void PM_StartLegsAnim( int anim ) {
@@ -172,6 +174,62 @@ static void PM_ContinueLegsAnim( int anim ) {
 static void PM_ForceTorsoAnim( int anim ) {
 	pm->ps->torsoTimer = 0;
 	PM_StartTorsoAnim( anim );
+}
+
+/*
+===================
+PM_IsGestureAnim
+
+Returns qtrue for the hand-signal/taunt torso animations.
+===================
+*/
+static qboolean PM_IsGestureAnim( int anim ) {
+	switch ( anim & ~ANIM_TOGGLEBIT ) {
+		case ANI_SIGNAL_POINT:
+		case ANI_SIGNAL_STOP:
+		case ANI_SIGNAL_BECON:
+		case ANI_SIGNAL_LOOK:
+		case ANI_SIGNAL_WAVEYES:
+		case ANI_SIGNAL_WAVENO:
+		case ANI_SIGNAL_TAUNT:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
+/*
+===================
+PM_IsHoldGestureAnim
+
+Returns qtrue for signals that hold their final frame while the key is held.
+The waves repeat instead, and the taunt is one-shot.
+===================
+*/
+static qboolean PM_IsHoldGestureAnim( int anim ) {
+	switch ( anim & ~ANIM_TOGGLEBIT ) {
+		case ANI_SIGNAL_POINT:
+		case ANI_SIGNAL_STOP:
+		case ANI_SIGNAL_BECON:
+		case ANI_SIGNAL_LOOK:
+			return qtrue;
+		default:
+			return qfalse;
+	}
+}
+
+/*
+===================
+PM_CancelGesture
+
+Clears the timer of an active gesture so a higher-priority torso action can
+replace it.  Does nothing for non-gesture animations.
+===================
+*/
+static void PM_CancelGesture( void ) {
+	if ( PM_IsGestureAnim( pm->ps->torsoAnim ) ) {
+		pm->ps->torsoTimer = 0;
+	}
 }
 
 static void PM_ForceLegsAnim( int anim ) {
@@ -2083,6 +2141,13 @@ PM_TorsoAnimation
 ==============
 */
 static void PM_TorsoAnimation( void ) {
+	// Interact/build animations outrank gestures; cancel an active gesture so
+	// its timer cannot delay the action animation.
+	if ( ( pm->ps->stats[STAT_Q3F_FLAGS] & ( ( 1 << FL_Q3F_BUILDING ) | ( 1 << FL_Q3F_LAYCHARGE ) ) ) ||
+		 ( pm->ps->extFlags & ( EXTF_ANI_OPERATING | EXTF_ANI_THROWING ) ) ) {
+		PM_CancelGesture();
+	}
+
 	if ( pm->ps->stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_BUILDING ) ||
 		 pm->ps->stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_LAYCHARGE ) ) {
 		PM_ContinueTorsoAnim( ANI_SPECIAL );
@@ -2537,7 +2602,7 @@ static int PM_GetBeconDuration( void ) {
 		case Q3F_CLASS_PARAMEDIC:
 			return ( ANI_SIGNAL_DURATION( 12.f, 15.f ) );
 		case Q3F_CLASS_MINIGUNNER:
-			return ( ANI_SIGNAL_DURATION( 19.f, 26.f ) );
+			return ( ANI_SIGNAL_DURATION( 19.f, 16.f ) );
 		case Q3F_CLASS_FLAMETROOPER:
 			return ( ANI_SIGNAL_DURATION( 12.f, 15.f ) );
 		case Q3F_CLASS_AGENT:
@@ -2631,50 +2696,131 @@ static int PM_GetWaveNoDuration( void ) {
 	return 0;
 }
 
+static int PM_GetGestureAnim( int gesture ) {
+	switch ( gesture ) {
+		case GESTURE_TAUNT:
+			return ANI_SIGNAL_TAUNT;
+		case GESTURE_WAVENO:
+			return ANI_SIGNAL_WAVENO;
+		case GESTURE_WAVEYES:
+			return ANI_SIGNAL_WAVEYES;
+		case GESTURE_LOOK:
+			return ANI_SIGNAL_LOOK;
+		case GESTURE_BECON:
+			return ANI_SIGNAL_BECON;
+		case GESTURE_STOP:
+			return ANI_SIGNAL_STOP;
+		case GESTURE_POINT:
+			return ANI_SIGNAL_POINT;
+		default:
+			return 0;
+	}
+}
+
+static int PM_GetGestureDuration( int gesture ) {
+	switch ( gesture ) {
+		case GESTURE_TAUNT:
+			return PM_GetTauntDuration();
+		case GESTURE_WAVENO:
+			return PM_GetWaveNoDuration();
+		case GESTURE_WAVEYES:
+			return PM_GetWaveYesDuration();
+		case GESTURE_LOOK:
+			return PM_GetLookDuration();
+		case GESTURE_BECON:
+			return PM_GetBeconDuration();
+		case GESTURE_STOP:
+			return PM_GetStopDuration();
+		case GESTURE_POINT:
+			return PM_GetPointDuration();
+		default:
+			return 0;
+	}
+}
+
+/*
+===================
+PM_CanStartGesture
+
+Gestures are the lowest-priority torso animation.  They only start when the
+weapon and interaction state leave the torso free.
+===================
+*/
+static qboolean PM_CanStartGesture( void ) {
+	if ( pm->cmd.buttons & BUTTON_ATTACK ) {
+		return qfalse;
+	}
+	if ( pm->ps->weaponstate != WEAPON_READY || pm->ps->weaponTime > 0 ) {
+		return qfalse;
+	}
+	if ( pm->ps->stats[STAT_Q3F_FLAGS] & ( ( 1 << FL_Q3F_BUILDING ) | ( 1 << FL_Q3F_LAYCHARGE ) ) ) {
+		return qfalse;
+	}
+	if ( pm->ps->extFlags & ( EXTF_ANI_OPERATING | EXTF_ANI_THROWING ) ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
 static void PM_Animate( void ) {
 	/* Don't start a new animation if one is still playing */
 	int gesture;
+	int currentAnim;
+	int requestedAnim;
+
+	if ( pm->ps->pm_type == PM_DEAD ) {
+		return; // PM_StartTorsoAnim would silently ignore the animation
+	}
+
+	currentAnim	  = pm->ps->torsoAnim & ~ANIM_TOGGLEBIT;
+	gesture		  = pm->cmd.flags & UCMDF_GESTURE_MASK;
+	requestedAnim = PM_GetGestureAnim( gesture );
+
+	// A held-pose signal is released when the key comes up or a different
+	// gesture is requested.  Check this before the timer so the long hold
+	// timer does not keep the pose alive after release.
+	if ( PM_IsHoldGestureAnim( currentAnim ) && pm->ps->torsoTimer > Q3F_GESTURE_HOLD_THRESHOLD_MS &&
+		 requestedAnim != currentAnim ) {
+		pm->ps->torsoTimer = 0;
+	}
+
 	if ( pm->ps->torsoTimer ) {
+		// Keep a held pose alive while the same key remains down.  This runs
+		// during client prediction too, so the predicted hold timer stays in
+		// sync with the server.
+		if ( PM_IsHoldGestureAnim( currentAnim ) && pm->ps->torsoTimer > Q3F_GESTURE_HOLD_THRESHOLD_MS &&
+			 requestedAnim == currentAnim ) {
+			pm->ps->torsoTimer = Q3F_GESTURE_HOLD_TIME_MS;
+		}
 		return;
 	}
-	if ( pm->retflags & PMRF_SKIP_TAUNT ) {
-		return;
-	}
-	gesture = pm->cmd.flags & UCMDF_GESTURE_MASK;
+
 	if ( !gesture ) {
 		return;
 	}
-	pm->retflags |= PMRF_DONE_TAUNT;
-	switch ( gesture ) {
-		case GESTURE_TAUNT:
-			PM_StartTorsoAnim( ANI_SIGNAL_TAUNT );
-			pm->ps->torsoTimer = PM_GetTauntDuration();
-			PM_AddEvent( EV_TAUNT );
-			break;
-		case GESTURE_WAVENO:
-			PM_StartTorsoAnim( ANI_SIGNAL_WAVENO );
-			pm->ps->torsoTimer = PM_GetWaveNoDuration();
-			break;
-		case GESTURE_WAVEYES:
-			PM_StartTorsoAnim( ANI_SIGNAL_WAVEYES );
-			pm->ps->torsoTimer = PM_GetWaveYesDuration();
-			break;
-		case GESTURE_LOOK:
-			PM_StartTorsoAnim( ANI_SIGNAL_LOOK );
-			pm->ps->torsoTimer = PM_GetLookDuration();
-			break;
-		case GESTURE_BECON:
-			PM_StartTorsoAnim( ANI_SIGNAL_BECON );
-			pm->ps->torsoTimer = PM_GetBeconDuration();
-			break;
-		case GESTURE_STOP:
-			PM_StartTorsoAnim( ANI_SIGNAL_STOP );
-			pm->ps->torsoTimer = PM_GetStopDuration();
-			break;
-		case GESTURE_POINT:
-			PM_StartTorsoAnim( ANI_SIGNAL_POINT );
-			pm->ps->torsoTimer = PM_GetPointDuration();
-			break;
+	if ( !PM_CanStartGesture() ) {
+		return;
+	}
+
+	// A hold-pose signal that has finished its one-shot stays on its final
+	// frame while the same key is still held.
+	if ( PM_IsHoldGestureAnim( currentAnim ) && requestedAnim == currentAnim ) {
+		pm->ps->torsoTimer = Q3F_GESTURE_HOLD_TIME_MS;
+		return;
+	}
+
+	// Only the taunt is rate limited; hand signals are not gated by the taunt cooldown.
+	if ( gesture == GESTURE_TAUNT && ( pm->retflags & PMRF_SKIP_TAUNT ) ) {
+		return;
+	}
+
+	pm->retflags |= PMRF_DONE_GESTURE;
+	PM_StartTorsoAnim( requestedAnim );
+	pm->ps->torsoTimer = PM_GetGestureDuration( gesture );
+	if ( gesture == GESTURE_TAUNT ) {
+		pm->retflags |= PMRF_DONE_TAUNT;
+		// The taunt voice is driven by the replicated torso animation in
+		// cgame; an event here could be dropped from the predictable-event ring.
 	}
 }
 
@@ -2952,8 +3098,6 @@ static void PmoveSingle( pmove_t *pmove ) {
 		PM_AirMove( 0 );
 	}
 
-	PM_Animate();
-
 	// set groundentity, watertype, and waterlevel
 	PM_GroundTrace();
 	PM_SetWaterLevel();
@@ -2963,6 +3107,9 @@ static void PmoveSingle( pmove_t *pmove ) {
 	if ( pm->ps->weaponstate >= WEAPON_FIRING ) {
 		pm->ps->eFlags |= EF_FIRING;
 	}
+
+	// gestures are lower priority than weapons and interaction animations
+	PM_Animate();
 
 	// torso animation
 	PM_TorsoAnimation();
@@ -3005,12 +3152,12 @@ static void PmoveFixedPartial( pmove_t *pmove ) {
 		return;
 	}
 
-	PM_Animate();
-
 	PM_Weapon();
 	if ( pm->ps->weaponstate >= WEAPON_FIRING ) {
 		pm->ps->eFlags |= EF_FIRING;
 	}
+
+	PM_Animate();
 
 	PM_TorsoAnimation();
 

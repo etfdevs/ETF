@@ -795,31 +795,66 @@ static void CG_Q3F_MeleeSwap_f( void ) {
 	}
 }
 
+static void CG_Q3F_SetGesture( int gesture ) { cg.ucmd_flags = ( cg.ucmd_flags & ~UCMDF_GESTURE_MASK ) | gesture; }
+
+static void CG_Q3F_ClearGesture( int gesture ) {
+	if ( ( cg.ucmd_flags & UCMDF_GESTURE_MASK ) == gesture ) {
+		cg.ucmd_flags &= ~UCMDF_GESTURE_MASK;
+	}
+}
+
+static int CG_Q3F_GestureForName( const char *name ) {
+	if ( !Q_stricmp( name, "look" ) ) {
+		return GESTURE_LOOK;
+	}
+	if ( !Q_stricmp( name, "becon" ) || !Q_stricmp( name, "beacon" ) ) {
+		return GESTURE_BECON;
+	}
+	if ( !Q_stricmp( name, "stop" ) ) {
+		return GESTURE_STOP;
+	}
+	if ( !Q_stricmp( name, "point" ) ) {
+		return GESTURE_POINT;
+	}
+	if ( !Q_stricmp( name, "yes" ) ) {
+		return GESTURE_WAVEYES;
+	}
+	if ( !Q_stricmp( name, "no" ) ) {
+		return GESTURE_WAVENO;
+	}
+	if ( !Q_stricmp( name, "taunt" ) ) {
+		return GESTURE_TAUNT;
+	}
+	return 0;
+}
+
 static void CG_Q3F_BeginGesture( void ) {
 	char buffer[64];
 	if ( trap_Argc() < 2 ) {
 		return;
 	}
 	trap_Argv( 1, buffer, sizeof( buffer ) );
-	cg.ucmd_flags &= ~UCMDF_GESTURE_MASK;
-	if ( !Q_stricmp( buffer, "look" ) ) {
-		cg.ucmd_flags |= GESTURE_LOOK;
-	} else if ( !Q_stricmp( buffer, "becon" ) ) {
-		cg.ucmd_flags |= GESTURE_BECON;
-	} else if ( !Q_stricmp( buffer, "stop" ) ) {
-		cg.ucmd_flags |= GESTURE_STOP;
-	} else if ( !Q_stricmp( buffer, "point" ) ) {
-		cg.ucmd_flags |= GESTURE_POINT;
-	} else if ( !Q_stricmp( buffer, "yes" ) ) {
-		cg.ucmd_flags |= GESTURE_WAVEYES;
-	} else if ( !Q_stricmp( buffer, "no" ) ) {
-		cg.ucmd_flags |= GESTURE_WAVENO;
-	} else if ( !Q_stricmp( buffer, "taunt" ) ) {
-		cg.ucmd_flags |= GESTURE_TAUNT;
-	}
+	CG_Q3F_SetGesture( CG_Q3F_GestureForName( buffer ) );
 }
 
 static void CG_Q3F_EndGesture( void ) { cg.ucmd_flags &= ~UCMDF_GESTURE_MASK; }
+
+// Individual binds.  These are aliases for '+gesture <name>', but the matching
+// '-' only clears its own gesture so releasing one key cannot cancel another.
+static void CG_Q3F_BeginLook( void ) { CG_Q3F_SetGesture( GESTURE_LOOK ); }
+static void CG_Q3F_EndLook( void ) { CG_Q3F_ClearGesture( GESTURE_LOOK ); }
+static void CG_Q3F_BeginBecon( void ) { CG_Q3F_SetGesture( GESTURE_BECON ); }
+static void CG_Q3F_EndBecon( void ) { CG_Q3F_ClearGesture( GESTURE_BECON ); }
+static void CG_Q3F_BeginStop( void ) { CG_Q3F_SetGesture( GESTURE_STOP ); }
+static void CG_Q3F_EndStop( void ) { CG_Q3F_ClearGesture( GESTURE_STOP ); }
+static void CG_Q3F_BeginPoint( void ) { CG_Q3F_SetGesture( GESTURE_POINT ); }
+static void CG_Q3F_EndPoint( void ) { CG_Q3F_ClearGesture( GESTURE_POINT ); }
+static void CG_Q3F_BeginYes( void ) { CG_Q3F_SetGesture( GESTURE_WAVEYES ); }
+static void CG_Q3F_EndYes( void ) { CG_Q3F_ClearGesture( GESTURE_WAVEYES ); }
+static void CG_Q3F_BeginNo( void ) { CG_Q3F_SetGesture( GESTURE_WAVENO ); }
+static void CG_Q3F_EndNo( void ) { CG_Q3F_ClearGesture( GESTURE_WAVENO ); }
+static void CG_Q3F_BeginTaunt( void ) { CG_Q3F_SetGesture( GESTURE_TAUNT ); }
+static void CG_Q3F_EndTaunt( void ) { CG_Q3F_ClearGesture( GESTURE_TAUNT ); }
 
 /*
 ==================
@@ -1414,6 +1449,23 @@ static const consoleCommand_t commands[] = {
 
 	{ "+gesture", CG_Q3F_BeginGesture },
 	{ "-gesture", CG_Q3F_EndGesture },
+
+	{ "+look", CG_Q3F_BeginLook },
+	{ "-look", CG_Q3F_EndLook },
+	{ "+becon", CG_Q3F_BeginBecon },
+	{ "-becon", CG_Q3F_EndBecon },
+	{ "+beacon", CG_Q3F_BeginBecon }, // alias for the historical 'becon' spelling
+	{ "-beacon", CG_Q3F_EndBecon },
+	{ "+stop", CG_Q3F_BeginStop },
+	{ "-stop", CG_Q3F_EndStop },
+	{ "+point", CG_Q3F_BeginPoint },
+	{ "-point", CG_Q3F_EndPoint },
+	{ "+yes", CG_Q3F_BeginYes },
+	{ "-yes", CG_Q3F_EndYes },
+	{ "+no", CG_Q3F_BeginNo },
+	{ "-no", CG_Q3F_EndNo },
+	{ "+taunt", CG_Q3F_BeginTaunt },
+	{ "-taunt", CG_Q3F_EndTaunt },
 
 	{ "flyby", CG_Q3F_Flyby },
 	{ "stringreport", CG_StringReport },
