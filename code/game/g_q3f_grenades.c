@@ -768,8 +768,11 @@ void HallucinogenicExplodeThink( gentity_t *ent ) {
 			if ( time < 0 ) {
 				time = 0;
 			}
-			// if( player->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_PARAMEDIC )
-			//	time /= 0.66;
+			// Convert the resisted duration back to raw time before adding the
+			// new gas, otherwise the resistance compounds every tick.
+			if ( player->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_PARAMEDIC ) {
+				time /= GREN_GAS_PARAMEDIC_RESIST;
+			}
 			time += 2500;
 			if ( time < 4000 ) {
 				time = 4000;
@@ -778,7 +781,7 @@ void HallucinogenicExplodeThink( gentity_t *ent ) {
 				time = 10000;
 			}
 			if ( player->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_PARAMEDIC ) {
-				time *= 0.66;
+				time *= GREN_GAS_PARAMEDIC_RESIST;
 			}
 			player->client->ps.powerups[PW_Q3F_GAS] = level.time + time;
 			BG_PlayerStateToEntityState( &player->client->ps, &player->s, qtrue );

@@ -361,6 +361,9 @@ void CG_Q3F_ConcussionEffect2( int *x, int *y ) {
 }
 
 // Golliwog: A (not-very-)pretty effect when you've been gassed
+#define GAS_EFFECT_CYCLE_MIN  1500
+#define GAS_EFFECT_CYCLE_RAND 1500
+
 /*
 ===============
 CG_Q3F_GasEffect
@@ -395,9 +398,9 @@ static void CG_Q3F_GasEffect( void ) {
 			cg.gasTime = cg.gasEndTime;
 			memcpy( cg.gasColour, cg.gasEndColour, sizeof( cg.gasColour ) );
 		}
-		// Speed up the effect cycle for the shorter 10s duration
-		cg.gasEndTime = cg.time + 1500 + ETF_random() * 1500;
-		if ( ( cg.time + 3450 ) >= gastime || cg.gasEndTime >= gastime ) {
+		// Keep cycles short enough for the 4-10 second effect duration.
+		cg.gasEndTime = cg.time + GAS_EFFECT_CYCLE_MIN + ETF_random() * GAS_EFFECT_CYCLE_RAND;
+		if ( ( cg.time + GAS_EFFECT_CYCLE_MIN ) >= gastime || cg.gasEndTime >= gastime ) {
 			// Effect is ending
 			cg.gasEndTime	   = gastime;
 			cg.gasEndColour[0] = cg.gasEndColour[1] = cg.gasEndColour[2] = 0.5;

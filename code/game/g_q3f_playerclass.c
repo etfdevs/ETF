@@ -765,10 +765,11 @@ void Q3F_SetupClass( struct gentity_s *ent ) {
 
 	ent->client->ps.stats[STAT_WEAPONS] = ( 1 << WP_AXE );
 
-	if ( ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_SOLDIER && g_maxNailBombs.integer == 0 ) {
-		gren2 = 0;
-	} else if ( ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT && g_maxGasGrens.integer == 0 ) {
-		gren2 = 0;
+	// Keep initial grenades within the server-configured class limits.
+	if ( ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_SOLDIER ) {
+		gren2 = Q_min( cls->gren2init, g_maxNailBombs.integer );
+	} else if ( ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) {
+		gren2 = Q_min( cls->gren2init, g_maxGasGrens.integer );
 	} else {
 		gren2 = cls->gren2init;
 	}
