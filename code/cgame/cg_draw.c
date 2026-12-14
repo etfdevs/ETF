@@ -1016,15 +1016,59 @@ static void CG_DrawCrosshair( void ) {
 
 /*
 ==================
+CG_DrawCrosshairBar
+
+Small meter just above the crosshair, shared by the sniper charge and reload
+bars so both use the same size, position and backing.  When stepCount is above
+one, thin notches mark reload step boundaries; each lights once that step has
+completed.
+==================
+*/
+static void CG_DrawCrosshairBar( float frac, const vec4_t fill, int stepCount, int stepsDone ) {
+	static const vec4_t back	 = { 0.0f, 0.0f, 0.0f, 0.45f };
+	static const vec4_t notchOff = { 0.54f, 0.60f, 0.66f, 0.90f };
+	static const vec4_t notchOn	 = { 0.92f, 0.99f, 1.0f, 0.95f };
+	float				w = 40.0f, h = 3.0f;
+	float				x, y, nx;
+	int					i;
+
+	if ( frac < 0.0f ) {
+		frac = 0.0f;
+	} else if ( frac > 1.0f ) {
+		frac = 1.0f;
+	}
+
+	x = ( SCREEN_WIDTH - w ) * 0.5f;
+	y = SCREEN_HEIGHT * 0.5f - cg_crosshairSize.value * 0.5f - 4.0f;
+
+	CG_FillRect( x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, back );
+
+	if ( frac > 0.0f ) {
+		CG_FillRect( x, y, w * frac, h, fill );
+	}
+
+	if ( stepCount > 1 ) {
+		for ( i = 1; i < stepCount; i++ ) {
+			nx = x + w * ( float )i / ( float )stepCount - 0.5f;
+			if ( i <= stepsDone ) {
+				CG_FillRect( nx, y - 1.0f, 1.0f, h + 2.0f, notchOn );
+			} else {
+				CG_FillRect( nx, y - 1.0f, 1.0f, h + 2.0f, notchOff );
+			}
+		}
+	}
+}
+
+/*
+==================
 CG_DrawSniperCharge
 
-Small hold-charge meter just below the crosshair.
+Small hold-charge meter just above the crosshair.
 ==================
 */
 static void CG_DrawSniperCharge( void ) {
 	int	   charge, maxcharge = Q3F_SNIPER_MAX_DELAY;
-	float  frac, x, y, w, h, pulse;
-	vec4_t back = { 0.0f, 0.0f, 0.0f, 0.45f };
+	float  frac, pulse;
 	vec4_t fill;
 
 	if ( !cg_drawSniperCharge.integer ) {
@@ -1049,13 +1093,6 @@ static void CG_DrawSniperCharge( void ) {
 	}
 	frac = ( float )charge / ( float )maxcharge;
 
-	w = 40.0f;
-	h = 3.0f;
-	x = ( SCREEN_WIDTH - w ) * 0.5f;
-	y = SCREEN_HEIGHT * 0.5f + cg_crosshairSize.value * 0.5f + 4.0f;
-
-	CG_FillRect( x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, back );
-
 	if ( frac >= 1.0f ) {
 		// Full charge: amber pulse so the state change is obvious against the
 		// white fill and the green scope reticle.
@@ -1071,9 +1108,73 @@ static void CG_DrawSniperCharge( void ) {
 		fill[3] = 0.85f;
 	}
 
-	if ( frac > 0.0f ) {
-		CG_FillRect( x, y, w * frac, h, fill );
+	CG_DrawCrosshairBar( frac, fill, 0, 0 );
+}
+
+/*
+==================
+CG_DrawReloadBar
+
+Reload progress meter, drawn in the sniper charge bar's spot.  Reloadable
+weapons are never the sniper rifle, so the two bars cannot overlap.  The fill
+advances left-to-right as the reload completes, dimming to slate until at least
+one shot is loaded and brightening to cyan once firing can interrupt the reload.
+
+Uses predictedPlayerState so the bar follows pmove prediction rather than the
+snapshot rate.
+==================
+*/
+static void CG_DrawReloadBar( void ) {
+	const playerState_t	  *ps = &cg.predictedPlayerState;
+	const bg_q3f_weapon_t *wp;
+	int					   clip, steps, stepTime, totalSteps, stepsDone, total, remaining;
+	float				   frac;
+	static const vec4_t	   fillReady   = { 0.45f, 0.85f, 1.0f, 0.85f };
+	static const vec4_t	   fillWaiting = { 0.52f, 0.60f, 0.68f, 0.85f };
+	qboolean			   canFire;
+
+	if ( !cg_drawReloadBar.integer ) {
+		return;
 	}
+	if ( ps->weaponstate != WEAPON_RDROPPING && ps->weaponstate != WEAPON_RELOADING ) {
+		return;
+	}
+	if ( ps->weaponTime <= 0 ) {
+		return;
+	}
+	if ( ps->stats[STAT_HEALTH] <= 0 || ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+		 ps->persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		return;
+	}
+
+	steps = CG_Q3F_ReloadStepsRemaining( ps );
+	if ( steps <= 0 ) {
+		return;
+	}
+
+	wp		 = BG_Q3F_GetWeapon( ps->weapon );
+	stepTime = BG_Q3F_GetReloadStepTime( wp );
+	if ( stepTime <= 0 ) {
+		return;
+	}
+
+	clip	= Q3F_GetClipValue( ps->weapon, ps );
+	canFire = clip >= wp->numammo && ps->ammo[wp->ammotype] >= wp->numammo &&
+			  !( ps->stats[STAT_Q3F_FLAGS] & ( ( 1 << FL_Q3F_LAYCHARGE ) | ( 1 << FL_Q3F_BUILDING ) ) ) &&
+			  !( ps->pm_flags & PMF_CEASEFIRE );
+
+	totalSteps = ( cg.reloadtotalweapon == ps->weapon && cg.reloadtotalsteps >= steps ) ? cg.reloadtotalsteps : steps;
+	total	   = totalSteps * stepTime;
+	remaining  = ps->weaponTime + ( steps - 1 ) * stepTime;
+	if ( remaining < 0 ) {
+		remaining = 0;
+	} else if ( remaining > total ) {
+		remaining = total;
+	}
+
+	stepsDone = totalSteps - steps;
+	frac	  = 1.0f - ( float )remaining / ( float )total;
+	CG_DrawCrosshairBar( frac, canFire ? fillReady : fillWaiting, totalSteps, stepsDone );
 }
 
 //==============================================================================
@@ -2206,6 +2307,7 @@ static void CG_Draw2D( void ) {
 			CG_DrawTKWarning();
 			CG_DrawCrosshair();
 			CG_DrawSniperCharge();
+			CG_DrawReloadBar();
 			CG_DrawReward();
 			CG_Q3F_DrawCeaseFire();
 		}

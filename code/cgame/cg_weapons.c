@@ -1697,6 +1697,40 @@ WEAPON SELECTION
 ==============================================================================
 */
 
+/*
+==================
+CG_Q3F_ReloadStepsRemaining
+
+Number of reload steps needed to fill the current weapon's clip as far as
+available ammo allows.  Returns 0 for non-clipped weapons or a full clip.
+==================
+*/
+int CG_Q3F_ReloadStepsRemaining( const playerState_t *ps ) {
+	bg_q3f_weapon_t *wp = BG_Q3F_GetWeapon( ps->weapon );
+	int				 clip, maxclip, loadable;
+
+	if ( !wp || wp->clipsize <= 0 || wp->numammo <= 0 ) {
+		return 0;
+	}
+
+	clip = Q3F_GetClipValue( ps->weapon, ps );
+	if ( clip < 0 ) {
+		return 0;
+	}
+
+	maxclip = wp->clipsize;
+	if ( ps->ammo[wp->ammotype] < maxclip ) {
+		maxclip = ps->ammo[wp->ammotype];
+	}
+
+	loadable = maxclip - clip;
+	if ( loadable <= 0 ) {
+		return 0;
+	}
+
+	return ( loadable + wp->numammo - 1 ) / wp->numammo;
+}
+
 weaponInfo_t *CG_Q3F_GetWeaponStruct( int clsnum, int weapon ) {
 	if ( weapon != WP_AXE ) {
 		return ( &( cg_weapons[weapon] ) );

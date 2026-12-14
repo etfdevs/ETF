@@ -1290,8 +1290,10 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 	}
 
 	// not reloading
-	cg.reloadendtime   = 0;
-	cg.reloadendweapon = WP_NONE;
+	cg.reloadendtime	 = 0;
+	cg.reloadendweapon	 = WP_NONE;
+	cg.reloadtotalsteps	 = 0;
+	cg.reloadtotalweapon = WP_NONE;
 
 	// Start the main init going.
 #ifdef _DEBUG

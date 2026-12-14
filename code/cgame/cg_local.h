@@ -886,6 +886,10 @@ typedef struct {
 	int reloadendtime;
 	int reloadendweapon;
 
+	// reload timing bar
+	int reloadtotalsteps;
+	int reloadtotalweapon;
+
 	// Keeger: crosshair colors
 	vec4_t	  xhairColor;
 	vec4_t	  xhairColorAlt;
@@ -1760,6 +1764,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 						 const bg_q3f_agentstate_t *agentState, qboolean movingWhileInvis, float moveOpacity );
 void CG_BotDebugLine( vec3_t start, vec3_t end, vec3_t color );
 void CG_OutOfAmmoChange( void ); // should this be in pmove?
+int	 CG_Q3F_ReloadStepsRemaining( const playerState_t *ps );
 
 weaponInfo_t *CG_Q3F_GetWeaponStruct( int clsnum, int weapon );
 void		  CG_AddWeaponWithPowerups( refEntity_t *gun, entityState_t *state, int team );

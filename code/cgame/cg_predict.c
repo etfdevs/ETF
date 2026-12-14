@@ -598,6 +598,33 @@ static int IsUnacceptableError( const playerState_t *ps, const playerState_t *pp
 }
 
 /*
+==================
+CG_PlayerStateReloading
+==================
+*/
+static qboolean CG_PlayerStateReloading( const playerState_t *ps ) {
+	return ( ps->weaponstate == WEAPON_RDROPPING || ps->weaponstate == WEAPON_RELOADING ) && ps->weaponTime > 0;
+}
+
+/*
+==================
+CG_UpdateReloadMeter
+==================
+*/
+static void CG_UpdateReloadMeter( const playerState_t *ps, qboolean newReload ) {
+	if ( !CG_PlayerStateReloading( ps ) ) {
+		cg.reloadtotalsteps	 = 0;
+		cg.reloadtotalweapon = WP_NONE;
+		return;
+	}
+
+	if ( newReload || cg.reloadtotalweapon != ps->weapon || cg.reloadtotalsteps <= 0 ) {
+		cg.reloadtotalsteps	 = CG_Q3F_ReloadStepsRemaining( ps );
+		cg.reloadtotalweapon = ps->weapon;
+	}
+}
+
+/*
 =================
 CG_PredictPlayerState
 
@@ -649,12 +676,14 @@ void CG_PredictPlayerState( void ) {
 	if ( cg.demoPlayback || ( cg.snap->ps.pm_flags & PMF_FOLLOW ) || ( cg.snap->ps.pm_flags & PMF_CHASE ) ) {
 		CG_InterpolatePlayerState( qfalse );
 		VectorCopy( cg.predictedPlayerState.origin, cg.view_org );
+		CG_UpdateReloadMeter( &cg.predictedPlayerState, qfalse );
 		return;
 	}
 
 	// non-predicting local movement will grab the latest angles
 	if ( cg_nopredict.integer || cgs.synchronousClients ) {
 		CG_InterpolatePlayerState( qtrue );
+		CG_UpdateReloadMeter( &cg.predictedPlayerState, qfalse );
 		return;
 	}
 
@@ -990,6 +1019,8 @@ void CG_PredictPlayerState( void ) {
 	}
 
 	VectorCopy( cg.predictedPlayerState.origin, cg.view_org );
+
+	CG_UpdateReloadMeter( &cg.predictedPlayerState, !CG_PlayerStateReloading( &oldPlayerState ) );
 
 	if ( cg_showmiss.integer > 1 ) {
 		CG_Printf( BOX_PRINT_MODE_CHAT, "[%i : %i] ", cg_pmove.cmd.serverTime, cg.time );
