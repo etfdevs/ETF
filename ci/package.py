@@ -97,6 +97,11 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--channel", choices=("dev", "stable"), default="dev")
     parser.add_argument("--require-release", action="store_true")
+    parser.add_argument(
+        "--pak6-lock",
+        type=Path,
+        default=Path(__file__).resolve().parent / "pak6.lock.json",
+    )
     args = parser.parse_args()
 
     if not args.artifacts.is_dir():
@@ -116,6 +121,15 @@ def main() -> None:
             fail("--require-release requires --channel stable")
         if not is_release or release.endswith("-dev"):
             fail(f"refusing to package non-release build: release={release} is_release={is_release}")
+
+    pak6_pin = None
+    if args.pak6_lock.is_file():
+        pak6_pin = json.loads(args.pak6_lock.read_text())
+        for key in ("release", "url", "sha256"):
+            if not pak6_pin.get(key):
+                fail(f"pak6 lock is missing {key}: {args.pak6_lock}")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pak6_pin["sha256"])):
+            fail(f"pak6 lock has an invalid sha256: {args.pak6_lock}")
 
     all_files = [path for path in args.artifacts.rglob("*") if path.is_file()]
     client_files: list[Path] = []
@@ -208,6 +222,8 @@ def main() -> None:
         ],
         "content": content,
     }
+    if pak6_pin:
+        manifest["assets"] = {"pak6": pak6_pin}
     manifest_path = args.output / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
@@ -219,6 +235,10 @@ def main() -> None:
     print(f"  bundle: {bundle_name}")
     print(f"  client modules: {len(client_files)}")
     print(f"  server modules: {len(server_files)}")
+    if pak6_pin:
+        print(f"  pak6 pin: {pak6_pin['release']}")
+    else:
+        print("  pak6 pin: none")
 
 
 if __name__ == "__main__":
