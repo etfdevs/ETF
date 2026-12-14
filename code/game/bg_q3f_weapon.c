@@ -231,7 +231,7 @@ bg_q3f_weapon_t bg_q3f_weapon_napalm = {
 	0,	  // 2.0 seconds for a full clip
 	0,	  // ... assuming 6 grens in a clip.
 	AMMO_ROCKETS,
-	3,
+	1,		// One rocket per shot; the class pool is sized in shots (30).
 	qfalse, // Fire on release?
 	qfalse, // Inform on start?
 	{ ANI_WEAPON_NAPCANNON_IDLE, ANI_WEAPON_NAPCANNON_ATTACK, ANI_WEAPON_NAPCANNON_IDLE } };

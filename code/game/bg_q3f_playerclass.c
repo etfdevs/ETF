@@ -492,13 +492,13 @@ bg_q3f_playerclass_t bg_q3f_playerclass_flametrooper = {
 
 	40,
 	50,
-	90,
+	30, // Rockets are 1 per napalm shot; 30 keeps the old 90 / 3 shot count.
 	200,
 	0,
 	0, // Maximum values for ammo: shells/nails/rockets/cells/medikit/charge
 	40,
 	50,
-	90,
+	30, // Same 30 napalm shots at spawn.
 	200,
 	0,
 	0, // Initial values for ammo: shells/nails/rockets/cells/medikit/charge

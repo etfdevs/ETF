@@ -2594,8 +2594,8 @@ void G_Q3F_DiscardCommand( gentity_t *ent ) {
 		if ( ( index = Q3F_GetClipValue( WP_PIPELAUNCHER, ps ) ) > temp ) {
 			temp = index;
 		}
-		/*		if( ps->weapon == WP_NAPALMCANNON && temp < 18 )
-					temp = 18;*/
+		/*		if( ps->weapon == WP_NAPALMCANNON && temp < 6 )
+					temp = 6;*/
 		rocketcount = ps->ammo[AMMO_ROCKETS] - temp - rocketcount;
 
 		if ( rocketcount > 0 ) {
@@ -2941,8 +2941,8 @@ void G_Q3F_DropAmmoCommand( gentity_t *ent ) {
 				if ( ( index = Q3F_GetClipValue( WP_PIPELAUNCHER, ps ) ) > temp ) {
 					temp = index;
 				}
-				if ( ps->weapon == WP_NAPALMCANNON && temp < 18 ) {
-					temp = 18;
+				if ( ps->weapon == WP_NAPALMCANNON && temp < 6 ) {
+					temp = 6; // Keep six napalm shots in reserve (one rocket each).
 				}
 				count = ps->ammo[AMMO_ROCKETS] - temp;
 				break;
