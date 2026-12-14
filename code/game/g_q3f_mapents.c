@@ -2270,6 +2270,9 @@ void			G_Q3F_MapGive( gentity_t *ent, gentity_t *other ) {
 							}
 						}
 						current->flameStacks = 0;
+						if ( current->s.eType == ET_Q3F_SENTRY ) {
+							current->s.extFlags &= ~EXTF_BURNING;
+						}
 					}
 				} else if ( current->flameStacks < newvalue ) {
 					for ( i = current->flameStacks; i < newvalue; i++ ) {

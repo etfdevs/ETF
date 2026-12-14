@@ -331,6 +331,29 @@ void CG_BuildableWithOutline( refEntity_t *ent, entityState_t *state ) {
 }
 #endif
 
+/*
+===============
+CG_Q3F_AddBurningOverlay
+
+Draws the same fire shells used for burning players over one part of a
+buildable. Only the sentry calls this for now; supply stations do not burn.
+===============
+*/
+static void CG_Q3F_AddBurningOverlay( centity_t *cent, refEntity_t *ent ) {
+	qhandle_t shader;
+
+	if ( !( cent->currentState.extFlags & EXTF_BURNING ) ) {
+		return;
+	}
+
+	shader			  = ent->customShader;
+	ent->customShader = cgs.media.onFireShader0;
+	trap_R_AddRefEntityToScene( ent, cent );
+	ent->customShader = cgs.media.onFireShader1;
+	trap_R_AddRefEntityToScene( ent, cent );
+	ent->customShader = shader;
+}
+
 void CG_Q3F_Sentry( centity_t *cent ) {
 	// Construct the sentry from the base up.
 
@@ -591,6 +614,11 @@ void CG_Q3F_Sentry( centity_t *cent ) {
 
 	cent->miscTime = cent->currentState.frame;
 
+	// Overlay the main body parts so the burning status reads from any angle.
+	CG_Q3F_AddBurningOverlay( cent, &base );
+	CG_Q3F_AddBurningOverlay( cent, &turret );
+	CG_Q3F_AddBurningOverlay( cent, &cannon );
+
 	if ( cg_drawBBox.integer ) {
 		CG_AddBoundingBox( cent, colorMagenta );
 	}
@@ -707,7 +735,7 @@ static int CG_Q3F_SupplystationPanel( void ) {
 	//							PANEL_STR_COLOUR|PANEL_STR_RIGHT|PANEL_STR_WRAP|PANEL_STR_SPACEBREAK, panel.transrgba );
 	//	CG_Q3F_PanelDrawString(	"^1Peter ^2Piper ^3picked ^4a ^5peck ^6of ^7pickled ^1peppers, ^2so ^3where's ^4the
 	//^5peck ^6of ^7pickled ^1peppers ^2Peter ^3Piper ^4picked?", 							0, 0, 20, 0, 0,
-	//PANEL_STR_COLOUR|PANEL_STR_CENTER|PANEL_STR_WRAP|PANEL_STR_SPACEBREAK, panel.transrgba );
+	// PANEL_STR_COLOUR|PANEL_STR_CENTER|PANEL_STR_WRAP|PANEL_STR_SPACEBREAK, panel.transrgba );
 
 	switch ( cg.usingSupplystation ) {
 		// Ready for use
@@ -809,7 +837,7 @@ static int CG_Q3F_SupplystationPanel( void ) {
 				CG_Q3F_PanelDrawString( "^33.^7 Dismantle Supply Station", 0, 12*charSize, charSize, 0, 0,
 				PANEL_STR_COLOUR|PANEL_STR_LEFT, panel.transrgba );*/
 				//			CG_Q3F_PanelDrawString( "Upgrade Supply Station", 0, 0, 24, 0, 0, PANEL_STR_LEFT,
-				//panel.transrgba );
+				// panel.transrgba );
 			CG_Q3F_PanelDrawString( "Maintain Supply Station", 0, 0, 24, 0, 0, PANEL_STR_LEFT, panel.transrgba );
 
 			health	 = cent->currentState.otherEntityNum;
@@ -840,8 +868,8 @@ static int CG_Q3F_SupplystationPanel( void ) {
 										PANEL_STR_COLOUR | PANEL_STR_LEFT, panel.transrgba );
 			} else {
 				//				CG_Q3F_PanelDrawString( "^31.^7 Repair Supply Station", 0, 10*24, 24, 0, 0,
-				//PANEL_STR_COLOUR|PANEL_STR_LEFT, panel.transrgba ); 				CG_Q3F_PanelDrawString( "^32.^7 Refill Supply
-				//Station", 0, 11*24, 24, 0, 0, PANEL_STR_COLOUR|PANEL_STR_LEFT, panel.transrgba );
+				// PANEL_STR_COLOUR|PANEL_STR_LEFT, panel.transrgba ); 				CG_Q3F_PanelDrawString( "^32.^7
+				// Refill Supply Station", 0, 11*24, 24, 0, 0, PANEL_STR_COLOUR|PANEL_STR_LEFT, panel.transrgba );
 				CG_Q3F_PanelDrawString( "^31^7 Dismantle Supply Station", 0, 12 * 24, 24, 0, 0,
 										PANEL_STR_COLOUR | PANEL_STR_LEFT, panel.transrgba );
 			}

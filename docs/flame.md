@@ -88,9 +88,12 @@ that MOD for `G_Damage()`. This keeps obituaries and damage stats correct for
 flamethrower, napalm cannon, napalm grenade, and gas burns.
 
 All burn targets, including players and buildables, keep their stack count in
-`gentity_t.flameStacks` (the player count also drives `EXTF_BURNING`). Every
-target is capped at `Q3F_MAX_FLAMES_PER_PERSON`. Sentries and supply stations
-use `G_Q3F_ClearBurnsOnTarget()` as their `free` callback, so destruction,
+`gentity_t.flameStacks`. Players mirror it through `playerState_t.extFlags`;
+burning sentries mirror it through `entityState_t.extFlags`, which cgame reads
+in `CG_Q3F_Sentry()` to draw the same fire shells as a burning player. Supply
+stations do not currently accept burn stacks. Every target is capped at
+`Q3F_MAX_FLAMES_PER_PERSON`. Sentries and supply stations use
+`G_Q3F_ClearBurnsOnTarget()` as their `free` callback, so destruction,
 dismantling, cancellation, or any other `G_FreeEntity()` path removes attached
 burn entities instead of leaving a stale `target_ent`.
 

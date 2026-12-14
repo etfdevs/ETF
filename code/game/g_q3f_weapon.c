@@ -855,6 +855,9 @@ whole counter itself, so only entities still carrying stacks are decremented.
 static void G_Q3F_FlameUnlink( gentity_t *ent ) {
 	if ( ent->target_ent && ent->target_ent->inuse && ent->target_ent->flameStacks > 0 ) {
 		ent->target_ent->flameStacks--;
+		if ( ent->target_ent->flameStacks == 0 && ent->target_ent->s.eType == ET_Q3F_SENTRY ) {
+			ent->target_ent->s.extFlags &= ~EXTF_BURNING;
+		}
 	}
 }
 
@@ -956,6 +959,9 @@ void G_Q3F_ClearBurnsOnTarget( struct gentity_s *target ) {
 	}
 
 	target->flameStacks = 0;
+	if ( target->s.eType == ET_Q3F_SENTRY ) {
+		target->s.extFlags &= ~EXTF_BURNING;
+	}
 }
 
 /*
@@ -1012,6 +1018,10 @@ void G_Q3F_Burn_Person( struct gentity_s *target, struct gentity_s *attacker, me
 	}
 
 	target->flameStacks++;
+	if ( target->s.eType == ET_Q3F_SENTRY ) {
+		// Buildables have no playerState, so carry the burn status on the entity.
+		target->s.extFlags |= EXTF_BURNING;
+	}
 	if ( target->client && target->flameStacks == 1 ) {
 		trap_SendServerCommand( target->s.number, va( "print \"You are on Fire!\n\"" ) );
 	}
