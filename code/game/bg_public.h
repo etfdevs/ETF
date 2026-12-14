@@ -947,9 +947,9 @@ char			  *_MS_FixColour( char *ptr, int colour );
 #define PROJFIX_REMOVE 1
 #define PROJFIX_STATE  2
 
-#define PROJ_SPEED_NAPALM	1100
+#define PROJ_SPEED_NAPALM	1000
 #define PROJ_SPEED_SGROCKET 1000
-#define PROJ_SPEED_ROCKET	1200
+#define PROJ_SPEED_ROCKET	1000
 #define PROJ_SPEED_GRENADE	650
 #define PROJ_SPEED_PIPE		650
 #define PROJ_SPEED_NG		1250
