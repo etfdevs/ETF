@@ -813,7 +813,8 @@ static void CG_DrawReward( void ) {
 	if ( cg.rewardCount[0] > 1 ) {
 		Com_sprintf( buf, sizeof( buf ), "%d", cg.rewardCount[0] );
 		x = ( SCREEN_WIDTH - CG_Text_Width( buf, 0.27f, 0, NULL ) ) / 2.f;
-		CG_Text_Paint( x, y + ( ICON_SIZE * 0.5f ), 0.27f, color, buf, 0, 0, 0, NULL, ITEM_ALIGN_LEFT );
+		CG_Text_Paint( x, y + ( ICON_SIZE - 4 ) + CG_Text_Height( buf, 0.27f, 0, NULL ) + 2, 0.27f, color, buf, 0, 0, 0,
+					   NULL, ITEM_ALIGN_LEFT );
 	}
 	trap_R_SetColor( NULL );
 }
