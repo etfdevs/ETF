@@ -1521,7 +1521,7 @@ void PaintScoreHeader( itemDef_t *item, int teamnum, int *x, int *y, int height,
 	w1 = 0;
 
 	//	CG_FillRect(*x + 2, *y + 2, item->window.rect.w - SCROLLBAR_SIZE - 32, listPtr->elementHeight,
-	//item->window.outlineColor);
+	// item->window.outlineColor);
 	for ( j = 0; j < listPtr->numColumns; j++ ) {
 
 		x2 = myx + listPtr->columnInfo[j].pos + ( listPtr->columnInfo[j].width * 0.5 );
@@ -2124,7 +2124,7 @@ static qboolean CG_OwnerDrawSize( int ownerDraw, rectDef_t *in, rectDef_t *out, 
 			return CG_GetWeaponSwitchBoxExtents( in, out, item->anchorx, item->anchory );
 			//	case CG_MENUBOX_CONTENT:
 			//		return CG_Q3F_GetMenuExtents(in, out, item->textscale, parentfont, item->anchorx, item->anchory,
-			//item->special);
+			// item->special);
 		case CG_ALERT_ICON:
 			return CG_Q3f_GetAlertIconExtents( in, out, item->anchorx, item->anchory, item->special );
 		case CG_POWERUP_ICON:

@@ -1340,8 +1340,6 @@ typedef struct {
 	int levelStartTime;
 	int antilag_ms;
 
-	qboolean newHud;
-
 	//
 	// locally derived information from gamestate
 	//
@@ -1494,11 +1492,12 @@ void CG_DrawBoundingBox( vec3_t origin, vec3_t mins, vec3_t maxs, const vec3_t c
 //
 // cg_main.c
 //
-extern displayContextDef_t cgDC;
-const char				  *CG_ConfigString( int index );
-const char				  *CG_Argv( int arg );
-void					   CG_Q3F_UpdateCvarLimits( void );
-void					   CG_Q3F_RemapSkyShader( void );
+extern displayContextDef_t	cgDC;
+extern displayContextDef_t *DC;
+const char				   *CG_ConfigString( int index );
+const char				   *CG_Argv( int arg );
+void						CG_Q3F_UpdateCvarLimits( void );
+void						CG_Q3F_RemapSkyShader( void );
 
 #define BOX_PRINT_MODE_CHAT		 0
 #define BOX_PRINT_MODE_TEAMCHAT	 1

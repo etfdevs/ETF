@@ -78,12 +78,12 @@ G_SendScore
 ==================
 */
 void G_SendScore( gentity_t *ent ) {
-	char	   entry[56];
-	char	   string[MAX_STRING_CHARS - 1];
-	int		   stringlength;
-	int		   i, j, prefix;
-	gclient_t *cl;
-	int		   numSorted;
+	char			 entry[56];
+	char			 string[MAX_STRING_CHARS - 1];
+	int				 stringlength;
+	int				 i, j, prefix;
+	const gclient_t *cl;
+	int				 numSorted;
 
 	// send the latest information on all clients
 	string[0]	 = '\0';
@@ -664,19 +664,6 @@ void BroadcastTeamChange( gclient_t *client, int oldTeam ) {
 		trap_SendServerCommand( -1, va( "print \"%s^7 joined the %s.\n\"", client->pers.netname,
 										g_q3f_teamlist[client->sess.sessionTeam].description ) );
 	}
-	/*if ( client->sess.sessionTeam == Q3F_TEAM_RED ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the red team.\n\"",
-			client->pers.netname) );
-	} else if ( client->sess.sessionTeam == Q3F_TEAM_BLUE ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the blue team.\n\"",
-		client->pers.netname));
-	} else if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR && oldTeam != Q3F_TEAM_SPECTATOR ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the spectators.\n\"",
-		client->pers.netname));
-	} else if ( client->sess.sessionTeam == Q3F_TEAM_FREE ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the battle.\n\"",
-		client->pers.netname));
-	}*/
 }
 
 /*

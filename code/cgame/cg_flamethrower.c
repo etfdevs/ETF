@@ -99,16 +99,11 @@ typedef struct centFlameInfo_s {
 	int			  lastSoundUpdate;
 
 	qboolean lastFiring;
-
-	// int		lastDmgUpdate;			// time we last told server about this ent's flame damage
-	// int		lastDmgCheck;			// only check once per 100ms
-	// int		lastDmgEnemy;			// entity that inflicted the damage
 } centFlameInfo_t;
 
 static centFlameInfo_t centFlameInfo[MAX_GENTITIES];
 
 typedef struct {
-	//	float fireVolume;	// not needed, since we add individual loop sources for the flame, so it gets spacialized
 	float blowVolume;
 	float streamVolume;
 } flameSoundStatus_t;
@@ -1018,7 +1013,7 @@ static void CG_AddFlameToScene( flameChunk_t *fHead ) {
 			lightSize = 80;
 		}
 		//%	trap_R_AddLightToScene( lightOrg, 90 + lightSize, 0, 0, alpha, 0 + isClientFlame * (fHead->ownerCent ==
-		//cg.snap->ps.clientNum) );
+		// cg.snap->ps.clientNum) );
 		trap_R_AddLightToScene( lightOrg, 80, alpha, 0.2, 0.21, 0.5, 0, 0 );
 	} else if ( isClientFlame || ( fHead->ownerCent == cg.snap->ps.clientNum ) ) {
 		//%	trap_R_AddLightToScene( lightOrg, 90 + lightSize, 1.000000*alpha, 0.603922*alpha, 0.207843*alpha, 0 );

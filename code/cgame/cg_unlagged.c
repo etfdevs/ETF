@@ -80,8 +80,8 @@ void CG_PredictWeaponEffects( centity_t *cent ) {
 		AngleVectors( cg.predictedPlayerState.viewangles, forward, NULL, NULL );
 	}
 	if ( ent->weapon == WP_GRENADE_LAUNCHER || ent->weapon == WP_PIPELAUNCHER ) {
-		vec3_t mins = { -2, -2, -2 };
-		vec3_t maxs = { 2, 2, 2 };
+		const vec3_t mins = { -2, -2, -2 };
+		const vec3_t maxs = { 2, 2, 2 };
 
 		// Match the server's TraceMuzzlePoint() so the projectile does not
 		// start inside a wall when hugging geometry.

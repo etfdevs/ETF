@@ -662,16 +662,27 @@ void CG_PredictPlayerState( void ) {
 	cg_pmove.ps			   = &cg.predictedPlayerState;
 	cg_pmove.trace		   = CG_Trace;
 	cg_pmove.pointcontents = CG_PointContents;
-	if ( cg_pmove.ps->pm_type == PM_DEAD ) {
-		cg_pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
-		cg_pmove.ps->eFlags |= EF_DEAD; // DHM-Nerve added:: EF_DEAD is checked for in Pmove functions, but wasn't being
-										// set until after Pmove
-	} else if ( cg_pmove.ps->pm_type == PM_SPECTATOR || cg_pmove.ps->pm_type == PM_ADMINSPECTATOR ) {
-		cg_pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
-		cg_pmove.trace	   = CG_SpectatorTrace;
-	} else {
-		cg_pmove.tracemask = MASK_PLAYERSOLID;
+
+	switch ( cg_pmove.ps->pm_type ) {
+		case PM_DEAD:
+			cg_pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			cg_pmove.ps->eFlags |= EF_DEAD; // DHM-Nerve added:: EF_DEAD is checked for in Pmove functions, but wasn't
+											// being set until after Pmove
+			break;
+		case PM_SPECTATOR:
+		case PM_ADMINSPECTATOR:
+		case PM_LIMITEDSPECTATOR:
+			cg_pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			cg_pmove.trace	   = CG_SpectatorTrace;
+			break;
+		case PM_NOCLIP:
+			cg_pmove.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			break;
+		default:
+			cg_pmove.tracemask = MASK_PLAYERSOLID;
+			break;
 	}
+
 	// RR2DO2: added class_null
 	if ( cg.snap->ps.persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
 		 cg.snap->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {

@@ -240,7 +240,7 @@ int							G_Q3F_ProcessFlagString( const char *value ) {
 				break;
 			}
 		}
-		if ( !pfsptr->flags ) {
+		if ( !pfsptr->flags && *data->d.strdata ) {
 			G_Printf( "Unknown flag '%s' on entity.\n", data->d.strdata );
 		}
 	}
@@ -425,6 +425,8 @@ q3f_keypairarray_t *G_Q3F_ProcessGiveString( const char *value ) {
 				inv = 1;
 			} else if ( *endptr == '~' ) {
 				flags |= Q3F_VFLAG_FORCE;
+			} else if ( *endptr == '!' ) {
+				flags |= Q3F_VFLAG_CLSTAT_CM;
 			}
 			endptr++;
 		}
@@ -2103,8 +2105,8 @@ void			G_Q3F_MapGive( gentity_t *ent, gentity_t *other ) {
 		if ( notholding && !G_Q3F_CheckNotHeld( current, notholding ) ) {
 			continue; // Holding the forbidden ents
 		}
-		if ( clientstats &&
-			 !G_Q3F_CheckClientStats( ent, clientstats, ( other->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) ) ) {
+		if ( clientstats && !G_Q3F_CheckClientStats( current /*ent*/, clientstats,
+													 ( other->mapdata->flags & Q3F_FLAG_ORCLIENTSTATS ) ) ) {
 			continue; // Not feeling right
 		}
 
@@ -2811,7 +2813,7 @@ void G_Q3F_EntityMessage( const char *format, ... ) {
 	ret = Q_vsnprintf( EntityMessage, sizeof( EntityMessage ), format, argptr );
 	va_end( argptr );
 	if ( ret == -1 ) {
-		EntityMessage[0] = 0;
+		EntityMessage[0] = '\0';
 	}
 }
 

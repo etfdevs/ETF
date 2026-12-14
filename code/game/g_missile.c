@@ -731,7 +731,6 @@ fire_pipe
 */
 gentity_t *fire_pipe( gentity_t *self, vec3_t start, vec3_t dir ) {
 	gentity_t *bolt;
-	trace_t	   tr;
 
 	VectorNormalize( dir );
 
@@ -770,11 +769,6 @@ gentity_t *fire_pipe( gentity_t *self, vec3_t start, vec3_t dir ) {
 	//	VectorScale( dir, g_pipeLauncherVel.value, bolt->s.pos.trDelta );
 
 	SnapVector( bolt->s.pos.trDelta ); // save net bandwidth
-
-	G_Q3F_ForceFieldTrace( &tr, start, bolt->r.mins, bolt->r.maxs, start, self->s.number, bolt->clipmask );
-	if ( tr.startsolid ) {
-		// Com_Printf("WTF SOLID NOOOO\n");
-	}
 
 	VectorCopy( start, bolt->r.currentOrigin );
 

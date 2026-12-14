@@ -30,8 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#ifndef __UI_MENUDEF_H
-#define __UI_MENUDEF_H
+#ifndef __UI_MENUDEF_H__
+#define __UI_MENUDEF_H__
 
 #define ITEM_TYPE_TEXT					0			// simple text
 #define ITEM_TYPE_BUTTON				1			// button, basically text with a border

@@ -35,13 +35,13 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "g_local.h"
-#include "g_q3f_admin.h"
-#include "g_q3f_eventlog.h"
-#include "g_q3f_flag.h"
-#include "g_q3f_mapents.h"
 #include "g_q3f_playerclass.h"
-#include "g_q3f_team.h"
+#include "g_q3f_mapents.h"
 #include "g_q3f_weapon.h"
+#include "g_q3f_admin.h"
+#include "g_q3f_team.h"
+#include "g_q3f_flag.h"
+#include "g_q3f_eventlog.h"
 
 #include "g_bot_interface.h"
 #ifdef BUILD_LUA
@@ -49,8 +49,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #endif
 // g_client.c -- client functions that don't happen every frame
 
-vec3_t playerMins = { -15, -15, -24 };
-vec3_t playerMaxs = { 15, 15, 32 };
+const vec3_t playerMins = { -15, -15, -24 };
+const vec3_t playerMaxs = { 15, 15, 32 };
 
 static char ban_reason[MAX_CVAR_VALUE_STRING];
 
@@ -1067,6 +1067,9 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 	// set name.
 	Q_strncpyz( oldname, client->pers.netname, sizeof( oldname ) );
 	s = Info_ValueForKey( userinfo, "name" );
+	if ( Q_isanumber( s ) ) {
+		s = "ETF_Player";
+	}
 	ClientCleanName( clientNum, s, client->pers.netname, sizeof( client->pers.netname ), dupecheck );
 
 	// if ( client->sess.sessionTeam == Q3F_TEAM_SPECTATOR ) {

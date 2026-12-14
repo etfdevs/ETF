@@ -344,6 +344,38 @@ void Svcmd_RemoveIP_f( void ) {
 	G_Printf( "Didn't find %s.\n", str );
 }
 
+static void Svcmd_ListIP_f( void ) {
+	g_q3f_extIpFilter_t *filter;
+	q3f_data_t			*data;
+	intptr_t			 index;
+	int					 time;
+	const char			*ipstr, *timestr;
+	byte				 ban[4];
+
+	if ( !ipFilters ) {
+		G_Printf( "No bans present.\n" );
+		return;
+	}
+
+	for ( index = -1; ( data = G_Q3F_ArrayTraverse( ipFilters, &index ) ) != NULL; ) {
+		filter	= data->d.ptrdata;
+		timestr = "";
+		if ( filter->endtime && filter->endtime > level.time ) {
+			time = ( filter->endtime - level.time ) / 1000;
+			if ( time > 100 ) {
+				timestr = va( "%0.1f mins", ( ( float )time ) / 60 );
+			} else {
+				timestr = va( "%d secs", time );
+			}
+		}
+
+		memcpy( ban, &filter->compare, sizeof( ban ) );
+		ipstr = va( "%d.%d.%d.%d", ban[0], ban[1], ban[2], ban[3] );
+		G_Printf( "%15s %10s %s\n", ipstr, timestr, filter->reason );
+	}
+	G_Printf( "--- End of list\n" );
+}
+
 static const char *entityTypeNames[] = { "ET_GENERAL",		   "ET_ITEM",
 										 "ET_PLAYER",		   "ET_MISSILE",
 										 "ET_MOVER",		   "ET_BEAM",
@@ -912,7 +944,7 @@ qboolean ConsoleCommand( void ) {
 	}
 
 	if ( Q_stricmp( cmd, "listip" ) == 0 ) {
-		trap_SendConsoleCommand( EXEC_NOW, "g_banIPs\n" );
+		Svcmd_ListIP_f();
 		return qtrue;
 	}
 

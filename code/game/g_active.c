@@ -57,7 +57,7 @@ damage values to that client for pain blends and kicks, and
 global pain sound events for all clients.
 ===============
 */
-void P_DamageFeedback( gentity_t *player ) {
+static void P_DamageFeedback( gentity_t *player ) {
 	gclient_t *client;
 	float	   count;
 	vec3_t	   angles;
@@ -226,7 +226,7 @@ void G_SetClientSound( gentity_t *ent ) {
 ClientImpacts
 ==============
 */
-void ClientImpacts( gentity_t *ent, pmove_t *pm ) {
+static void ClientImpacts( gentity_t *ent, pmove_t *pm ) {
 	int		   i, j;
 	trace_t	   trace;
 	gentity_t *other;
@@ -1199,7 +1199,10 @@ void ClientThink_real( gentity_t *ent ) {
 			break;
 		case PM_SPECTATOR:
 		case PM_ADMINSPECTATOR:
-			pm.trace = trap_TraceNoEnts;
+		case PM_LIMITEDSPECTATOR:
+			// Spectators normally go through SpectatorThink; keep this in sync as a safety net.
+			pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;
+			pm.trace	 = trap_TraceNoEnts;
 			break;
 		case PM_NOCLIP:
 			pm.tracemask = MASK_PLAYERSOLID & ~CONTENTS_BODY;

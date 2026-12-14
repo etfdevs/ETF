@@ -35,15 +35,15 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "g_local.h"
-#include "g_q3f_admin.h"
-#include "g_q3f_eventlog.h"
-#include "g_q3f_flag.h"
-#include "g_q3f_grenades.h"
 #include "g_q3f_mapents.h"
-#include "g_q3f_mapselect.h"
+#include "g_q3f_grenades.h"
+#include "g_q3f_weapon.h"
 #include "g_q3f_playerclass.h"
 #include "g_q3f_team.h"
-#include "g_q3f_weapon.h"
+#include "g_q3f_flag.h"
+#include "g_q3f_admin.h"
+#include "g_q3f_mapselect.h"
+#include "g_q3f_eventlog.h"
 
 #include "g_bot_interface.h"
 
@@ -274,6 +274,60 @@ static void G_Q3F_UpdateCvarLimits( void ) {
 }
 
 /*
+================
+G_Q3F_ParseFriendlyFire
+
+Parses numeric / text friendly fire string, converts to appropriate number
+================
+*/
+static int G_Q3F_ParseFriendlyFire( const char *ffstring ) {
+	int		 val, mask;
+	char	 buff[16];
+	char	*ptr;
+	qboolean ismirror;
+
+	// Safety check to prevent crashes if a null or empty string is passed
+	if ( !ffstring || !*ffstring ) {
+		return 0;
+	}
+
+	val = Q_atoi( ffstring );
+	if ( val ) {
+		return ( val );
+	}
+
+	mask = 0;
+	while ( *ffstring ) {
+		// Skip spaces, underscores, and hyphens
+		while ( *ffstring == ' ' || *ffstring == '_' || *ffstring == '-' ) {
+			ffstring++;
+		}
+
+		for ( ptr = buff; ( ptr - buff ) < 15 && *ffstring != ' ' && *ffstring; ptr++, ffstring++ ) {
+			*ptr = *ffstring;
+		}
+		*ptr = '\0';
+
+		ptr = buff;
+		if ( !Q_strncmp( ptr, "mirror", 6 ) ) {
+			ptr += 6;
+			ismirror = qtrue;
+		} else {
+			ismirror = qfalse;
+		}
+
+		if ( !Q_stricmp( ptr, "full" ) ) {
+			mask |= ismirror ? FF_Q3F_MIRRORFULL : FF_Q3F_FULL;
+		} else if ( !Q_stricmp( ptr, "half" ) ) {
+			mask |= ismirror ? FF_Q3F_MIRRORHALF : FF_Q3F_HALF;
+		} else if ( !Q_stricmp( ptr, "armor" ) || !Q_stricmp( ptr, "armour" ) ) {
+			mask |= ismirror ? FF_Q3F_MIRRORARMOUR : FF_Q3F_ARMOUR;
+		}
+	}
+	return ( mask );
+}
+
+/*
 =================
 G_RegisterCvars
 =================
@@ -319,6 +373,9 @@ static void G_RegisterCvars( void ) {
 	trap_SetConfigstring( CS_FORTS_CEASEFIRE, "0" );
 	level.ceaseFire = qfalse;
 
+	level.friendlyFireCount = g_friendlyFire.modificationCount;
+	level.friendlyFire		= G_Q3F_ParseFriendlyFire( g_friendlyFire.string );
+
 	// Golliwog: Set local gravity value
 	bg_evaluategravity			   = g_gravity.value;
 	level.gravityModificationCount = g_gravity.modificationCount;
@@ -327,53 +384,6 @@ static void G_RegisterCvars( void ) {
 	level.minRateModificationCount	= g_minRate.modificationCount;
 	level.minSnapsModificationCount = g_minSnaps.modificationCount;
 	G_Q3F_UpdateCvarLimits();
-}
-
-/*
-================
-G_Q3F_ParseFriendlyFire
-
-Parses numeric / text friendly fire string, converts to appropriate number
-================
-*/
-static int G_Q3F_ParseFriendlyFire( char *ffstring ) {
-	int		 val, mask;
-	char	 buff[16];
-	char	*ptr;
-	qboolean ismirror;
-
-	val = Q_atoi( ffstring );
-	if ( val ) {
-		return ( val );
-	}
-
-	mask = 0;
-	while ( *ffstring ) {
-		while ( *ffstring == ' ' || *ffstring == '_' || *ffstring == '-' ) {
-			ffstring++;
-		}
-		for ( ptr = buff; ( ptr - buff ) < 15 && *ffstring != ' ' && *ffstring; ptr++, ffstring++ ) {
-			*ptr = *ffstring;
-		}
-		*ptr = '\0';
-
-		ptr = buff;
-		if ( !Q_strncmp( ptr, "mirror", 6 ) ) {
-			ptr += 6;
-			ismirror = qtrue;
-		} else {
-			ismirror = qfalse;
-		}
-
-		if ( !Q_stricmp( ptr, "full" ) ) {
-			mask |= ismirror ? FF_Q3F_MIRRORFULL : FF_Q3F_FULL;
-		} else if ( !Q_stricmp( ptr, "half" ) ) {
-			mask |= ismirror ? FF_Q3F_MIRRORHALF : FF_Q3F_HALF;
-		} else if ( !Q_stricmp( ptr, "armor" ) || !Q_stricmp( ptr, "armour" ) ) {
-			mask |= ismirror ? FF_Q3F_MIRRORARMOUR : FF_Q3F_ARMOUR;
-		}
-	}
-	return ( mask );
 }
 
 static void G_Q3F_UpdateTeamNames( void ) {
@@ -957,7 +967,7 @@ void FORMAT_PRINTF( 1, 2 ) QDECL Com_DPrintf( const char *fmt, ... ) {
 	trap_Print( msg );
 }
 
-void QDECL FORMAT_PRINTF( 2, 3 ) Com_Error( int _level, const char *error, ... ) {
+void FORMAT_PRINTF( 2, 3 ) NORETURN QDECL Com_Error( int _level, const char *error, ... ) {
 	va_list argptr;
 	char	text[G_MAXPRINTMSG];
 
@@ -1462,6 +1472,7 @@ void ExitLevel( void ) {
 	for ( i = 0; i < g_maxclients.integer; i++ ) {
 		if ( level.clients[i].pers.connected == CON_CONNECTED ) {
 			level.clients[i].pers.connected = CON_CONNECTING;
+			trap_UnlinkEntity( &g_entities[i] );
 		}
 	}
 }
@@ -2320,7 +2331,6 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time		   = levelTime;
-	// msec = level.time - level.previousTime;
 
 	// get any cvar changes
 #ifdef PERFLOG

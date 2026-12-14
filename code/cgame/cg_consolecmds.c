@@ -1219,7 +1219,7 @@ void HudScript_ScrollDown( void ) {
 	}
 }
 
-hudCommandDef_t hudCommandList[] = {
+static const hudCommandDef_t hudCommandList[] = {
 	{ "show", &HudScript_Show },			 // group/name
 	{ "hide", &HudScript_Hide },			 // group/name
 	{ "toggle", &HudScript_Toggle },		 // group/name
