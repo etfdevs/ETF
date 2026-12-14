@@ -71,7 +71,6 @@ static void BotSendDispenserStatus( gentity_t *station );
 #define Q3F_SENTRY_BUILD_DISTANCE 50   // Distance to build from player
 #define Q3F_SENTRY_BUILD_TIME	  5000 // Milliseconds to build
 #define Q3F_SENTRY_BUILD_CELLS	  130  // Cells required to build
-#define Q3F_SENTRY_POLL_TIME	  500  // Poll five times a second
 #define Q3F_SENTRY_POSTLOCK_TIME                                                                                       \
 	1000 // Wait this long after losing a lock before returning to default pos // RR2DO2: was 3000
 #define Q3F_SENTRY_IDLE_TIME   1000
@@ -89,6 +88,7 @@ static void BotSendDispenserStatus( gentity_t *station );
 
 #define Q3F_BUILDING_REPAIR_TIME	 10000 // 10 seconds before spanner becomes invalid.
 #define Q3F_BUILDING_REPAIR_DISTANCE 50	   // 50 units distant from nearest surface.
+#define Q3F_BUILDING_MENU_DISTANCE	 80	   // Maintenance menu actions (special-key range).
 
 #define Q3F_SUPPLYSTATION_BUILD_TIME	2000  // Milliseconds to build
 #define Q3F_SUPPLYSTATION_BUILD_CELLS	100	  // Cells required to build
@@ -161,19 +161,16 @@ static qboolean G_Q3F_AttemptDismantle( gentity_t *player, gentity_t *building )
 	if ( building->parent == player ) {
 		return ( qtrue );
 	}
-	// If it's an enemy building, just dismantle
-	if ( ( other = &g_entities[building->sound1to2] ) && other->client && !G_Q3F_IsAllied( other, building->parent ) ) {
-		return ( qtrue );
-	}
 
 	player->client->sess.lastDismantleTime = level.time; // Keep a record for cheat checking
 
-	if ( building->sound1to2 >= 0 && building->sound1to2 != player->s.number &&
-		 ( other = &g_entities[building->sound1to2] ) && other->client &&
-		 other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_ENGINEER &&
-		 G_Q3F_IsAllied( other, building->parent ) ) {
-		// Already been 'marked' by another engineer, let's go.
-		return ( qtrue );
+	if ( building->sound1to2 >= 0 && building->sound1to2 < MAX_CLIENTS && building->sound1to2 != player->s.number ) {
+		other = &g_entities[building->sound1to2];
+		if ( other->client && other->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_ENGINEER &&
+			 G_Q3F_IsAllied( other, building->parent ) ) {
+			// Already been 'marked' by another engineer, let's go.
+			return ( qtrue );
+		}
 	}
 	building->sound1to2 = player->s.number; // Keep a record for later
 	return ( qfalse );
@@ -182,6 +179,9 @@ static qboolean G_Q3F_AttemptDismantle( gentity_t *player, gentity_t *building )
 static qboolean G_Q3F_SentryEnemyValid( gentity_t *ent, gentity_t *enemy ) {
 	// Returns qtrue if the specified entity is a valid enemy.
 
+	if ( !ent->parent || !ent->parent->client ) {
+		return ( qfalse );
+	}
 	if ( !enemy || !enemy->inuse || enemy->health <= 0 || !enemy->client || Q3F_IsSpectator( enemy->client ) ||
 		 enemy->client->noclip ) {
 		return ( qfalse );
@@ -246,7 +246,7 @@ void G_DumpEntityInfo( gentity_t *ent, qboolean coredump, const char *prefix, co
 		G_DumpClientInfo( ent->client, buf, "Client" );
 	}
 
-	if ( ent->activator && coredump ) {
+	if ( ent->enemy && coredump ) {
 		G_DumpEntityInfo( ent->enemy, qfalse, buf, "Enemy", qtrue );
 	}
 
@@ -272,7 +272,34 @@ void G_Q3F_SentryDie( gentity_t *sentry, gentity_t *inflictor, gentity_t *attack
 	const char *attackerName;
 	int			attackerNum;
 
+	if ( !sentry ) {
+		return;
+	}
+
 	parent = sentry->parent;
+
+	// A sentry without a live owner is invalid. Remove it without touching
+	// client state rather than dereferencing a stale parent.
+	if ( !parent || !parent->client ) {
+		if ( sentry->target_ent ) {
+			G_FreeEntity( sentry->target_ent );
+		}
+		G_FreeEntity( sentry );
+		return;
+	}
+
+	// A sentry that is still being built has no sentrycam and was never paid
+	// for, so cancel it instead of detonating it.
+	if ( !sentry->s.legsAnim ) {
+		if ( sentry->target_ent ) {
+			G_FreeEntity( sentry->target_ent );
+			sentry->target_ent = NULL;
+		}
+		if ( !G_Q3F_SentryCancel( sentry ) ) {
+			G_FreeEntity( sentry );
+		}
+		return;
+	}
 
 	if ( meansOfDeath == MOD_LAVA ) {
 		attackerNum	 = ENTITYNUM_WORLD;
@@ -341,7 +368,9 @@ void G_Q3F_SentryDie( gentity_t *sentry, gentity_t *inflictor, gentity_t *attack
 	}
 
 	// RR2DO2: kill sentrycam
-	G_FreeEntity( sentry->target_ent );
+	if ( sentry->target_ent ) {
+		G_FreeEntity( sentry->target_ent );
+	}
 	G_FreeEntity( sentry );
 
 #ifdef DREVIL_BOT_SUPPORT
@@ -362,7 +391,9 @@ static void G_Q3F_SentryPain( gentity_t *ent, gentity_t *attacker, int damage ) 
 #endif
 
 #ifdef BUILD_BOTS
-	Bot_Event_BuildableDamaged( ent->parent, ET_Q3F_SENTRY, ent );
+	if ( ent->parent && ent->parent->client ) {
+		Bot_Event_BuildableDamaged( ent->parent, ET_Q3F_SENTRY, ent );
+	}
 	Bot_Event_SendSentryStatsToBot( ent );
 #endif
 
@@ -376,12 +407,7 @@ static void G_Q3F_SentryPain( gentity_t *ent, gentity_t *attacker, int damage ) 
 	G_Q3F_UpdateEngineerStats( ent->parent );
 }
 
-#ifdef BUILD_BOTS
-int G_Q3F_SentryMaxHealth( int sentlevel )
-#else
-static int G_Q3F_SentryMaxHealth( int sentlevel )
-#endif
-{
+int G_Q3F_SentryMaxHealth( int sentlevel ) {
 	switch ( sentlevel ) {
 		case 1:
 			return ( 150 );
@@ -389,19 +415,12 @@ static int G_Q3F_SentryMaxHealth( int sentlevel )
 			return ( 180 );
 		case 3:
 			return ( 200 );
-		case 4:
-			return ( 250 );
 		default:
 			return ( 0 );
 	}
 }
 
-#ifdef BUILD_BOTS
-int G_Q3F_SentryMaxShells( int sentlevel )
-#else
-static int G_Q3F_SentryMaxShells( int sentlevel )
-#endif
-{
+int G_Q3F_SentryMaxShells( int sentlevel ) {
 	switch ( sentlevel ) {
 		case 1:
 			return ( 100 );
@@ -409,8 +428,6 @@ static int G_Q3F_SentryMaxShells( int sentlevel )
 			return ( 120 );
 		case 3:
 			return ( 150 );
-		case 4:
-			return ( 180 );
 		default:
 			return ( 0 );
 	}
@@ -462,15 +479,55 @@ static void G_Q3F_SentryFinishBuild( gentity_t *ent ) {
 	VectorCopy( ent->r.currentOrigin, ent->target_ent->s.origin2 );
 }
 
+static qboolean G_Q3F_FindGroundOrigin( gentity_t *ent, const vec3_t origin, const vec3_t mins, const vec3_t maxs,
+										vec3_t outOrigin ) {
+	// Find a clear ground position for a buildable. The caller has already
+	// checked reachability to the aim point; this handles the ground probe,
+	// embedding and final visibility check. Forcefields always block here.
+	// outOrigin may alias origin; it is only written on success.
+
+	static const float groundOffsets[] = { 32.0f, 0.25f, 48.0f };
+	trace_t			   trace;
+	vec3_t			   tracestart, traceend, candidate;
+	int				   index;
+
+	for ( index = 0; index < ( int )ARRAY_LEN( groundOffsets ); index++ ) {
+		VectorCopy( origin, tracestart );
+		tracestart[2] += groundOffsets[index] + mins[2];
+		VectorCopy( origin, traceend );
+		traceend[2] += groundOffsets[index] - 64.0f + mins[2];
+
+		G_Q3F_ForceFieldTrace( &trace, tracestart, mins, maxs, traceend, ent->s.number, MASK_PLAYERSOLID );
+		if ( trace.fraction == 1 || trace.entityNum < MAX_CLIENTS ) {
+			continue; // No ground, or landed on a player
+		}
+
+		VectorCopy( trace.endpos, candidate );
+
+		G_Q3F_ForceFieldTrace( &trace, candidate, mins, maxs, candidate, ENTITYNUM_NONE, MASK_PLAYERSOLID );
+		if ( trace.startsolid || trace.fraction < 1 ) {
+			continue; // Embedded in something
+		}
+
+		VectorCopy( trace.endpos, candidate );
+		G_Q3F_ForceFieldTrace( &trace, ent->r.currentOrigin, NULL, NULL, candidate, ent->s.number, MASK_PLAYERSOLID );
+		if ( trace.startsolid || trace.fraction < 1 ) {
+			continue; // No longer visible to the builder
+		}
+
+		VectorCopy( candidate, outOrigin );
+		return ( qtrue );
+	}
+
+	return ( qfalse );
+}
+
 void G_Q3F_SentryBuild( gentity_t *ent ) {
 	// Check a sentry can be built, then start building.
 
-	vec3_t				  origin, tracestart, traceend, sentrymin;
-	trace_t				  trace;
-	int					  index;
-	float				  traceoffset;
-	gentity_t			 *sentry;
-	bg_q3f_playerclass_t *cls;
+	vec3_t	   origin, tracestart, traceend, sentrymin;
+	trace_t	   trace;
+	gentity_t *sentry;
 
 	if ( !ent->client || ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
 		return;
@@ -488,16 +545,8 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 			Bot_Event_Build_AlreadyBuilt( ent, ET_Q3F_SENTRY );
 #endif
 			trap_SendServerCommand( ent->s.number, "print \"You can only build one autosentry at a time.\n\"" );
-		} else {
-#ifdef BUILD_BOTS
-			Bot_Event_BuildCancelled( ent, ET_Q3F_SENTRY );
-#endif
+		} else if ( G_Q3F_SentryCancel( ent->client->sentry ) ) {
 			trap_SendServerCommand( ent->s.number, "print \"You have stopped building.\n\"" );
-			ent->client->ps.ammo[AMMO_CELLS] += Q3F_SENTRY_BUILD_CELLS;
-			cls = BG_Q3F_GetClass( &ent->client->ps );
-			if ( ent->client->ps.ammo[AMMO_CELLS] > cls->maxammo_cells ) {
-				ent->client->ps.ammo[AMMO_CELLS] = cls->maxammo_cells;
-			}
 		}
 		return;
 	}
@@ -529,49 +578,8 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 	}
 	origin[2] -= Q3F_SENTRY_AIM_HEIGHT + bg_q3f_classlist[Q3F_CLASS_ENGINEER]->mins[2];
 
-	// Work out the start and end points (so we can set the sentry on the ground)
-	for ( index = 0; index < 3; index++ ) {
-		switch ( index ) {
-			case 0:
-				traceoffset = 32.0f;
-				break;
-			case 1:
-				traceoffset = 0.25f;
-				break;
-			case 2:
-				traceoffset = 48.0f;
-				break;
-		}
-		VectorCopy( origin, tracestart );
-		tracestart[2] += traceoffset + q3f_sentry_min[2];
-		VectorCopy( origin, traceend );
-		traceend[2] += traceoffset - 64.f + q3f_sentry_min[2];
-
-		G_Q3F_ForceFieldTrace( &trace, tracestart, q3f_sentry_min, q3f_sentry_max, traceend, ent->s.number,
-							   MASK_PLAYERSOLID );
-		if ( trace.fraction == 1 || /*trace.startsolid ||*/ trace.entityNum <
-										MAX_CLIENTS ) { //|| trace.startsolid )	// We never hit land, got wedged into
-														// something, or landed on a player
-			continue;
-		}
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldExtTrace( &trace, origin, q3f_sentry_min, q3f_sentry_max, origin, ENTITYNUM_NONE, ent->s.number,
-								  MASK_PLAYERSOLID );
-		if ( trace.startsolid ) { // We're embedded in something
-			continue;
-		}
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldTrace( &trace, ent->r.currentOrigin, NULL, NULL, origin, ent->s.number, MASK_PLAYERSOLID );
-		if ( trace.startsolid || trace.fraction < 1 ) { // We're no longer visible to the engineer
-			continue;
-		}
-
-		break;
-	}
-	if ( index >= 3 ) {
-		// We failed. Give up.
+	// Find a clear ground position for the sentry.
+	if ( !G_Q3F_FindGroundOrigin( ent, origin, q3f_sentry_min, q3f_sentry_max, origin ) ) {
 		trap_SendServerCommand( ent->s.number, "print \"You cannot build an autosentry here.\n\"" );
 #ifdef BUILD_BOTS
 		Bot_Event_Build_CantBuild( ent, ET_Q3F_SENTRY );
@@ -579,8 +587,8 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 		return;
 	}
 
-	VectorAdd( trace.endpos, q3f_sentry_min, tracestart );
-	VectorAdd( trace.endpos, q3f_sentry_max, traceend );
+	VectorAdd( origin, q3f_sentry_min, tracestart );
+	VectorAdd( origin, q3f_sentry_max, traceend );
 	if ( G_Q3F_NoBuildCheck( tracestart, traceend, ent->client->sess.sessionTeam, Q3F_NOBUILD_AUTOSENTRY ) ) {
 		trap_SendServerCommand( ent->s.number, "print \"You cannot build an autosentry here.\n\"" );
 #ifdef BUILD_BOTS
@@ -620,7 +628,6 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 	sentry->last_move_time = level.time;
 
 	// And position it
-	VectorCopy( trace.endpos, origin );
 	origin[2] -= q3f_sentry_min[2];
 	G_SetOrigin( sentry, origin );
 	sentry->s.pos.trType	  = TR_GRAVITY;
@@ -666,8 +673,8 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 }
 
 qboolean G_Q3F_SentryCancel( gentity_t *sentry ) {
-	if ( sentry && !sentry->s.legsAnim && sentry->s.eType == ET_Q3F_SENTRY &&
-		 sentry->parent->client->sentry == sentry ) {
+	if ( sentry && !sentry->s.legsAnim && sentry->s.eType == ET_Q3F_SENTRY && sentry->parent &&
+		 sentry->parent->client && sentry->parent->client->sentry == sentry ) {
 #ifdef BUILD_BOTS
 		Bot_Event_BuildCancelled( sentry->parent, ET_Q3F_SENTRY );
 #endif
@@ -693,6 +700,11 @@ gentity_t *G_Q3F_CheckSentryUpgradeable( gentity_t *player, int sentrynum, qbool
 	gentity_t *sentry;
 	vec3_t	   vec;
 
+	// sentrynum comes straight from client commands; keep it inside g_entities.
+	if ( !player || !player->client || sentrynum < 0 || sentrynum >= MAX_GENTITIES ) {
+		return ( NULL );
+	}
+
 	sentry = sentrynum ? &g_entities[sentrynum] : player->client->repairEnt;
 	if ( !sentry || !sentry->inuse || sentry->s.eType != ET_Q3F_SENTRY || sentry->health <= 0 ) {
 		return ( NULL ); // Not a sentry
@@ -712,7 +724,7 @@ gentity_t *G_Q3F_CheckSentryUpgradeable( gentity_t *player, int sentrynum, qbool
 		VectorCopy( player->client->ps.origin, vec );
 		vec[2] += player->client->ps.viewheight;
 		VectorSubtract( vec, sentry->r.currentOrigin, vec );
-		if ( SQRTFAST( vec[0] * vec[0] + vec[1] * vec[1] ) > Q3F_BUILDING_REPAIR_DISTANCE ||
+		if ( SQRTFAST( vec[0] * vec[0] + vec[1] * vec[1] ) > Q3F_BUILDING_MENU_DISTANCE ||
 			 player->r.absmin[2] - sentry->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ||
 			 sentry->r.absmin[2] - player->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ) {
 			return ( NULL );
@@ -773,6 +785,9 @@ void G_Q3F_SentryRepair( gentity_t *player, int sentrynum ) {
 	}
 
 	cells = ( G_Q3F_SentryMaxHealth( sentry->s.legsAnim ) + 4 - sentry->health ) / 5;
+	if ( cells < 0 ) {
+		cells = 0;
+	}
 	if ( cells > player->client->ps.ammo[AMMO_CELLS] ) {
 		cells = player->client->ps.ammo[AMMO_CELLS];
 	}
@@ -799,9 +814,15 @@ void G_Q3F_SentryRefill( gentity_t *player, int sentrynum ) {
 	}
 
 	available = player->client->ps.ammo[AMMO_SHELLS] - Q3F_GetClipValue( WP_SUPERSHOTGUN, &player->client->ps );
-	ammo	  = ( available >= 40 ) ? 40 : available;
+	if ( available < 0 ) {
+		available = 0;
+	}
+	ammo = ( available >= 40 ) ? 40 : available;
 	if ( ( ammo + sentry->s.otherEntityNum ) > G_Q3F_SentryMaxShells( sentry->s.legsAnim ) ) {
 		ammo = G_Q3F_SentryMaxShells( sentry->s.legsAnim ) - sentry->s.otherEntityNum;
+	}
+	if ( ammo < 0 ) {
+		ammo = 0;
 	}
 	player->client->ps.ammo[AMMO_SHELLS] -= ammo;
 	sentry->s.otherEntityNum += ammo;
@@ -809,9 +830,15 @@ void G_Q3F_SentryRefill( gentity_t *player, int sentrynum ) {
 	if ( sentry->s.legsAnim >= 3 ) {
 		available = player->client->ps.ammo[AMMO_ROCKETS];
 		max		  = 20;
-		ammo	  = ( available >= max ) ? max : available;
+		if ( available < 0 ) {
+			available = 0;
+		}
+		ammo = ( available >= max ) ? max : available;
 		if ( ( ammo + sentry->s.otherEntityNum2 ) > max ) {
 			ammo = max - sentry->s.otherEntityNum2;
+		}
+		if ( ammo < 0 ) {
+			ammo = 0;
 		}
 		player->client->ps.ammo[AMMO_ROCKETS] -= ammo;
 		sentry->s.otherEntityNum2 += ammo;
@@ -841,216 +868,6 @@ static void G_Q3F_SentryRotate( gentity_t *player, int sentrynum, int angle ) {
 
 	player->client->repairEnt = NULL;
 }
-
-#ifdef SENTRY_MOVE
-static void G_Q3F_SentryPlrMove( gentity_t *player, int sentrynum ) {
-	// Repair the specified sentry (or else pick one in range)
-
-	gentity_t *sentry;
-	vec3_t	   sentrymin, origin;
-
-	sentry = G_Q3F_CheckSentryUpgradeable( player, sentrynum, qtrue, qtrue );
-	if ( !sentry || !sentry->s.legsAnim /*|| sentry->sound2to1 || player != sentry->parent*/ ) {
-		return;
-	}
-
-	// RR2DO2: kill sentrycam
-	G_FreeEntity( sentry->target_ent );
-
-	player->client->ps.stats[STAT_Q3F_FLAGS] |= ( 1 << FL_Q3F_MOVING );
-	sentry->takedamage = qfalse;
-	sentry->clipmask   = 0; // CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
-	sentry->r.contents = 0; // CONTENTS_BODY | CONTENTS_PLAYERCLIP;
-
-	sentry->sound2to1 = 1;
-
-	// Set the angles.
-	sentry->s.angles[YAW]	= AngleNormalize360( player->client->ps.viewangles[YAW] );
-	sentry->s.angles[PITCH] = 0;
-	sentry->s.angles[ROLL]	= 0;
-	SnapVector( sentry->s.angles );
-	// And the current angles.
-	VectorCopy( sentry->s.angles, sentry->s.apos.trBase );
-	sentry->s.apos.trType = TR_INTERPOLATE;
-
-	// Get the sentry origin
-	VectorClear( sentrymin );
-	sentrymin[YAW] = player->client->ps.viewangles[YAW];
-	AngleVectors( sentrymin, origin, NULL, NULL );
-	VectorScale( origin, Q3F_SENTRY_BUILD_DISTANCE, origin );
-	VectorAdd( player->r.currentOrigin, origin, origin );
-	// origin[2] += Q3F_SENTRY_AIM_HEIGHT + bg_q3f_classlist[Q3F_CLASS_ENGINEER]->mins[2];
-
-	// And position it
-	// VectorCopy( trace.endpos, origin );
-	// origin[2] -= q3f_sentry_min[2];
-	G_SetOrigin( sentry, origin );
-	trap_LinkEntity( sentry );
-
-	/*sentry->s.angles[YAW] = AngleNormalize360( sentry->s.angles[YAW] + angle );
-#ifdef BUILD_BOTS
-	Bot_Event_SentryAimed( sentry->parent, sentry, sentry->s.angles );
-#endif
-	//Give it slightly longer timestamp so it doesn't go idle around too fast
-	sentry->timestamp = level.time + Q3F_SENTRY_IDLE_TIME*2;
-	VectorCopy( sentry->s.angles, sentry->movedir );
-	sentry->damage = 0;
-
-	player->client->repairEnt = NULL;*/
-}
-#endif
-
-#if 0
-void G_Q3F_SentryAttemptPlace( gentity_t *player )
-{
-	// Get the sentry origin
-	VectorClear( sentrymin );
-	sentrymin[YAW] = ent->client->ps.viewangles[YAW];
-	AngleVectors( sentrymin, origin, NULL, NULL );
-	VectorScale( origin, Q3F_SENTRY_BUILD_DISTANCE, origin );
-	VectorAdd( ent->r.currentOrigin, origin, origin );
-	origin[2] += Q3F_SENTRY_AIM_HEIGHT + bg_q3f_classlist[Q3F_CLASS_ENGINEER]->mins[2];
-
-	// Try to check the engineer can actually 'reach' that area.
-	G_Q3F_ForceFieldTrace( &trace, ent->r.currentOrigin, NULL, NULL, origin, ent->s.number, MASK_PLAYERSOLID );
-	if( trace.startsolid || trace.fraction < 1 )
-	{
-		trap_SendServerCommand( ent->s.number, "print \"You cannot place an autosentry here.\n\"" );
-#ifdef BUILD_BOTS
-		Bot_Event_Build_CantBuild( ent, ET_Q3F_SENTRY );
-#endif
-		return;						// Something got in the way
-	}
-	origin[2] -= Q3F_SENTRY_AIM_HEIGHT + bg_q3f_classlist[Q3F_CLASS_ENGINEER]->mins[2];
-
-		// Work out the start and end points (so we can set the sentry on the ground)
-	for( index = 0; index < 3; index++ )
-	{
-		switch( index )
-		{
-			case 0: traceoffset = 32;	break;
-			case 1: traceoffset = 0.25;	break;
-			case 2:	traceoffset	= 48;	break;
-		}
-		VectorCopy( origin, tracestart );
-		tracestart[2] += traceoffset + q3f_sentry_min[2];
-		VectorCopy( origin, traceend );
-		traceend[2] += traceoffset - 64 + q3f_sentry_min[2];
-
-		G_Q3F_ForceFieldTrace( &trace, tracestart, q3f_sentry_min, q3f_sentry_max, traceend, ent->s.number, MASK_PLAYERSOLID );
-		if( trace.fraction == 1 || /*trace.startsolid ||*/ trace.entityNum < MAX_CLIENTS )//|| trace.startsolid )	// We never hit land, got wedged into something, or landed on a player
-			continue;
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldExtTrace( &trace, origin, q3f_sentry_min, q3f_sentry_max, origin, ENTITYNUM_NONE, ent->s.number, MASK_PLAYERSOLID );
-		if( trace.startsolid )				// We're embedded in something
-			continue;
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldTrace( &trace, ent->r.currentOrigin, NULL, NULL, origin, ent->s.number, MASK_PLAYERSOLID );
-		if( trace.startsolid || trace.fraction < 1 )				// We're no longer visible to the engineer
-			continue;
-
-		break;
-	}
-	if( index >= 3 )
-	{
-		// We failed. Give up.
-		trap_SendServerCommand( ent->s.number, "print \"You cannot build an autosentry here.\n\"" );
-#ifdef BUILD_BOTS
-		Bot_Event_Build_CantBuild( ent, ET_Q3F_SENTRY );
-#endif
-		return;
-	}
-
-	VectorAdd( trace.endpos, q3f_sentry_min, tracestart );
-	VectorAdd( trace.endpos, q3f_sentry_max, traceend );
-	if( G_Q3F_NoBuildCheck( tracestart, traceend, ent->client->sess.sessionTeam, Q3F_NOBUILD_AUTOSENTRY ) )
-	{
-		trap_SendServerCommand( ent->s.number, "print \"You cannot build an autosentry here.\n\"" );
-#ifdef BUILD_BOTS
-		Bot_Event_Build_CantBuild( ent, ET_Q3F_SENTRY );
-#endif
-		return;
-	}
-
-	if( G_Q3F_NoAnnoyCheck( tracestart, traceend, ent->client->sess.sessionTeam, Q3F_NOANNOY_BUILDING ) )
-	{
-		trap_SendServerCommand( ent->s.number, "print \"You cannot build an autosentry here.\n\"" );
-#ifdef BUILD_BOTS
-		Bot_Event_Build_CantBuild( ent, ET_Q3F_SENTRY );
-#endif
-		return;
-	}
-
-	// Now we have a position, initialise it.
-	sentry = G_Spawn();
-	sentry->classname	= "autosentry";
-	sentry->s.eType		= ET_Q3F_SENTRY;		// Sentry has custom rendering
-	sentry->s.legsAnim	= 0;					// Sentry level (0 means building)
-	sentry->s.time		= level.time;			// Time building started.
-	// Set the angles.
-	sentry->s.angles[YAW]	= AngleNormalize360( ent->client->ps.viewangles[YAW] - 180 );
-	sentry->s.angles[PITCH]	= 0;
-	sentry->s.angles[ROLL]	= 0;
-	SnapVector( sentry->s.angles );
-	// And the current angles.
-	VectorCopy( sentry->s.angles, sentry->s.apos.trBase );
-	sentry->s.apos.trType = TR_INTERPOLATE;
-	// And the think.
-	sentry->die			= G_Q3F_SentryDie;
-	sentry->pain		= G_Q3F_SentryPain;
-	sentry->free		= G_Q3F_ClearBurnsOnTarget;
-	sentry->think		= G_Q3F_SentryFinishBuild;
-	sentry->nextthink	= level.time + Q3F_SENTRY_BUILD_TIME;
-	sentry->last_move_time = level.time;
-
-	// And position it
-	VectorCopy( trace.endpos, origin );
-	origin[2] -= q3f_sentry_min[2];
-	G_SetOrigin( sentry, origin );
-	sentry->s.pos.trType = TR_GRAVITY;
-	sentry->s.pos.trTime = level.time;
-	sentry->s.groundEntityNum = ENTITYNUM_NONE;
-
-	sentry->parent = ent;
-	sentry->r.ownerNum = ENTITYNUM_NONE;	// Nobody 'owns' this as far as physics are concerned
-	sentry->s.clientNum = ent->s.number;	// But we still need to know for ID purposes
-	VectorCopy( q3f_sentry_min, sentry->r.mins );
-	VectorCopy( q3f_sentry_max, sentry->r.maxs );
-	sentry->clipmask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
-	sentry->r.contents = CONTENTS_BODY | CONTENTS_PLAYERCLIP;
-	sentry->physicsObject = qtrue;
-	trap_LinkEntity( sentry );
-
-	ent->client->sentry = sentry;
-	ent->client->ps.stats[STAT_Q3F_FLAGS] |= (1 << FL_Q3F_BUILDING);
-	ent->client->buildTime = level.time + Q3F_SENTRY_BUILD_TIME;
-
-	// We set these NOW so that ID can't come up wrong when a sentry is first build
-	sentry->s.otherEntityNum = 50;				// Initial shell count
-	sentry->s.otherEntityNum2 = 0;				// Inital rocket count
-	sentry->health = G_Q3F_SentryMaxHealth( 1 );
-	sentry->sound1to2 = -1;						// Engineers wishing to dismantle
-
-	G_AddEvent( sentry, EV_SENTRY_BUILD, 0);
-
-/*#ifdef BUILD_BOTS
-	Bot_Event_SentryBuilding( ent, sentry );
-#endif
-
-#ifdef DREVIL_BOT_SUPPORT
-	{
-		BotUserData data;
-		data.m_DataType = dtEntity;
-		data.udata.m_Entity = sentry;
-		Bot_Interface_SendEvent(ETF_MESSAGE_SENTRY_BUILDING, ent->s.number, 0, 0, &data);
-	}
-#endif*/
-
-	trap_SendServerCommand( ent->s.number, "print \"Placing autosentry...\n\"" );
-}
-#endif
 
 static void G_Q3F_SentryDismantle( gentity_t *player, int sentrynum ) {
 	// Dismantle the specified sentry and reclaim cells
@@ -1088,8 +905,8 @@ static void G_Q3F_SentryDismantle( gentity_t *player, int sentrynum ) {
 		trap_SendServerCommand( player->s.number,
 								va( "print \"You have dismantled %s^7's autosentry, and recovered %d cells.\n\"",
 									sentry->parent->client->pers.netname, cells ) );
-		trap_SendServerCommand(
-			player->s.number, va( "print \"%s^7 has dismantled your autosentry!\n\"", player->client->pers.netname ) );
+		trap_SendServerCommand( sentry->parent->s.number, va( "print \"%s^7 has dismantled your autosentry!\n\"",
+															  player->client->pers.netname ) );
 	}
 	player->client->ps.ammo[AMMO_CELLS] += cells;
 
@@ -1100,7 +917,9 @@ static void G_Q3F_SentryDismantle( gentity_t *player, int sentrynum ) {
 				 player->s.number, player->client->pers.netname, sentry->parent->client->pers.netname );
 
 	// RR2DO2: kill sentrycam
-	G_FreeEntity( sentry->target_ent );
+	if ( sentry->target_ent ) {
+		G_FreeEntity( sentry->target_ent );
+	}
 
 	G_FreeEntity( sentry );
 	player->client->repairEnt = NULL;
@@ -1220,7 +1039,7 @@ static void G_Q3F_Sentry_RocketFire( gentity_t *ent, AimBlock_t *aim ) {
 	bolt->s.pos.trType = TR_LINEAR;
 	bolt->s.pos.trTime = level.time - MISSILE_PRESTEP_TIME; // move a bit on the very first frame
 	VectorCopy( start, bolt->s.pos.trBase );
-	VectorScale( forward, 900, bolt->s.pos.trDelta );
+	VectorScale( forward, PROJ_SPEED_SGROCKET, bolt->s.pos.trDelta );
 	SnapVector( bolt->s.pos.trDelta ); // save net bandwidth
 	VectorCopy( start, bolt->r.currentOrigin );
 
@@ -1344,6 +1163,12 @@ static void G_Q3F_SentryMove( gentity_t *ent ) {
 	trace_t	   tr;
 	vec3_t	   origin;
 	gentity_t *ground = &g_entities[ent->s.groundEntityNum];
+	int		   ownerNum;
+
+	// The owner should always be a live client, but keep the forcefield trace
+	// safe if a script has detached the buildable from its owner.
+	ownerNum = ( ent->parent && ent->parent->client ) ? ent->parent->s.number : ENTITYNUM_NONE;
+
 	// Are we falling
 	if ( ent->s.groundEntityNum == ENTITYNUM_NONE ) {
 		BG_EvaluateTrajectory( &ent->s.pos, level.time, origin );
@@ -1366,8 +1191,8 @@ static void G_Q3F_SentryMove( gentity_t *ent ) {
 		VectorCopy( ent->r.currentOrigin, origin );
 		origin[2]--;
 	}
-	G_Q3F_ForceFieldExtTrace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, ent->s.number,
-							  ent->parent->s.number, MASK_PLAYERSOLID );
+	G_Q3F_ForceFieldExtTrace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, ent->s.number, ownerNum,
+							  MASK_PLAYERSOLID );
 	VectorCopy( tr.endpos, ent->r.currentOrigin );
 	if ( tr.startsolid ) {
 		// Stop all movement and go down slowly
@@ -1446,39 +1271,17 @@ void G_Q3F_RunSentry( gentity_t *ent ) {
 	AimBlock_t aim;
 	int		   activegun = -1, spinleft;
 
-#ifdef SENTRY_MOVE
-	if ( ent->sound2to1 && ent->parent ) {
-		vec3_t sentrymin, origin;
-		// Set the angles.
-		ent->s.angles[YAW]	 = AngleNormalize360( ent->parent->client->ps.viewangles[YAW] );
-		ent->s.angles[PITCH] = 0;
-		ent->s.angles[ROLL]	 = 0;
-		SnapVector( ent->s.angles );
-		// And the current angles.
-		VectorCopy( ent->s.angles, ent->s.apos.trBase );
-		ent->s.apos.trType = TR_INTERPOLATE;
-
-		// Get the sentry origin
-		VectorClear( sentrymin );
-		sentrymin[YAW] = ent->parent->client->ps.viewangles[YAW];
-		AngleVectors( sentrymin, origin, NULL, NULL );
-		VectorScale( origin, Q3F_SENTRY_BUILD_DISTANCE, origin );
-		VectorAdd( ent->parent->r.currentOrigin, origin, origin );
-		// origin[2] += Q3F_SENTRY_AIM_HEIGHT + bg_q3f_classlist[Q3F_CLASS_ENGINEER]->mins[2];
-
-		// And position it
-		// VectorCopy( trace.endpos, origin );
-		// origin[2] -= q3f_sentry_min[2];
-		G_SetOrigin( ent, origin );
-		trap_LinkEntity( ent );
-		return;
-	}
-#endif
 	// If we have an enemy, and we want to fire, fire off the correct weapon.
 	G_Q3F_SentryMove( ent );
 
 	// bogus: sentries can be destroyed in move (eg drop in lava/slime)
 	if ( !ent->inuse ) {
+		return;
+	}
+
+	// Detached sentries have no client to read stats or powerups from.
+	if ( !ent->parent || !ent->parent->client ) {
+		G_Q3F_SentryDie( ent, NULL, NULL, 0, 0 );
 		return;
 	}
 
@@ -1498,6 +1301,7 @@ void G_Q3F_RunSentry( gentity_t *ent ) {
 		return;
 	}
 	/* Prepare aiming */
+	aim.realowner = ent->parent->s.number; // Forcefields use the owner's criteria
 	VectorCopy( ent->r.currentOrigin, aim.origin );
 	aim.origin[2] += Q3F_SENTRY_AIM_HEIGHT;
 	if ( level.ceaseFire ) {
@@ -1702,7 +1506,9 @@ void G_Q3F_RunSentry( gentity_t *ent ) {
 	VectorCopy( ent->s.apos.trBase, ent->r.currentAngles );
 	// RR2DO2: update sentrycam
 	if ( ent->target_ent ) {
-		VectorCopy( g_entities[ent->s.clientNum].r.currentOrigin, ent->target_ent->r.currentOrigin );
+		// Keep the cam entity linked at the owner so their snapshots receive it;
+		// origin2 points at the sentry for the portal PVS merge.
+		VectorCopy( ent->parent->r.currentOrigin, ent->target_ent->r.currentOrigin );
 		VectorCopy( ent->r.currentOrigin, ent->target_ent->s.origin2 );
 		VectorCopy( ent->s.pos.trBase, ent->target_ent->s.pos.trBase );
 		VectorCopy( ent->s.pos.trDelta, ent->target_ent->s.pos.trDelta );
@@ -1723,7 +1529,7 @@ void G_Q3F_RunSentry( gentity_t *ent ) {
 **	SupplyStation handling
 */
 
-static int G_Q3F_SupplyStationMaxHealth( int supplevel ) {
+int G_Q3F_SupplyStationMaxHealth( int supplevel ) {
 	switch ( supplevel ) {
 		case 1:
 			return ( 150 );
@@ -1731,8 +1537,6 @@ static int G_Q3F_SupplyStationMaxHealth( int supplevel ) {
 			return ( 180 );
 		case 3:
 			return ( 220 );
-		case 4:
-			return ( 250 );
 		default:
 			return ( 0 );
 	}
@@ -1744,6 +1548,12 @@ void G_Q3F_RunSupplystation( gentity_t *ent ) {
 	ent->s.torsoAnim = ent->health; // Client-side copy for ID purposes
 
 	if ( !ent->inuse ) {
+		return;
+	}
+
+	// Detached stations have no client to update stats or regen for.
+	if ( !ent->parent || !ent->parent->client ) {
+		G_Q3F_SupplyStationDie( ent, NULL, NULL, 0, 0 );
 		return;
 	}
 
@@ -1764,6 +1574,21 @@ void G_Q3F_SupplyStationDie( gentity_t *supplystation, gentity_t *inflictor, gen
 	}
 
 	parent = supplystation->parent;
+
+	// A supply station without a live owner is invalid; remove it cleanly.
+	if ( !parent || !parent->client ) {
+		G_FreeEntity( supplystation );
+		return;
+	}
+
+	// An unfinished station was never paid for; cancel it instead of
+	// detonating it.
+	if ( !supplystation->s.legsAnim ) {
+		if ( !G_Q3F_SupplyStationCancel( supplystation ) ) {
+			G_FreeEntity( supplystation );
+		}
+		return;
+	}
 
 #ifdef DREVIL_BOT_SUPPORT
 	if ( attacker && parent ) {
@@ -1861,7 +1686,9 @@ static void G_Q3F_SupplyStationPain( gentity_t *ent, gentity_t *attacker, int da
 	ent->s.otherEntityNum = ent->health;
 
 #ifdef BUILD_BOTS
-	Bot_Event_BuildableDamaged( ent->parent, ET_Q3F_SUPPLYSTATION, ent );
+	if ( ent->parent && ent->parent->client ) {
+		Bot_Event_BuildableDamaged( ent->parent, ET_Q3F_SUPPLYSTATION, ent );
+	}
 	Bot_Event_SendSupplyStatsToBot( ent );
 #endif
 	// BotSendDispenserStatus(ent);
@@ -2016,6 +1843,8 @@ static void G_Q3F_SupplyStationThink( gentity_t *supplystation ) {
 		// set health
 		supplystation->s.otherEntityNum = supplystation->health;
 
+		trap_SendServerCommand( supplystation->parent->s.number, "print \"Your supply station is complete.\n\"" );
+
 #ifdef BUILD_BOTS
 		Bot_Event_DispenserBuilt( supplystation->parent, supplystation );
 		Bot_Event_SendSupplyStatsToBot( supplystation );
@@ -2036,9 +1865,14 @@ static void G_Q3F_SupplyStationThink( gentity_t *supplystation ) {
 	supplystation->nextthink = level.time + FRAMETIME;
 }
 
-gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean rangecheck ) {
+gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean checkforRepairent, qboolean rangecheck ) {
 	gentity_t *supplystation;
 	vec3_t	   vec;
+
+	// suppnum comes straight from client commands; keep it inside g_entities.
+	if ( !player || !player->client || suppnum < 0 || suppnum >= MAX_GENTITIES ) {
+		return ( NULL );
+	}
 
 	supplystation = suppnum ? &g_entities[suppnum] : player->client->repairEnt;
 	if ( !supplystation || !supplystation->inuse || supplystation->s.eType != ET_Q3F_SUPPLYSTATION ||
@@ -2048,15 +1882,20 @@ gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean ra
 	if ( !supplystation->s.legsAnim ) {
 		return ( NULL ); // Not yet built
 	}
-	//	if( supplystation != player->client->repairEnt || player->client->repairTime < level.time +
-	// Q3F_BUILDING_REPAIR_TIME ) 		return( NULL );
-	VectorCopy( player->client->ps.origin, vec );
-	vec[2] += player->client->ps.viewheight;
-	VectorSubtract( vec, supplystation->r.currentOrigin, vec );
-	if ( sqrt( vec[0] * vec[0] + vec[1] * vec[1] ) > Q3F_BUILDING_REPAIR_DISTANCE ||
-		 player->r.absmin[2] - supplystation->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ||
-		 supplystation->r.absmin[2] - player->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ) {
+	if ( checkforRepairent && ( supplystation != player->client->repairEnt ||
+								level.time > player->client->repairTime + Q3F_BUILDING_REPAIR_TIME ) ) {
 		return ( NULL );
+	}
+
+	if ( rangecheck ) {
+		VectorCopy( player->client->ps.origin, vec );
+		vec[2] += player->client->ps.viewheight;
+		VectorSubtract( vec, supplystation->r.currentOrigin, vec );
+		if ( sqrt( vec[0] * vec[0] + vec[1] * vec[1] ) > Q3F_BUILDING_REPAIR_DISTANCE ||
+			 player->r.absmin[2] - supplystation->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ||
+			 supplystation->r.absmin[2] - player->r.absmax[2] > 0.5 * Q3F_BUILDING_REPAIR_DISTANCE ) {
+			return ( NULL );
+		}
 	}
 	return ( supplystation );
 
@@ -2099,7 +1938,18 @@ void G_Q3F_Supply_Command( gentity_t *player ) {
 	trap_Argv( 2, buff, sizeof( buff ) );
 	suppnum = Q_atoi( buff );
 
-	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qtrue );
+	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse, qtrue );
+#ifdef BUILD_BOTS
+	if ( player && player->client && ( player->r.svFlags & SVF_BOT ) && g_mapentDebug.integer ) {
+		if ( !supplystation ) {
+			G_Printf( "[supply] bot %s station %d invalid or out of range\n", player->client->pers.netname, suppnum );
+		} else {
+			G_Printf( "[supply] bot %s station %d level=%d cells=%d shells=%d\n", player->client->pers.netname, suppnum,
+					  supplystation->s.legsAnim, ( int )supplystation->s.angles2[0],
+					  ( int )supplystation->s.origin2[0] );
+		}
+	}
+#endif
 	if ( !supplystation ) {
 		return;
 	}
@@ -2238,6 +2088,18 @@ void G_Q3F_Supply_Command( gentity_t *player ) {
 	} else {
 		trap_SendServerCommand( player->s.number, "print \"Usage: supply ammo|armor|grenade\n\"" );
 	}
+
+#ifdef BUILD_BOTS
+	if ( player && player->client && ( player->r.svFlags & SVF_BOT ) && g_mapentDebug.integer ) {
+		G_Printf( "[supply] bot %s request %s station %d gotammo=%d\n", player->client->pers.netname, buff, suppnum,
+				  gotammo );
+	}
+#endif
+}
+
+static qboolean G_Q3F_SupplyStationOperable( gentity_t *player, gentity_t *supplystation ) {
+	// Only the owner or an ally may upgrade, repair or dismantle a station.
+	return ( supplystation->parent == player || G_Q3F_IsAllied( player, supplystation->parent ) );
 }
 
 void G_Q3F_SupplyStationUpgrade( gentity_t *player, int suppnum ) {
@@ -2245,8 +2107,11 @@ void G_Q3F_SupplyStationUpgrade( gentity_t *player, int suppnum ) {
 
 	gentity_t *supplystation;
 
-	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse );
+	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse, qfalse );
 	if ( !supplystation || !supplystation->s.legsAnim || supplystation->s.legsAnim >= 3 ) {
+		return;
+	}
+	if ( !G_Q3F_SupplyStationOperable( player, supplystation ) ) {
 		return;
 	}
 
@@ -2291,12 +2156,18 @@ void G_Q3F_SupplyStationRepair( gentity_t *player, int suppnum ) {
 	gentity_t *supplystation;
 	int		   cells;
 
-	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse );
+	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse, qfalse );
 	if ( !supplystation || !supplystation->s.legsAnim ) {
+		return;
+	}
+	if ( !G_Q3F_SupplyStationOperable( player, supplystation ) ) {
 		return;
 	}
 
 	cells = ( G_Q3F_SupplyStationMaxHealth( supplystation->s.legsAnim ) + 4 - supplystation->health ) / 5;
+	if ( cells < 0 ) {
+		cells = 0;
+	}
 	if ( cells > player->client->ps.ammo[AMMO_CELLS] ) {
 		cells = player->client->ps.ammo[AMMO_CELLS];
 	}
@@ -2329,18 +2200,27 @@ void G_Q3F_SupplyStationRefill( gentity_t *player, int suppnum ) {
 	gentity_t *supplystation;
 	int		   ammo, available;
 
-	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse );
+	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qfalse, qfalse );
 	if ( !supplystation || !supplystation->s.legsAnim ) {
+		return;
+	}
+	if ( !G_Q3F_SupplyStationOperable( player, supplystation ) ) {
 		return;
 	}
 
 	ammo	  = Q3F_SUPPLYSTATION_SHELLS - supplystation->s.origin2[0];
 	available = player->client->ps.ammo[AMMO_SHELLS] - Q3F_GetClipValue( WP_SUPERSHOTGUN, &player->client->ps );
+	if ( available < 0 ) {
+		available = 0;
+	}
 	if ( ammo > available ) {
 		ammo = available;
 	}
 	if ( ammo > Q3F_SUPPLYSTATION_SHELLS ) {
 		ammo = Q3F_SUPPLYSTATION_SHELLS;
+	}
+	if ( ammo < 0 ) {
+		ammo = 0;
 	}
 	supplystation->s.origin2[0] += ammo;
 	if ( supplystation->s.origin2[0] > Q3F_SUPPLYSTATION_SHELLS ) {
@@ -2356,6 +2236,9 @@ void G_Q3F_SupplyStationRefill( gentity_t *player, int suppnum ) {
 	if ( ammo > Q3F_SUPPLYSTATION_NAILS ) {
 		ammo = Q3F_SUPPLYSTATION_NAILS;
 	}
+	if ( ammo < 0 ) {
+		ammo = 0;
+	}
 	supplystation->s.origin2[1] += ammo;
 	if ( supplystation->s.origin2[1] > Q3F_SUPPLYSTATION_NAILS ) {
 		supplystation->s.origin2[1] = Q3F_SUPPLYSTATION_NAILS;
@@ -2369,6 +2252,9 @@ void G_Q3F_SupplyStationRefill( gentity_t *player, int suppnum ) {
 	if ( ammo > Q3F_SUPPLYSTATION_ROCKETS ) {
 		ammo = Q3F_SUPPLYSTATION_ROCKETS;
 	}
+	if ( ammo < 0 ) {
+		ammo = 0;
+	}
 	supplystation->s.origin2[2] += ammo;
 	if ( supplystation->s.origin2[2] > Q3F_SUPPLYSTATION_ROCKETS ) {
 		supplystation->s.origin2[2] = Q3F_SUPPLYSTATION_ROCKETS;
@@ -2381,6 +2267,9 @@ void G_Q3F_SupplyStationRefill( gentity_t *player, int suppnum ) {
 	}
 	if ( ammo > Q3F_SUPPLYSTATION_CELLS ) {
 		ammo = Q3F_SUPPLYSTATION_CELLS;
+	}
+	if ( ammo < 0 ) {
+		ammo = 0;
 	}
 	supplystation->s.angles2[0] += ammo;
 	if ( supplystation->s.angles2[0] > Q3F_SUPPLYSTATION_CELLS ) {
@@ -2401,12 +2290,9 @@ void G_Q3F_SupplyStationRefill( gentity_t *player, int suppnum ) {
 void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	// Check a supplystation can be built, then start building.
 
-	vec3_t				  origin, tracestart, traceend, supplystationmin;
-	trace_t				  trace;
-	int					  index;
-	float				  traceoffset;
-	gentity_t			 *supplystation;
-	bg_q3f_playerclass_t *cls;
+	vec3_t	   origin, tracestart, traceend, supplystationmin;
+	trace_t	   trace;
+	gentity_t *supplystation;
 
 	if ( !ent->client || ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
 		return;
@@ -2424,16 +2310,8 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 #ifdef BUILD_BOTS
 			Bot_Event_Build_AlreadyBuilt( ent, ET_Q3F_SUPPLYSTATION );
 #endif
-		} else {
+		} else if ( G_Q3F_SupplyStationCancel( ent->client->supplystation ) ) {
 			trap_SendServerCommand( ent->s.number, "print \"You have stopped building.\n\"" );
-#ifdef BUILD_BOTS
-			Bot_Event_BuildCancelled( ent, ET_Q3F_SUPPLYSTATION );
-#endif
-			ent->client->ps.ammo[AMMO_CELLS] += Q3F_SUPPLYSTATION_BUILD_CELLS;
-			cls = BG_Q3F_GetClass( &ent->client->ps );
-			if ( ent->client->ps.ammo[AMMO_CELLS] > cls->maxammo_cells ) {
-				ent->client->ps.ammo[AMMO_CELLS] = cls->maxammo_cells;
-			}
 		}
 		return;
 	}
@@ -2465,55 +2343,17 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	}
 	origin[2] -= ( q3f_supplystation_max[2] + q3f_supplystation_min[2] ) / 2;
 
-	// Work out the start and end points (so we can set the sentry on the ground)
-	for ( index = 0; index < 3; index++ ) {
-		switch ( index ) {
-			case 0:
-				traceoffset = 32.0f;
-				break;
-			case 1:
-				traceoffset = 0.25f;
-				break;
-			case 2:
-				traceoffset = 48.0f;
-				break;
-		}
-		VectorCopy( origin, tracestart );
-		tracestart[2] += traceoffset + q3f_supplystation_min[2];
-		VectorCopy( origin, traceend );
-		traceend[2] += traceoffset - 64.f + q3f_supplystation_min[2];
-
-		G_Q3F_ForceFieldTrace( &trace, tracestart, q3f_supplystation_min, q3f_supplystation_max, traceend,
-							   ent->s.number, MASK_PLAYERSOLID );
-		if ( trace.fraction == 1 || ( trace.entityNum < MAX_CLIENTS ) ) { // We never hit land, or landed on a player
-			continue;
-		}
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldTrace( &trace, origin, q3f_supplystation_min, q3f_supplystation_max, origin, ENTITYNUM_NONE,
-							   MASK_PLAYERSOLID );
-		if ( ( trace.startsolid || trace.fraction < 1 ) && trace.entityNum != ent->s.number ) {
-			continue; // Something got in the way
-		}
-
-		VectorCopy( trace.endpos, origin );
-		G_Q3F_ForceFieldTrace( &trace, ent->r.currentOrigin, NULL, NULL, origin, ent->s.number, MASK_PLAYERSOLID );
-		if ( trace.startsolid || trace.fraction < 1 ) { // We're no longer visible to the engineer
-			continue;
-		}
-
-		break;
-	}
-	if ( index > 2 ) {
-		// We failed. Give up.
+	// Find a clear ground position for the supply station.
+	if ( !G_Q3F_FindGroundOrigin( ent, origin, q3f_supplystation_min, q3f_supplystation_max, origin ) ) {
 		trap_SendServerCommand( ent->s.number, "print \"You cannot build a supply station here.\n\"" );
 #ifdef BUILD_BOTS
 		Bot_Event_Build_CantBuild( ent, ET_Q3F_SUPPLYSTATION );
 #endif
 		return;
 	}
-	VectorAdd( trace.endpos, q3f_supplystation_min, tracestart );
-	VectorAdd( trace.endpos, q3f_supplystation_max, traceend );
+
+	VectorAdd( origin, q3f_supplystation_min, tracestart );
+	VectorAdd( origin, q3f_supplystation_max, traceend );
 	if ( G_Q3F_NoBuildCheck( tracestart, traceend, ent->client->sess.sessionTeam, Q3F_NOBUILD_SUPPLYSTATION ) ) {
 		trap_SendServerCommand( ent->s.number, "print \"You cannot build a supply station here.\n\"" );
 #ifdef BUILD_BOTS
@@ -2523,7 +2363,7 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	}
 
 	if ( G_Q3F_NoAnnoyCheck( tracestart, traceend, ent->client->sess.sessionTeam, Q3F_NOANNOY_BUILDING ) ) {
-		trap_SendServerCommand( ent->s.number, "print \"You cannot build an supply station here.\n\"" );
+		trap_SendServerCommand( ent->s.number, "print \"You cannot build a supply station here.\n\"" );
 #ifdef BUILD_BOTS
 		Bot_Event_Build_CantBuild( ent, ET_Q3F_SUPPLYSTATION );
 #endif
@@ -2554,7 +2394,6 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	supplystation->timestamp2 = level.time + 60000;
 
 	// And position it
-	VectorCopy( trace.endpos, origin );
 	origin[2] -= q3f_supplystation_min[2];
 	G_SetOrigin( supplystation, origin );
 	supplystation->s.pos.trType		 = TR_GRAVITY;
@@ -2599,6 +2438,7 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 
 qboolean G_Q3F_SupplyStationCancel( gentity_t *supplystation ) {
 	if ( supplystation && !supplystation->s.legsAnim && supplystation->s.eType == ET_Q3F_SUPPLYSTATION &&
+		 supplystation->parent && supplystation->parent->client &&
 		 supplystation->parent->client->supplystation == supplystation ) {
 #ifdef BUILD_BOTS
 		Bot_Event_BuildCancelled( supplystation->parent, ET_Q3F_SUPPLYSTATION );
@@ -2626,8 +2466,11 @@ void G_Q3F_SupplyStationDismantle( gentity_t *player, int suppnum ) {
 	int					  cells;
 	bg_q3f_playerclass_t *cls;
 
-	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qtrue );
+	supplystation = G_Q3F_CheckSupplyStation( player, suppnum, qtrue, qtrue );
 	if ( !supplystation || !supplystation->s.legsAnim ) {
+		return;
+	}
+	if ( !G_Q3F_SupplyStationOperable( player, supplystation ) ) {
 		return;
 	}
 	if ( !G_Q3F_AttemptDismantle( player, supplystation ) ) {
@@ -2657,8 +2500,9 @@ void G_Q3F_SupplyStationDismantle( gentity_t *player, int suppnum ) {
 		trap_SendServerCommand( player->s.number,
 								va( "print \"You have dismantled %s^7's supply station, and recovered %d cells.\n\"",
 									supplystation->parent->client->pers.netname, cells ) );
-		trap_SendServerCommand( player->s.number, va( "print \"%s^7 has dismantled your supply station!\n\"",
-													  player->client->pers.netname ) );
+		trap_SendServerCommand(
+			supplystation->parent->s.number,
+			va( "print \"%s^7 has dismantled your supply station!\n\"", player->client->pers.netname ) );
 	}
 	player->client->ps.ammo[AMMO_CELLS] += cells;
 
@@ -2808,7 +2652,7 @@ void G_Q3F_EngineerBuild_Command( gentity_t *ent ) {
 		return;
 	}*/
 	if ( !Q_stricmp( "rotate", cmdbuff ) ) {
-		trap_Argv( 2, anglebuff, sizeof( angle ) );
+		trap_Argv( 2, anglebuff, sizeof( anglebuff ) );
 		angle = Q_atof( anglebuff );
 		trap_Argv( 3, cmdbuff, sizeof( cmdbuff ) );
 		id = Q_atoi( cmdbuff );
@@ -2822,15 +2666,6 @@ void G_Q3F_EngineerBuild_Command( gentity_t *ent ) {
 		G_Q3F_SupplyStationDismantle( ent, id );
 		return;
 	}
-#ifdef SENTRY_MOVE
-	if ( !Q_stricmp( "move", cmdbuff ) ) {
-		trap_Argv( 2, cmdbuff, sizeof( cmdbuff ) );
-		id = Q_atoi( cmdbuff );
-		G_Q3F_SentryPlrMove( ent, id );
-		// G_Q3F_SupplyStationDismantle( ent, id );
-		return;
-	}
-#endif
 
 	trap_SendServerCommand(
 		ent->s.number,

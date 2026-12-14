@@ -212,7 +212,7 @@ void CG_Q3F_MenuNumCommand( void ) {
 	char buff[3];
 	int	 num;
 
-	trap_Argv( 1, buff, sizeof( num ) );
+	trap_Argv( 1, buff, sizeof( buff ) );
 	num = Q_atoi( buff );
 	CG_Q3F_MenuChoice( num );
 }
@@ -928,10 +928,10 @@ qboolean CG_Q3F_ShowingSupplyStationUpgradeMenu( void ) {
 }
 
 static void UpgradeSentryMenu( void ) {
-	// upgrade options for the sentry.
+	// maintenance options for the sentry.
 
 	char	   buff[5];
-	int		   id /*, health, nails, rockets, level*/;
+	int		   id, delta;
 	centity_t *cent;
 
 	if ( trap_Argc() < 3 ) {
@@ -939,19 +939,12 @@ static void UpgradeSentryMenu( void ) {
 	}
 	trap_Argv( 2, buff, 5 );
 	id = Q_atoi( buff );
-	/*	trap_Argv( 3, buff, 5 );
-		health = Q_atoi( buff );
-		trap_Argv( 4, buff, 5 );
-		nails = Q_atoi( buff );
-		trap_Argv( 5, buff, 5 );
-		rockets = Q_atoi( buff );
-		trap_Argv( 6, buff, 5 );
-		level = Q_atoi( buff );*/
 
 	cent = &cg_entities[id];
 	if ( !cent->currentValid ) {
 		return;
 	}
+	// Matches Q3F_BUILDING_MENU_DISTANCE in the server's sentry menu check.
 	if ( Distance( cg_entities[cg.snap->ps.clientNum].lerpOrigin, cent->lerpOrigin ) > 80 ) {
 		return; // Already out of range
 	}
@@ -960,20 +953,18 @@ static void UpgradeSentryMenu( void ) {
 	VectorCopy( cent->lerpOrigin, menulocation );
 	menurange = 80;
 
-	/*	if( level >= 3 ) {
-			CG_Q3F_MenuAddOption( 0, va( "^%cL%d, %d health, %d nail%s, %d rockets", COLOR_YELLOW, level, health, nails,
-	   (nails == 1 ? "" : "s"), rockets, (rockets == 1 ? "" : "s") ), NULL, ""); } else { CG_Q3F_MenuAddOption( 0, va(
-	   "^%cL%d, %d health, %d bullet%s", COLOR_YELLOW, level, health, nails, (nails == 1 ? "" : "s") ), NULL, "");
-		}*/
+	// Relative yaw needed to point the sentry's base along the player's view.
+	delta = ( int )AngleNormalize180( cg.refdefViewAngles[YAW] - cent->currentState.angles[YAW] );
 
-	//	CG_Q3F_MenuAddOption( 2, "Repair autosentry", NULL, va( "build repair %d\n", id ));
-	//	CG_Q3F_MenuAddOption( 3, "Refill autosentry", NULL, va( "build refill %d\n", id ));
-	CG_Q3F_MenuAddOption( 0, "Aim left", NULL, va( "build rotate 45 %d\n", id ) );
-	CG_Q3F_MenuAddOption( 1, "Aim right", NULL, va( "build rotate -45 %d\n", id ) );
-	CG_Q3F_MenuAddOption( 2, "Turn around", NULL, va( "build rotate 180 %d\n", id ) );
-
-	CG_Q3F_MenuAddOption( 4, "Dismantle sentry", NULL, va( "build dismantle %d\n", id ) );
-
+	CG_Q3F_MenuAddOption( 0, "Aim left 45 deg", NULL, va( "build rotate 45 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 1, "Aim right 45 deg", NULL, va( "build rotate -45 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 2, "Turn around 180 deg", NULL, va( "build rotate 180 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 3, "Face my view", NULL, va( "build rotate %d %d\n", delta, id ) );
+	CG_Q3F_MenuAddOption( 4, "Aim left 15 deg", NULL, va( "build rotate 15 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 5, "Aim right 15 deg", NULL, va( "build rotate -15 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 6, "Aim left 90 deg", NULL, va( "build rotate 90 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 7, "Aim right 90 deg", NULL, va( "build rotate -90 %d\n", id ) );
+	CG_Q3F_MenuAddOption( 8, "Dismantle sentry", NULL, va( "build dismantle %d\n", id ) );
 	CG_Q3F_MenuAddOption( 9, "Cancel", NULL, "cancel" );
 
 	Q_strncpyz( menu_menuname, "menubox_upgrade", sizeof( menu_menuname ) );
@@ -1083,10 +1074,17 @@ void CG_Q3F_MenuCommand( void ) {
 
 	char cmdbuff[32];
 
+	trap_Argv( 1, cmdbuff, sizeof( cmdbuff ) );
+
+	// The supply station sends a 'menu supply' every time it is touched. Don't
+	// let that replace the engineer's maintenance menu while it is still open.
+	if ( !Q_stricmp( "supply", cmdbuff ) && cg.usingSupplystation == 3 && menustate == Q3F_MENUSTATE_READY ) {
+		return;
+	}
+
 	// Stop using supplystation (bit hackish)
 	cg.usingSupplystation = 0;
 
-	trap_Argv( 1, cmdbuff, sizeof( cmdbuff ) );
 	if ( !Q_stricmp( "team", cmdbuff ) ) {
 		TeamMenu();
 	} else if ( !Q_stricmp( "spectatorteam", cmdbuff ) ) {
@@ -1144,15 +1142,22 @@ void CG_Q3F_DrawMenuBox( void ) {
 	}
 
 	if ( menustate == Q3F_MENUSTATE_READY && menurange ) {
-		// Check we're still in range
+		// Check we're still in range. Buildables are tall, so compare the
+		// horizontal distance and direction: looking at a supply station's
+		// screen (which sits above its origin) must not count as looking away.
 		vec3_t fwd;
 		vec3_t to_menu;
-		float  a;
+		float  a, dist, flen;
+
 		AngleVectors( cg.refdefViewAngles, fwd, NULL, NULL );
 		VectorSubtract( menulocation, cg.refdef.vieworg, to_menu );
-		VectorNormalize( to_menu );
-		a = DotProduct( fwd, to_menu );
-		if ( Distance( menulocation, cg.refdef.vieworg ) > menurange || a < 0.75f ) {
+		to_menu[2] = 0;
+		fwd[2]	   = 0;
+
+		dist = VectorNormalize( to_menu );
+		flen = VectorNormalize( fwd );
+		a	 = ( dist > 0.1f && flen > 0.1f ) ? DotProduct( fwd, to_menu ) : 1.0f;
+		if ( dist > menurange || a < 0.75f ) {
 			CG_Q3F_MenuCancel( qfalse );
 		}
 	}

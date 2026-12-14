@@ -1051,9 +1051,12 @@ void	 G_Q3F_SupplyStationDie( gentity_t *sentry, gentity_t *inflictor, gentity_t
 								 int meansOfDeath );
 void	 G_Q3F_Supply_Command( gentity_t *player );
 void	 G_Q3F_UpdateEngineerStats( gentity_t *player );
+int		 G_Q3F_SentryMaxHealth( int sentlevel );
+int		 G_Q3F_SentryMaxShells( int sentlevel );
+int		 G_Q3F_SupplyStationMaxHealth( int supplevel );
 gentity_t *G_Q3F_CheckSentryUpgradeable( gentity_t *player, int sentrynum, qboolean checkforRepairent,
 										 qboolean rangecheck );
-gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean rangecheck );
+gentity_t *G_Q3F_CheckSupplyStation( gentity_t *player, int suppnum, qboolean checkforRepairent, qboolean rangecheck );
 
 void G_Q3F_SentryUpgrade( gentity_t *player, int sentrynum );
 void G_Q3F_SentryRepair( gentity_t *player, int sentrynum );

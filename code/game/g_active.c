@@ -735,7 +735,7 @@ void ClientTimerActions( gentity_t *ent ) {
 			trap_SendServerCommand( ent->s.number, "menu cancel upgradeautosentry" );
 			client->repairEnt = NULL;
 		} else if ( client->repairEnt->s.eType == ET_Q3F_SUPPLYSTATION &&
-					!G_Q3F_CheckSupplyStation( ent, client->repairEnt->s.number, qtrue ) ) {
+					!G_Q3F_CheckSupplyStation( ent, client->repairEnt->s.number, qtrue, qtrue ) ) {
 			trap_SendServerCommand( ent->s.number, "menu cancel upgradesupplystation" );
 			client->repairEnt = NULL;
 		}
@@ -754,11 +754,6 @@ void ClientTimerActions( gentity_t *ent ) {
 	if ( client->ps.powerups[PW_HASTE] ) {
 		client->ps.speed *= 1.3;
 	}
-#ifdef SENTRY_MOVE
-	if ( client->ps.stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_MOVING ) ) {
-		client->ps.speed *= 0.5;
-	}
-#endif
 	// Sniper shots to legs.
 	if ( client->legwounds ) {
 		client->ps.speed -= 0.1 * client->ps.speed * client->legwounds;
@@ -1038,15 +1033,6 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 			case EV_FIRE_WEAPON:
 				FireWeapon( ent );
 				break;
-
-			case EV_PLACE_BUILDING:
-#ifdef SENTRY_MOVE
-			{
-				if ( ent->client->ps.stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_MOVING ) ) {
-				}
-			}
-#endif
-			break;
 
 			case EV_CHANGE_WEAPON:
 				ent->flags &= ~FL_NO_KNOCKBACK;
@@ -1454,6 +1440,7 @@ void ClientThink_real( gentity_t *ent ) {
 						ent->client->repairTime = level.time;
 					} else if ( traceEnt->s.eType == ET_Q3F_SUPPLYSTATION &&
 								( ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent ) ) ) {
+						traceEnt->s.frame = qtrue; // pop the screen for the maintenance menu
 						trap_SendServerCommand( ent->s.number,
 												va( "menu upgradesupplystation %d", traceEnt->s.number ) );
 						ent->client->repairEnt	= traceEnt;

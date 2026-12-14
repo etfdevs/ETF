@@ -3359,6 +3359,7 @@ qboolean G_Q3F_SpecialCommand( gentity_t *ent ) {
 					ent->client->repairTime = level.time;
 				} else if ( traceEnt->s.eType == ET_Q3F_SUPPLYSTATION &&
 							( ent == traceEnt->parent || G_Q3F_IsAllied( ent, traceEnt->parent ) ) ) {
+					traceEnt->s.frame = qtrue; // pop the screen for the maintenance menu
 					trap_SendServerCommand( ent->s.number, va( "menu upgradesupplystation %d", traceEnt->s.number ) );
 					ent->client->repairEnt	= traceEnt;
 					ent->client->repairTime = level.time;

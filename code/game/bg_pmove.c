@@ -2315,12 +2315,6 @@ static void PM_Weapon( void ) {
 	if ( pm->ps->stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_BUILDING ) ) {
 		return; // Golliwog: Building something
 	}
-#ifdef SENTRY_MOVE
-	if ( pm->ps->stats[STAT_Q3F_FLAGS] & ( 1 << FL_Q3F_MOVING ) ) {
-		PM_AddEvent( EV_PLACE_BUILDING );
-		return; // Ensiform: Moving something
-	}
-#endif
 	if ( pm->ps->pm_flags & PMF_CEASEFIRE ) {
 		return; // No weapons activity if in ceasefire mode.
 	}
