@@ -58,6 +58,61 @@ void G_Q3F_ChargeSetHud( gclient_t *client, int count, int total ) {
 
 void G_Q3F_ChargeClearHud( gclient_t *client ) { G_Q3F_ChargeSetHud( client, 0, 0 ); }
 
+void G_Q3F_ChargeArm( gentity_t *charge ) {
+	// Finish arming a charge. Usually called when the lay timer expires, but the
+	// pulse grenade also calls it when it catches a charge mid-lay: without this
+	// the later arming step would restore the original fuse and HUD counter.
+	gclient_t *client;
+	gentity_t *owner;
+
+	if ( !charge || !charge->inuse || charge->s.weapon != Q3F_GREN_CHARGE ) {
+		return;
+	}
+
+	owner  = charge->activator;
+	client = ( owner && owner->inuse ) ? owner->client : NULL;
+
+	charge->s.legsAnim = 1;
+	charge->soundPos2  = level.time + ( charge->soundPos1 * 1000 );
+	charge->s.time	   = charge->soundPos2;
+
+	if ( client ) {
+		if ( client->chargeTime ) {
+			client->chargeTime = 0;
+			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
+			if ( client->ps.ammo[AMMO_CHARGE] > 0 ) {
+				client->ps.ammo[AMMO_CHARGE]--;
+			}
+			client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].shots++;
+#ifdef BUILD_BOTS
+			Bot_Event_DetpackBuilt( owner, charge );
+#endif
+		}
+		G_Q3F_ChargeSetHud( client, charge->count, charge->soundPos1 );
+	}
+}
+
+void G_Q3F_ChargeSetFuse( gentity_t *charge, int seconds ) {
+	// Shorten an armed charge's fuse (pulse chain detonation or a failed
+	// disarm). Keep the authoritative counter, HUD total and networked
+	// detonation time in sync.
+	if ( !charge || !charge->inuse || charge->s.weapon != Q3F_GREN_CHARGE || seconds < 1 ) {
+		return;
+	}
+
+	G_Q3F_ChargeArm( charge );
+
+	charge->count	  = seconds;
+	charge->soundPos1 = seconds;
+	charge->soundPos2 = level.time + ( seconds * 1000 );
+	charge->s.time	  = charge->soundPos2;
+	charge->nextthink = level.time;
+
+	if ( charge->activator && charge->activator->inuse && charge->activator->client ) {
+		G_Q3F_ChargeSetHud( charge->activator->client, seconds, seconds );
+	}
+}
+
 static void G_Q3F_ChargeClearOwner( gentity_t *ent ) {
 	// Clear the planter's charge state. This is called both when the charge is
 	// freed and before the explosion damages the planter; without the early

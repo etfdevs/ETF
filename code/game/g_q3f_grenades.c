@@ -47,6 +47,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_team.h"
 #include "bg_q3f_util.h"
 #include "g_q3f_mapents.h"
+#include "g_q3f_charge.h"
 
 /*
 **	server-side grenade definitions
@@ -462,10 +463,9 @@ qboolean EmpExplode( gentity_t *emp ) {
 
 			if ( ent->s.time > ( level.time + 512 ) ) {
 				if ( ent->s.weapon == Q3F_GREN_CHARGE ) {
-					// FIXME needs to be updated to account for new timer system
-					ent->count	   = 2 + ( rand() % 3 ); // Delayed detonation
-					ent->nextthink = level.time;
-					ent->s.time	   = level.time + ent->count * 1000;
+					// SetFuse arms a charge caught mid-lay first, so the normal
+					// arming step cannot later restore the original timer/counter.
+					G_Q3F_ChargeSetFuse( ent, 2 + ( rand() % 3 ) );
 				} else {
 					ent->nextthink = level.time + ( rand() & 511 );
 					ent->s.time	   = ent->nextthink;

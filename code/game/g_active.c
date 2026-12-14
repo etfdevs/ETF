@@ -649,21 +649,8 @@ void ClientTimerActions( gentity_t *ent ) {
 			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
 			G_Q3F_ChargeClearHud( client );
 		} else if ( client->chargeTime <= level.time ) {
-			G_Q3F_ChargeSetHud( client, client->chargeEntity->count, client->chargeEntity->soundPos1 );
+			G_Q3F_ChargeArm( client->chargeEntity );
 			trap_SendServerCommand( ent->s.number, "print \"Charge set.\n\"" );
-			if ( client->ps.ammo[AMMO_CHARGE] > 0 ) {
-				client->ps.ammo[AMMO_CHARGE]--;
-			}
-			client->chargeTime = 0; // Allow movement again
-			client->ps.stats[STAT_Q3F_FLAGS] &= ~( 1 << FL_Q3F_LAYCHARGE );
-			client->chargeEntity->s.legsAnim = 1;
-			client->chargeEntity->soundPos2	 = level.time + ( client->chargeEntity->soundPos1 * 1000 );
-			client->chargeEntity->s.time	 = client->chargeEntity->soundPos2;
-#ifdef BUILD_BOTS
-			Bot_Event_DetpackBuilt( ent, client->chargeEntity );
-#endif
-			// Count the charge as a shot once it is armed on the ground.
-			ent->client->pers.stats.data[STATS_GREN + Q3F_GREN_CHARGE].shots++;
 		} else {
 			other = client->chargeEntity;
 			if ( Distance( other->r.currentOrigin, ent->r.currentOrigin ) > 100 ) {
@@ -696,8 +683,7 @@ void ClientTimerActions( gentity_t *ent ) {
 				// They've flumped the disarming process :)
 
 				trap_SendServerCommand( ent->s.number, "print \"HE Charge Triggered! RUN!\n\"" );
-				client->chargeDisarmEnt->count	   = 5;
-				client->chargeDisarmEnt->nextthink = level.time;
+				G_Q3F_ChargeSetFuse( client->chargeDisarmEnt, 5 );
 			}
 			client->chargeDisarmEnt	 = NULL;
 			client->chargeDisarmTime = 0;
