@@ -399,6 +399,7 @@ static initGraphic_t initGraphics[] = {
 	{ &cgs.media.obitWater, "ui/gfx/hud/icons/waves", INITRT_SHADERNOMIP },
 	{ &cgs.media.obitFire, "ui/gfx/hud/icons/fire", INITRT_SHADERNOMIP },
 	{ &cgs.media.obitTrigger, "ui/gfx/hud/icons/trigger", INITRT_SHADERNOMIP },
+	{ &cgs.media.obitDestroyed, "ui/gfx/hud/icons/explosion", INITRT_SHADERNOMIP },
 	//{	&cgs.media.medalDefend,				"medal_defend",							INITRT_SHADERNOMIP	},
 	//{	&cgs.media.medalAssist,				"medal_assist",							INITRT_SHADERNOMIP	},
 	//{	&cgs.media.medalCapture,			"medal_capture",						INITRT_SHADERNOMIP	},

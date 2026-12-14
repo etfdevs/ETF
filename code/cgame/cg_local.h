@@ -516,6 +516,7 @@ typedef struct bufferedSound_s {
 typedef struct altObit_s {
 	int		 attacker, victim;
 	int		 mod;
+	int		 buildingType; // ET_Q3F_SENTRY/ET_Q3F_SUPPLYSTATION, 0 for player deaths
 	qboolean local;
 	qboolean ally;
 	int		 time;
@@ -1113,6 +1114,7 @@ typedef struct {
 	qhandle_t obitWater;
 	qhandle_t obitFire;
 	qhandle_t obitTrigger;
+	qhandle_t obitDestroyed;
 
 	// sounds
 	sfxHandle_t quadSound;
@@ -1627,6 +1629,8 @@ void CG_Q3F_DrawProgress( int x, int y, int maxwidth, int height, int maxvalue, 
 // RR2DO2
 
 void CG_AddObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isally, qboolean islocal );
+void CG_AddBuildingObituary( int attacker, int victim, int buildingType, meansOfDeath_t mod, qboolean isally,
+							 qboolean islocal );
 
 void	 CG_ExpandingTextBox_AutoWrap( char *instr, float scale, fontStruct_t *font, float w, int size );
 qboolean CG_GetWeaponSwitchBoxExtents( rectDef_t *in, rectDef_t *out, int anchorx, int anchory );

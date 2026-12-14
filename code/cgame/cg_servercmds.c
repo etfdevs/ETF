@@ -677,7 +677,33 @@ static void CG_ServerCommand( void ) {
 	}
 
 	if ( !strcmp( cmd, "print" ) ) {
-		CG_Printf( BOX_PRINT_MODE_CHAT, "%s", CG_Argv( 1 ) );
+		// Building destructions append structured fields after the legacy message.
+		// Older cgame builds ignore the extra args and still show the print.
+		if ( trap_Argc() >= 8 && !strcmp( CG_Argv( 2 ), "etf_bobit" ) ) {
+			int		 owner		  = Q_atoi( CG_Argv( 3 ) );
+			int		 attacker	  = Q_atoi( CG_Argv( 4 ) );
+			int		 buildingType = Q_atoi( CG_Argv( 5 ) );
+			int		 mod		  = Q_atoi( CG_Argv( 6 ) );
+			qboolean isally		  = Q_atoi( CG_Argv( 7 ) ) ? qtrue : qfalse;
+			qboolean islocal	  = qfalse;
+
+			if ( owner >= 0 && owner < MAX_CLIENTS ) {
+				if ( cg.snap && ( owner == cg.snap->ps.clientNum || attacker == cg.snap->ps.clientNum ) ) {
+					islocal = qtrue;
+				}
+				if ( cg_killFeed.integer && cg.snap &&
+					 ( buildingType == ET_Q3F_SENTRY || buildingType == ET_Q3F_SUPPLYSTATION ) ) {
+					CG_AddBuildingObituary( attacker, owner, buildingType, ( meansOfDeath_t )mod, isally, islocal );
+					CG_Printf( BOX_PRINT_MODE_CONSOLE, "%s", CG_Argv( 1 ) );
+				} else {
+					CG_Printf( BOX_PRINT_MODE_CHAT, "%s", CG_Argv( 1 ) );
+				}
+			} else {
+				CG_Printf( BOX_PRINT_MODE_CHAT, "%s", CG_Argv( 1 ) );
+			}
+		} else {
+			CG_Printf( BOX_PRINT_MODE_CHAT, "%s", CG_Argv( 1 ) );
+		}
 		if ( cg.matchLogFileHandle > 0 ) {
 			CG_MatchLogAddLine( va( "print %s", CG_Argv( 1 ) ) );
 		}

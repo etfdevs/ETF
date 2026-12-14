@@ -266,6 +266,26 @@ void G_DumpEntityInfo( gentity_t *ent, qboolean coredump, const char *prefix, co
 	G_LogPrintf( "%s ==================\n", prefix );
 }
 
+static void G_Q3F_SendBuildingObit( gentity_t *owner, gentity_t *attacker, int buildingType, int mod, qboolean isally,
+									const char *message ) {
+	int attackerNum = ENTITYNUM_WORLD;
+
+	if ( !owner || !owner->client ) {
+		return;
+	}
+
+	if ( attacker && attacker->client ) {
+		attackerNum = attacker->s.number;
+	} else if ( attacker && attacker->parent && attacker->parent->client ) {
+		attackerNum = attacker->parent->s.number;
+	}
+
+	// The legacy print stays first so older clients still show the familiar message;
+	// newer cgame builds read the extra fields for the kill feed.
+	trap_SendServerCommand( -1, va( "print \"%s\" etf_bobit %i %i %i %i %i", message, owner->s.number, attackerNum,
+									buildingType, mod, isally ? 1 : 0 ) );
+}
+
 void G_Q3F_SentryDie( gentity_t *sentry, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath ) {
 	gentity_t  *parent /*, *temp*/;
 	float		realdamage;
@@ -304,37 +324,41 @@ void G_Q3F_SentryDie( gentity_t *sentry, gentity_t *inflictor, gentity_t *attack
 	if ( meansOfDeath == MOD_LAVA ) {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "MOD_LAVA";
-		trap_SendServerCommand( -1, va( parent->client->pers.gender == GENDER_MALE
-											? "print \"%s ^7sacrificed his autosentry to the mighty lavagod.\n\""
-											: "print \"%s ^7sacrificed her autosentry to the mighty lavagod.\n\"",
-										parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SENTRY, MOD_LAVA, qfalse,
+								va( parent->client->pers.gender == GENDER_MALE
+										? "%s ^7sacrificed his autosentry to the mighty lavagod.\n"
+										: "%s ^7sacrificed her autosentry to the mighty lavagod.\n",
+									parent->client->pers.netname ) );
 	} else if ( meansOfDeath == MOD_SLIME ) {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "MOD_SLIME";
-		trap_SendServerCommand( -1,
-								va( "print \"%s^7's autosentry got an acid dip.\n\"", parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SENTRY, MOD_SLIME, qfalse,
+								va( "%s^7's autosentry got an acid dip.\n", parent->client->pers.netname ) );
 	} else if ( parent == attacker ) {
 		attackerNum	 = parent->s.number;
 		attackerName = parent->client->pers.netname;
-		trap_SendServerCommand( -1, va( parent->client->pers.gender == GENDER_MALE
-											? "print \"%s ^7has destroyed his autosentry.\n\""
-											: "print \"%s ^7has destroyed her autosentry.\n\"",
-										attackerName ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SENTRY, 0, qfalse,
+								va( parent->client->pers.gender == GENDER_MALE ? "%s ^7has destroyed his autosentry.\n"
+																			   : "%s ^7has destroyed her autosentry.\n",
+									attackerName ) );
 	} else if ( sentry == attacker ) {
 		attackerNum	 = attacker->s.number;
 		attackerName = parent->client->pers.netname;
-		trap_SendServerCommand( -1, va( "print \"%s^7's autosentry has blown itself up.\n\"", attackerName ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SENTRY, 0, qfalse,
+								va( "%s^7's autosentry has blown itself up.\n", attackerName ) );
 	} else if ( attacker ) {
 		qboolean isally = G_Q3F_IsAllied( attacker, parent ) ? qtrue : qfalse;
 		attackerNum		= attacker->s.number;
 		attackerName	= attacker->client ? attacker->client->pers.netname : "somebody";
-		trap_SendServerCommand( -1, va( "print \"%s^7's autosentry has been destroyed by %s%s^7!\n\"",
-										parent->client->pers.netname, ( isally ? "^sally^7 " : "" ), attackerName ) );
+		G_Q3F_SendBuildingObit( parent, attacker, ET_Q3F_SENTRY, meansOfDeath, isally,
+								va( "%s^7's autosentry has been destroyed by %s%s^7!\n", parent->client->pers.netname,
+									( isally ? "^sally^7 " : "" ), attackerName ) );
 	} else {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "Unknown";
-		trap_SendServerCommand( -1, va( "print \"%s^7's autosentry has been destroyed by an unknown entity!\n\"",
-										parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit(
+			parent, NULL, ET_Q3F_SENTRY, 0, qfalse,
+			va( "%s^7's autosentry has been destroyed by an unknown entity!\n", parent->client->pers.netname ) );
 	}
 
 #ifdef BUILD_BOTS
@@ -1609,33 +1633,37 @@ void G_Q3F_SupplyStationDie( gentity_t *supplystation, gentity_t *inflictor, gen
 	if ( meansOfDeath == MOD_LAVA ) {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "MOD_LAVA";
-		trap_SendServerCommand( -1, va( parent->client->pers.gender == GENDER_MALE
-											? "print \"%s ^7sacrificed his supply station to the mighty lavagod.\n\""
-											: "print \"%s ^7sacrificed her supply station to the mighty lavagod.\n\"",
-										parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SUPPLYSTATION, MOD_LAVA, qfalse,
+								va( parent->client->pers.gender == GENDER_MALE
+										? "%s ^7sacrificed his supply station to the mighty lavagod.\n"
+										: "%s ^7sacrificed her supply station to the mighty lavagod.\n",
+									parent->client->pers.netname ) );
 	} else if ( meansOfDeath == MOD_SLIME ) {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "MOD_SLIME";
-		trap_SendServerCommand(
-			-1, va( "print \"%s^7's supply station got an acid dip.\n\"", parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SUPPLYSTATION, MOD_SLIME, qfalse,
+								va( "%s^7's supply station got an acid dip.\n", parent->client->pers.netname ) );
 	} else if ( parent == attacker ) {
 		attackerNum	 = parent->s.number;
 		attackerName = parent->client->pers.netname;
-		trap_SendServerCommand( -1, va( parent->client->pers.gender == GENDER_MALE
-											? "print \"%s ^7has destroyed his supply station.\n\""
-											: "print \"%s ^7has destroyed her supply station.\n\"",
-										attackerName ) );
+		G_Q3F_SendBuildingObit( parent, NULL, ET_Q3F_SUPPLYSTATION, 0, qfalse,
+								va( parent->client->pers.gender == GENDER_MALE
+										? "%s ^7has destroyed his supply station.\n"
+										: "%s ^7has destroyed her supply station.\n",
+									attackerName ) );
 	} else if ( attacker ) {
 		qboolean isally = G_Q3F_IsAllied( attacker, parent ) ? qtrue : qfalse;
 		attackerNum		= attacker->s.number;
 		attackerName	= attacker->client ? attacker->client->pers.netname : "somebody";
-		trap_SendServerCommand( -1, va( "print \"%s^7's supply station has been destroyed by %s%s^7!\n\"",
-										parent->client->pers.netname, ( isally ? "^sally^7 " : "" ), attackerName ) );
+		G_Q3F_SendBuildingObit( parent, attacker, ET_Q3F_SUPPLYSTATION, meansOfDeath, isally,
+								va( "%s^7's supply station has been destroyed by %s%s^7!\n",
+									parent->client->pers.netname, ( isally ? "^sally^7 " : "" ), attackerName ) );
 	} else {
 		attackerNum	 = ENTITYNUM_WORLD;
 		attackerName = "Unknown";
-		trap_SendServerCommand( -1, va( "print \"%s^7's supply station has been destroyed by an unknown entity!\n\"",
-										parent->client->pers.netname ) );
+		G_Q3F_SendBuildingObit(
+			parent, NULL, ET_Q3F_SUPPLYSTATION, 0, qfalse,
+			va( "%s^7's supply station has been destroyed by an unknown entity!\n", parent->client->pers.netname ) );
 	}
 
 #ifdef BUILD_BOTS

@@ -1673,14 +1673,16 @@ static void CG_PurgeObituary( void ) {
 	cg.numObits = numObits;
 }
 
-void CG_AddObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isally, qboolean islocal ) {
+static void CG_PushObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isally, qboolean islocal,
+							 int buildingType ) {
 	if ( cg.numObits >= MAX_OBITS ) {
 		memmove( &cg.obits[0], &cg.obits[1], sizeof( altObit_t ) * ( MAX_OBITS - 1 ) );
 		cg.numObits = MAX_OBITS - 1;
 	}
-	cg.obits[cg.numObits].attacker = attacker;
-	cg.obits[cg.numObits].victim   = victim;
-	cg.obits[cg.numObits].mod	   = mod;
+	cg.obits[cg.numObits].attacker	   = attacker;
+	cg.obits[cg.numObits].victim	   = victim;
+	cg.obits[cg.numObits].mod		   = mod;
+	cg.obits[cg.numObits].buildingType = buildingType;
 	if ( attacker == victim ) {
 		isally = qfalse;
 	}
@@ -1688,6 +1690,15 @@ void CG_AddObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isal
 	cg.obits[cg.numObits].local = islocal;
 	cg.obits[cg.numObits].time	= cg.time;
 	cg.numObits++;
+}
+
+void CG_AddObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isally, qboolean islocal ) {
+	CG_PushObituary( attacker, victim, mod, isally, islocal, 0 );
+}
+
+void CG_AddBuildingObituary( int attacker, int victim, int buildingType, meansOfDeath_t mod, qboolean isally,
+							 qboolean islocal ) {
+	CG_PushObituary( attacker, victim, mod, isally, islocal, buildingType );
 }
 
 static const char *CG_GetObitString( meansOfDeath_t mod ) {
@@ -1889,12 +1900,40 @@ static qhandle_t CG_GetObitIcon( int mod ) {
 	}
 }
 
+static const char *CG_GetBuildingName( int buildingType ) {
+	switch ( buildingType ) {
+		case ET_Q3F_SENTRY:
+			return "sentry";
+		case ET_Q3F_SUPPLYSTATION:
+			return "supply station";
+		default:
+			return "building";
+	}
+}
+
+static qhandle_t CG_GetBuildingObitIcon( int attacker, int owner, int mod ) {
+	qhandle_t icon;
+
+	if ( attacker != ENTITYNUM_WORLD && attacker != owner ) {
+		icon = CG_GetObitIcon( mod );
+		return icon ? icon : cgs.media.obitDestroyed;
+	}
+
+	if ( mod == MOD_LAVA ) {
+		return cgs.media.obitFire;
+	}
+	if ( mod == MOD_SLIME ) {
+		return cgs.media.obitWater;
+	}
+	return cgs.media.obitDestroyed;
+}
+
 static void CG_DrawObits( void ) {
 	float	   x, y;
 	float	   plateLeft, plateTop, plateWidth, plateHeight;
 	vec4_t	   modColor = { 0 }, attackerColor = { 0 }, victimColor = { 0 }, iconColor = { 0 };
-	vec4_t	   bgColor = { 0 }, accentColor = { 0 };
-	float	   attackerTextWidth, victimTextWidth, modWidth, totalWidth;
+	vec4_t	   bgColor = { 0 }, accentColor = { 0 }, suffixColor = { 0 };
+	float	   attackerTextWidth, victimNameWidth, victimSuffixWidth, modWidth, totalWidth;
 	float	   textHeight, spaceWidth, iconSize, textScale, alpha;
 	qhandle_t  modIcon;
 	int		   i;
@@ -1915,7 +1954,11 @@ static void CG_DrawObits( void ) {
 
 	for ( i = cg.numObits - 1; i >= 0; i-- ) {
 		const char *modstr;
+		const char *victimName;
+		const char *victimSuffix;
+		char		victimSuffixBuf[32];
 		qboolean	suicide;
+		qboolean	building;
 
 		p = &cg.obits[i];
 
@@ -1928,7 +1971,15 @@ static void CG_DrawObits( void ) {
 			suicide = qtrue;
 		}
 
-		modstr = CG_GetObitString( p->mod );
+		building	 = ( p->buildingType == ET_Q3F_SENTRY ) || ( p->buildingType == ET_Q3F_SUPPLYSTATION );
+		victimName	 = cgs.clientinfo[p->victim].cleanname;
+		victimSuffix = "";
+		if ( building ) {
+			Com_sprintf( victimSuffixBuf, sizeof( victimSuffixBuf ), "'s %s", CG_GetBuildingName( p->buildingType ) );
+			victimSuffix = victimSuffixBuf;
+		}
+
+		modstr = building ? "destroyed" : CG_GetObitString( p->mod );
 
 		if ( p->local ) {
 			VectorCopy( colorYellow, modColor );
@@ -1951,6 +2002,8 @@ static void CG_DrawObits( void ) {
 		modColor[3] = attackerColor[3] = victimColor[3] = alpha;
 		iconColor[0] = iconColor[1] = iconColor[2] = 1.0f;
 		iconColor[3]							   = alpha;
+		VectorCopy4( colorLtGrey, suffixColor );
+		suffixColor[3] = alpha;
 
 		bgColor[0] = bgColor[1] = bgColor[2] = 0.0f;
 		bgColor[3]							 = OBIT_PLATE_ALPHA * alpha;
@@ -1960,15 +2013,20 @@ static void CG_DrawObits( void ) {
 		}
 		accentColor[3] = alpha;
 
-		modIcon			  = CG_GetObitIcon( p->mod );
+		if ( building ) {
+			modIcon = CG_GetBuildingObitIcon( p->attacker, p->victim, p->mod );
+		} else {
+			modIcon = CG_GetObitIcon( p->mod );
+		}
 		modWidth		  = modIcon ? iconSize : CG_Text_Width( modstr, textScale, 0, NULL );
-		victimTextWidth	  = CG_Text_Width( cgs.clientinfo[p->victim].cleanname, textScale, 0, NULL );
+		victimNameWidth	  = CG_Text_Width( victimName, textScale, 0, NULL );
+		victimSuffixWidth = victimSuffix[0] ? CG_Text_Width( victimSuffix, textScale, 0, NULL ) : 0;
 		attackerTextWidth = 0;
 		if ( !suicide ) {
 			attackerTextWidth = CG_Text_Width( cgs.clientinfo[p->attacker].cleanname, textScale, 0, NULL );
 		}
 
-		totalWidth = modWidth + spaceWidth + victimTextWidth;
+		totalWidth = modWidth + spaceWidth + victimNameWidth + victimSuffixWidth;
 		if ( !suicide ) {
 			totalWidth += attackerTextWidth + spaceWidth;
 		}
@@ -1996,8 +2054,12 @@ static void CG_DrawObits( void ) {
 			CG_Text_Paint( x, y, textScale, modColor, modstr, 0, 0, ITEM_TEXTSTYLE_SHADOWED, NULL, ITEM_ALIGN_LEFT );
 			x += modWidth + spaceWidth;
 		}
-		CG_Text_Paint( x, y, textScale, victimColor, cgs.clientinfo[p->victim].cleanname, 0, 0, ITEM_TEXTSTYLE_SHADOWED,
-					   NULL, ITEM_ALIGN_LEFT );
+		CG_Text_Paint( x, y, textScale, victimColor, victimName, 0, 0, ITEM_TEXTSTYLE_SHADOWED, NULL, ITEM_ALIGN_LEFT );
+		x += victimNameWidth;
+		if ( victimSuffix[0] ) {
+			CG_Text_Paint( x, y, textScale, suffixColor, victimSuffix, 0, 0, ITEM_TEXTSTYLE_SHADOWED, NULL,
+						   ITEM_ALIGN_LEFT );
+		}
 
 		y += iconSize + OBIT_PLATE_PAD_Y * 2 + 1;
 	}
