@@ -381,8 +381,7 @@ void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 			VectorCopy( tr.endpos, ent->r.currentOrigin );
 		}
 
-		/* This is going to be expensive */
-		/* Removal of string checks makes it slightly less expensive but still bleh */
+		// Drop the missile if it has entered a noannoy volume.
 		if ( levelhasnoannoys ) {
 			if ( ent->parent && ent->parent->client && ent->s.weapon != WP_FLAMETHROWER ) {
 				vec3_t tracestart, traceend;
@@ -432,6 +431,10 @@ void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 			}
 		}
 	} else {
+		// Remember where we were this time last frame, so a missile sitting still
+		// is not re-tested against every noannoy zone on every server frame.
+		VectorCopy( ent->r.currentOrigin, oldorigin );
+
 		// get current position
 		if ( ent->s.groundEntityNum == ENTITYNUM_NONE ) {
 			BG_EvaluateTrajectory( &ent->s.pos, time, origin );
@@ -463,9 +466,11 @@ void G_RunMissile( gentity_t *ent, int time, int startTime ) {
 
 			VectorCopy( tr.endpos, ent->r.currentOrigin );
 
-			/* This is going to be expensive */
-			/* Removal of string checks makes it slightly less expensive but still bleh */
-			if ( levelhasnoannoys ) {
+			// Drop the missile if it has entered a noannoy volume. This branch also
+			// covers fire_grenade (WP_GRENADE_LAUNCHER), which is TR_GRAVITY.
+			// Only worth testing when it actually moved; the box cannot enter a zone
+			// without changing, so an unchanged box has an unchanged answer.
+			if ( levelhasnoannoys && !VectorCompare( oldorigin, ent->r.currentOrigin ) ) {
 				if ( ent->parent && ent->parent->client && ent->s.weapon != WP_FLAMETHROWER ) {
 					vec3_t tracestart, traceend;
 

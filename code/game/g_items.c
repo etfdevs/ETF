@@ -1107,7 +1107,8 @@ void G_RunItem( gentity_t *ent ) {
 		// Golliwog.
 	}
 
-	/* This is going to be expensive */
+	// Drop a dropped backpack if it has entered a noannoy volume. G_RunItem has
+	// already skipped stationary items, so this only runs while the item moves.
 	if ( levelhasnoannoys ) {
 		if ( ent->activator && ent->activator->client && ent->flags & FL_DROPPED_ITEM ) {
 			vec3_t tracestart, traceend;

@@ -1491,6 +1491,11 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 	float			  dot;
 	int				  hitTime;
 	int				  contents;
+	vec3_t			  oldorigin;
+
+	// Remember where we were this time last frame, so a grenade sitting still
+	// is not re-tested against every noannoy zone on every server frame.
+	VectorCopy( ent->r.currentOrigin, oldorigin );
 
 	// get current position
 	if ( ent->s.groundEntityNum == ENTITYNUM_NONE ) {
@@ -1544,8 +1549,15 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 			}
 		}
 
-		/* This is going to be expensive */
-		if ( levelhasnoannoys ) {
+		// Drop the grenade if it has entered a noannoy volume. Only worth testing
+		// when it actually moved; the box cannot enter a zone without changing.
+		if ( levelhasnoannoys && !VectorCompare( oldorigin, ent->r.currentOrigin ) ) {
+			// ET_Q3F_GRENADE is only ever an offhand throw. Weapon-fired grenades
+			// from fire_grenade are ET_MISSILE and are handled by G_RunMissile under
+			// Q3F_NOANNOY_PROJECTILES instead.
+			//
+			// Charges are blocked when they are laid (Q3F_NOANNOY_CHARGES), and
+			// concuss grenades are never blocked because they are used for movement.
 			if ( ent->activator && ent->activator->client && ent->s.weapon != Q3F_GREN_CHARGE &&
 				 ent->s.weapon != Q3F_GREN_CONCUSS ) {
 				vec3_t tracestart, traceend;
@@ -1650,39 +1662,9 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 			ent->s.groundEntityNum = ENTITYNUM_NONE;
 		}
 	} else {
+		// Free flight: this frame's noannoy check already ran above with the same
+		// box (tr.endpos == origin when the trace was unobstructed), so nothing to do.
 		VectorCopy( origin, ent->r.currentOrigin );
-
-		/* This is going to be expensive */
-		if ( levelhasnoannoys ) {
-			if ( ent->activator && ent->activator->client && ent->s.weapon != Q3F_GREN_CHARGE &&
-				 ent->s.weapon != Q3F_GREN_CONCUSS ) {
-				vec3_t tracestart, traceend;
-				int	   bitcheck = Q3F_NOANNOY_GRENS;
-
-				VectorAdd( origin, ent->r.mins, tracestart );
-				VectorAdd( origin, ent->r.maxs, traceend );
-
-				switch ( ent->s.weapon ) {
-					case Q3F_GREN_GAS:
-						bitcheck = Q3F_NOANNOY_GASGREN;
-						break;
-					case Q3F_GREN_NAPALM:
-						bitcheck = Q3F_NOANNOY_NAPALMGREN;
-						break;
-					case Q3F_GREN_NAIL:
-						bitcheck = Q3F_NOANNOY_NAILGREN;
-						break;
-					default:
-						bitcheck = Q3F_NOANNOY_GRENS;
-				}
-
-				if ( G_Q3F_NoAnnoyCheck( tracestart, traceend, ent->activator->client->sess.sessionTeam, bitcheck ) ) {
-					G_FreeEntity( ent );
-					// Bye!
-					return;
-				}
-			}
-		}
 	}
 
 	trap_LinkEntity( ent );

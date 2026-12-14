@@ -51,15 +51,19 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define Q3F_NOBUILD_AUTOSENTRY	  0x01
 #define Q3F_NOBUILD_SUPPLYSTATION 0x02
 #define Q3F_NOBUILD_CHARGE		  0x04
+#define Q3F_NOBUILD_ALL			  ( Q3F_NOBUILD_AUTOSENTRY | Q3F_NOBUILD_SUPPLYSTATION | Q3F_NOBUILD_CHARGE )
 
 #define Q3F_NOANNOY_BUILDING	0x01
-#define Q3F_NOANNOY_GRENS		0x02
+#define Q3F_NOANNOY_GRENS		0x02 /* Hand/flash/flare/cluster/pulse - the offhand grenade default */
 #define Q3F_NOANNOY_GASGREN		0x04
 #define Q3F_NOANNOY_NAPALMGREN	0x08
-#define Q3F_NOANNOY_NAILGREN	0x10
-#define Q3F_NOANNOY_PROJECTILES 0x20
-#define Q3F_NOANNOY_CHARGES		0x40
+#define Q3F_NOANNOY_NAILGREN	0x10 /* Also covers Q3F_GREN_LASER */
+#define Q3F_NOANNOY_PROJECTILES 0x20 /* Weapon-fired missiles, including fire_grenade launcher grenades */
+#define Q3F_NOANNOY_CHARGES		0x40 /* HE charge, blocked when laid rather than in flight */
 #define Q3F_NOANNOY_BACKPACKS	0x80
+#define Q3F_NOANNOY_ALL                                                                                                \
+	( Q3F_NOANNOY_BUILDING | Q3F_NOANNOY_GRENS | Q3F_NOANNOY_GASGREN | Q3F_NOANNOY_NAPALMGREN | Q3F_NOANNOY_NAILGREN | \
+	  Q3F_NOANNOY_PROJECTILES | Q3F_NOANNOY_CHARGES | Q3F_NOANNOY_BACKPACKS )
 
 #define Q3F_VFLAG_GIVE_ADD	0x01 // Add value to existing value
 #define Q3F_VFLAG_CLSTAT_EQ 0x02 // Value matches client value
@@ -231,6 +235,7 @@ qboolean G_Q3F_NoBuildCheck( vec3_t mins, vec3_t maxs, int team, int mask );
 // No-annoyances functions
 void			SP_Q3F_func_noannoyances( gentity_t *ent );
 void			G_Q3F_NoAnnoyFinish( void );
+void			G_Q3F_ResetNoBuildNoAnnoy( void );
 extern qboolean levelhasnoannoys;
 qboolean		G_Q3F_MapHasNoAnnoys( void );
 qboolean		G_Q3F_NoAnnoyCheck( vec3_t mins, vec3_t maxs, int team, int mask );

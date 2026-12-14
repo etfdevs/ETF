@@ -1471,17 +1471,24 @@ qboolean G_Q3F_NoBuildCheck( vec3_t mins, vec3_t maxs, int team, int mask ) {
 	intptr_t		 i;
 	g_q3f_nobuild_t *ptr;
 	q3f_data_t		*data;
+	int				 teambit;
 
 	if ( !nobuildarray ) {
 		return ( qfalse );
 	}
 
+	teambit = 1 << ( team & 0x1F );
+
 	i = -1;
 	while ( ( data = G_Q3F_ArrayTraverse( nobuildarray, &i ) ) ) {
 		ptr = ( g_q3f_nobuild_t * )data->d.intdata;
+		// Most zones do not carry the flag being queried, so the bit tests reject them
+		// before we bother with the bounding box.
+		if ( !( ptr->flags & mask ) || !( ptr->teams & teambit ) ) {
+			continue;
+		}
 		if ( ptr->mins[0] > maxs[0] || ptr->mins[1] > maxs[1] || ptr->mins[2] > maxs[2] || ptr->maxs[0] < mins[0] ||
-			 ptr->maxs[1] < mins[1] || ptr->maxs[2] < mins[2] || !( ptr->flags & mask ) ||
-			 !( ptr->teams & ( 1 << team ) ) ) {
+			 ptr->maxs[1] < mins[1] || ptr->maxs[2] < mins[2] ) {
 			continue;
 		}
 		return ( qtrue );
@@ -1537,6 +1544,10 @@ void SP_Q3F_func_nobuild( gentity_t *ent ) {
 				G_Printf( "Unknown flag '%s' in func_nobuild.\n", ptr );
 			}
 		}
+	} else {
+		// No usable type key. Block everything rather than silently blocking nothing.
+		G_Printf( "%s at %s has no 'type' key, blocking all types.\n", ent->classname, vtos( ent->s.origin ) );
+		nobuild->flags = Q3F_NOBUILD_ALL;
 	}
 
 	G_Q3F_ArrayAdd( nobuildarray, Q3F_TYPE_OTHER, 0, ( intptr_t )nobuild );
@@ -1558,17 +1569,24 @@ qboolean G_Q3F_NoAnnoyCheck( vec3_t mins, vec3_t maxs, int team, int mask ) {
 	intptr_t		 i;
 	g_q3f_nobuild_t *ptr;
 	q3f_data_t		*data;
+	int				 teambit;
 
 	if ( !noannoyarray ) {
 		return ( qfalse );
 	}
 
+	teambit = 1 << ( team & 0x1F );
+
 	i = -1;
 	while ( ( data = G_Q3F_ArrayTraverse( noannoyarray, &i ) ) ) {
 		ptr = ( g_q3f_nobuild_t * )data->d.intdata;
+		// Most zones do not carry the flag being queried, so the bit tests reject them
+		// before we bother with the bounding box.
+		if ( !( ptr->flags & mask ) || !( ptr->teams & teambit ) ) {
+			continue;
+		}
 		if ( ptr->mins[0] > maxs[0] || ptr->mins[1] > maxs[1] || ptr->mins[2] > maxs[2] || ptr->maxs[0] < mins[0] ||
-			 ptr->maxs[1] < mins[1] || ptr->maxs[2] < mins[2] || !( ptr->flags & mask ) ||
-			 !( ptr->teams & ( 1 << team ) ) ) {
+			 ptr->maxs[1] < mins[1] || ptr->maxs[2] < mins[2] ) {
 			continue;
 		}
 		return ( qtrue );
@@ -1600,6 +1618,17 @@ qboolean G_Q3F_MapHasNoAnnoys( void ) {
 
 	levelhasnoannoys = qfalse;
 	return ( qfalse );
+}
+
+void G_Q3F_ResetNoBuildNoAnnoy( void ) {
+	// G_InitMemory() has already returned the whole pool to the free list, so the
+	// arrays built by the previous map are dangling. Drop the pointers instead of
+	// letting the next map consolidate or walk stale memory.
+
+	nobuildarray	 = NULL;
+	noannoyarray	 = NULL;
+	typestrptr		 = NULL;
+	levelhasnoannoys = qfalse;
 }
 
 void SP_Q3F_func_noannoyances( gentity_t *ent ) {
@@ -1640,10 +1669,13 @@ void SP_Q3F_func_noannoyances( gentity_t *ent ) {
 				noannoy->flags |= Q3F_NOANNOY_NAPALMGREN;
 			} else if ( !Q_stricmp( ptr, "nailgrens" ) ) {
 				noannoy->flags |= Q3F_NOANNOY_NAILGREN;
-			} else if ( !Q_stricmp( ptr, "normalgrens" ) && !( noannoy->flags & Q3F_NOANNOY_GRENS ) ) {
+			} else if ( !Q_stricmp( ptr, "normalgrens" ) ) {
 				noannoy->flags |= Q3F_NOANNOY_GRENS;
-			} else if ( !Q_stricmp( ptr, "grens" ) && !( noannoy->flags & Q3F_NOANNOY_GRENS ) ) {
-				noannoy->flags |= Q3F_NOANNOY_GRENS;
+			} else if ( !Q_stricmp( ptr, "grens" ) ) {
+				// Every offhand grenade the map can throw, except the HE charge
+				// (which has its own bit and is blocked when it is laid, not in flight).
+				noannoy->flags |=
+					Q3F_NOANNOY_GRENS | Q3F_NOANNOY_GASGREN | Q3F_NOANNOY_NAPALMGREN | Q3F_NOANNOY_NAILGREN;
 			} else if ( !Q_stricmp( ptr, "projectiles" ) ) {
 				noannoy->flags |= Q3F_NOANNOY_PROJECTILES;
 			} else if ( !Q_stricmp( ptr, "charges" ) ) {
@@ -1654,6 +1686,10 @@ void SP_Q3F_func_noannoyances( gentity_t *ent ) {
 				G_Printf( "Unknown flag '%s' in func_noannoyances.\n", ptr );
 			}
 		}
+	} else {
+		// No usable type key. Block everything rather than silently blocking nothing.
+		G_Printf( "%s at %s has no 'type' key, blocking all types.\n", ent->classname, vtos( ent->s.origin ) );
+		noannoy->flags = Q3F_NOANNOY_ALL;
 	}
 
 	G_Q3F_ArrayAdd( noannoyarray, Q3F_TYPE_OTHER, 0, ( intptr_t )noannoy );

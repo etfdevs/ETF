@@ -3,7 +3,7 @@ Redo animation system to fix the missing animation errors seemingly with gas gre
 New demo stuff from ET still needs fine tuning and visuals on HUD :/
 Speak with DrEvil about merging 0.8+ bots again, but existing 0.4 waypoints won't work anymore afaik.
 misc_flamethrower needs to be finished up and polished so it can have criteria based damaging.
-Decide on whether to keep func_noannoyances around or if it can be improved so it isn't as expensive with projectiles and grenades.
+Decide on whether to keep func_noannoyances around or if it can be improved so it isn't as expensive with projectiles and grenades. (Analysed: docs/func-noannoyances.md - keep it, cost is negligible; fix the missing 'type' no-op and reorder the check.)
 Progress Bar for new cg_showGrenadeTimer3 doesn't have ownerdraws yet and HUDs will need updating.
 Add ability to set customwidth and customheight in the system menu if mode is at -1 (custom).
 The pause menu tabbar at top does not show up in 1.7 (no team/class) for some reason yet it does in 1.6 WTF :|

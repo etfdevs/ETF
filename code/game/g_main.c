@@ -686,6 +686,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	trap_FS_FCloseFile( i );
 
 	G_InitMemory();
+	G_Q3F_ResetNoBuildNoAnnoy();
 
 	G_RegisterCvars();
 
