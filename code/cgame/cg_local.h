@@ -828,9 +828,8 @@ typedef struct {
 	int lastWeapon, currWeapon;
 	// Golliwog:
 
-	vec4_t	   sniperWashColour; // Golliwog: Used for "dot on face" effect.
-	centity_t *sniperDotEnt;	 // Golliwog: The sniper dot (if found).
-	int		   mapSelectState;	 // Golliwog: Indicates state of map vote system
+	vec4_t sniperWashColour; // Golliwog: Used for "dot on face" effect.
+	int	   mapSelectState;	 // Golliwog: Indicates state of map vote system
 
 	// RR2DO2: for the autoscreenshot option
 	qboolean ScoreSnapshotTaken;

@@ -734,6 +734,10 @@ void Weapon_SniperRifle_Fire( struct gentity_s *ent ) {
 
 #define sd ent->client->sniperdot
 
+// When the aim has not changed, re-trace the dot at most this often.  This
+// still picks up players/doors/forcefields moving into the beam.
+#define Q3F_SNIPERDOT_TRACE_INTERVAL 100
+
 void G_Q3F_SniperDot( struct gentity_s *ent, qboolean enable ) {
 	vec3_t	endpoint;
 	trace_t tr;
@@ -743,6 +747,7 @@ void G_Q3F_SniperDot( struct gentity_s *ent, qboolean enable ) {
 	// cls = BG_Q3F_GetClass(&(ent->client->ps));
 
 	if ( !enable ) {
+		ent->client->sniperdotTraceValid = qfalse;
 		if ( sd ) {
 			G_FreeEntity( sd );
 			sd = NULL;
@@ -772,9 +777,11 @@ void G_Q3F_SniperDot( struct gentity_s *ent, qboolean enable ) {
 	SnapVector( sd->r.currentOrigin );
 	VectorCopy( sd->r.currentOrigin, sd->pos1 );
 	VectorCopy( sd->r.currentOrigin, sd->pos2 );
-	sd->s.torsoAnim = ( tr.entityNum == ENTITYNUM_WORLD ) ? qfalse : qtrue;
-	sd->s.eType		= ET_SNIPER_DOT;
-	sd->timestamp	= level.time;
+	sd->s.torsoAnim					 = ( tr.entityNum == ENTITYNUM_WORLD ) ? qfalse : qtrue;
+	sd->s.otherEntityNum2			 = tr.entityNum + 1; // for the client side "dot on our face" check
+	sd->s.eType						 = ET_SNIPER_DOT;
+	sd->timestamp					 = level.time;
+	ent->client->sniperdotTraceValid = qfalse; // force the first update to trace
 	G_Q3F_RunSniperDot( sd );
 }
 
@@ -783,33 +790,58 @@ void G_Q3F_RunSniperDot( gentity_t *ent ) {
 	// pos1 is current position, pos2 is old position,
 	// The entity state is only updated if necessary.
 
-	vec3_t	oldorigin, muzzle, forward, endpoint;
-	trace_t tr;
+	vec3_t	   oldorigin, muzzle, forward, endpoint;
+	trace_t	   tr;
+	gclient_t *client;
+	qboolean   shouldTrace;
 
 	if ( !ent->activator || !ent->activator->client || !ent->activator->inuse ) {
 		return;
 	}
 
+	client = ent->activator->client;
+
 	VectorCopy( ent->pos1, ent->pos2 );
 	CalcMuzzlePoint( ent->activator, muzzle, forward );
-	VectorMA( muzzle, 10000, forward, endpoint );
-	G_Q3F_ForceFieldTrace( &tr, muzzle, NULL, NULL, endpoint, ent->activator->s.number, MASK_SHOT );
-	VectorCopy( tr.endpos, ent->pos1 );
 
-	if ( tr.fraction == 1 || ( tr.surfaceFlags & SURF_SKY ) ) {
-		ent->s.eFlags |= EF_NODRAW;
-	} else {
-		ent->s.eFlags &= ~EF_NODRAW;
-		ent->s.torsoAnim = ( tr.entityNum == ENTITYNUM_WORLD ) ? qfalse : qtrue;
+	// Skip the trace when the aim has not changed.  Re-trace periodically so
+	// moving players, doors and forcefields are still picked up.
+	shouldTrace = !client->sniperdotTraceValid || !VectorCompare( muzzle, client->sniperdotMuzzle ) ||
+				  !VectorCompare( forward, client->sniperdotForward ) ||
+				  ( level.time - client->sniperdotTraceTime ) >= Q3F_SNIPERDOT_TRACE_INTERVAL;
+
+	if ( shouldTrace ) {
+		VectorMA( muzzle, 10000, forward, endpoint );
+		G_Q3F_ForceFieldTrace( &tr, muzzle, NULL, NULL, endpoint, ent->activator->s.number, MASK_SHOT );
+		VectorCopy( tr.endpos, ent->pos1 );
+		ent->s.otherEntityNum2 = tr.entityNum + 1; // for the client side "dot on our face" check
+
+		VectorCopy( muzzle, client->sniperdotMuzzle );
+		VectorCopy( forward, client->sniperdotForward );
+		client->sniperdotTraceTime	= level.time;
+		client->sniperdotTraceValid = qtrue;
+
+		if ( tr.fraction == 1 || ( tr.surfaceFlags & SURF_SKY ) ) {
+			ent->s.eFlags |= EF_NODRAW;
+		} else {
+			ent->s.eFlags &= ~EF_NODRAW;
+			ent->s.torsoAnim = ( tr.entityNum == ENTITYNUM_WORLD ) ? qfalse : qtrue;
+			VectorCopy( ent->pos1, ent->s.pos.trBase );
+			VectorCopy( ent->pos1, ent->r.currentOrigin );
+			VectorSubtract( ent->pos1, ent->pos2, oldorigin );
+			VectorScale( oldorigin, ( ( float )( level.time - ent->s.pos.trTime ) ) / 1000, ent->s.pos.trDelta );
+			vectoangles( tr.plane.normal, ent->s.angles );
+			ent->s.pos.trTime = level.time - FRAMETIME;
+		}
+
+		trap_LinkEntity( ent );
+	} else if ( !( ent->s.eFlags & EF_NODRAW ) ) {
+		// Freeze the dot at its last position while the trace is skipped.  No
+		// relink is needed because the origin and flags did not change.
 		VectorCopy( ent->pos1, ent->s.pos.trBase );
-		VectorCopy( ent->pos1, ent->r.currentOrigin );
-		VectorSubtract( ent->pos1, ent->pos2, oldorigin );
-		VectorScale( oldorigin, ( ( float )( level.time - ent->s.pos.trTime ) ) / 1000, ent->s.pos.trDelta );
-		vectoangles( tr.plane.normal, ent->s.angles );
+		VectorClear( ent->s.pos.trDelta );
 		ent->s.pos.trTime = level.time - FRAMETIME;
 	}
-
-	trap_LinkEntity( ent );
 }
 
 /*

@@ -608,57 +608,97 @@ static const vec3_t dotcolours[4] = {
 };
 
 static void CG_SniperDot( centity_t *cent ) {
+	int			 owner, localClient;
 	int			 team;
-	vec3_t		 origin, dir, viewdir, endpos;
+	qboolean	 ownPredicted;
+	vec3_t		 origin, dir, viewdir, endpos, viewangles, aimdir;
 	vec4_t		 dotcolor;
 	float		 size, fovfactor, f;
 	trajectory_t t;
 	trace_t		 tr;
 
-	if ( cent->nextState.eFlags & EF_NODRAW ) {
+	// Decals are not rendered in secondary refdefs, so don't pay for the
+	// per-frame trace during e.g. the sentry cam entity pass.
+	if ( cg.rendering2ndRefDef ) {
+		return;
+	}
+
+	// This function runs for entities in the current snapshot, so use
+	// currentState.  nextState may be stale or belong to a different entity
+	// if this slot has been reused.
+	localClient	 = cg.predictedPlayerState.clientNum;
+	owner		 = cent->currentState.otherEntityNum;
+	ownPredicted = ( owner == localClient && !cg_sniperHistoricalSight.integer );
+
+	if ( ownPredicted ) {
+		// The server dot can lag a snapshot behind the predicted aim (and
+		// outlive it after release).  Gate the locally predicted dot on the
+		// predicted aim state and let the local trace below decide whether
+		// there is a surface.
+		if ( !( cg.predictedPlayerState.eFlags & EF_Q3F_AIMING ) ||
+			 cg.predictedPlayerState.weapon != WP_SNIPER_RIFLE ) {
+			return;
+		}
+	} else if ( cent->currentState.eFlags & EF_NODRAW ) {
 		return; // Skip it, it's probably in the sky right now.
 	}
 
-	if ( cg_sniperDotColors.integer ) {
-		team = cgs.clientinfo[cent->nextState.otherEntityNum].team;
+	team = 0;
+	if ( cg_sniperDotColors.integer && owner >= 0 && owner < MAX_CLIENTS && cgs.clientinfo[owner].infoValid ) {
+		team = cgs.clientinfo[owner].team;
 		if ( team < Q3F_TEAM_RED || team > Q3F_TEAM_GREEN ) {
 			team = Q3F_TEAM_RED;
 		}
 		team -= Q3F_TEAM_RED;
-	} else {
-		team = 0;
 	}
 
+	// Raw view direction for the "dot on our face" facing test.
 	AngleVectors( cg.predictedPlayerState.viewangles, viewdir, NULL, NULL );
-	if ( cent->nextState.otherEntityNum == cg.snap->ps.clientNum && !cg_sniperHistoricalSight.integer ) {
-		// It's _our_ dot, let's place it dead on
+
+	if ( ownPredicted ) {
+		// It's _our_ dot, let's place it dead on.  Match the server's
+		// CalcMuzzlePoint, which applies the concussion view offset.
+		VectorCopy( cg.predictedPlayerState.viewangles, viewangles );
+		if ( cg.predictedPlayerState.powerups[PW_Q3F_CONCUSS] >= cg.time &&
+			 cg.predictedPlayerState.stats[STAT_HEALTH] > 0 &&
+			 cg.predictedPlayerState.persistant[PERS_TEAM] != Q3F_TEAM_SPECTATOR &&
+			 cg.predictedPlayerState.persistant[PERS_CURRCLASS] != Q3F_CLASS_NULL ) {
+			vec3_t angleoffset;
+
+			BG_Q3F_ConcussionEffect( cg.predictedPlayerState.generic1,
+									 cg.predictedPlayerState.powerups[PW_Q3F_CONCUSS] - cg.time, angleoffset );
+			VectorAdd( viewangles, angleoffset, viewangles );
+		}
+		AngleVectors( viewangles, aimdir, NULL, NULL );
 
 		VectorCopy( cg.predictedPlayerState.origin, origin );
 		origin[2] += cg.predictedPlayerState.viewheight;
-		//		AngleVectors( cg.predictedPlayerState.viewangles, dir, NULL, NULL );
-		VectorMA( origin, 14, viewdir, origin );
-		VectorMA( origin, 10000, viewdir, endpos );
-		CG_Trace( &tr, origin, NULL, NULL, endpos, cg.snap->ps.clientNum, MASK_SHOT );
+		VectorMA( origin, 14, aimdir, origin );
+		VectorMA( origin, 10000, aimdir, endpos );
+		CG_Trace( &tr, origin, NULL, NULL, endpos, localClient, MASK_SHOT );
+		if ( tr.fraction == 1 || ( tr.surfaceFlags & SURF_SKY ) ) {
+			return; // Predicted aim is not on a surface.
+		}
 		// Use normal of surfaces we hit
 		VectorCopy( tr.plane.normal, dir );
-		// Use vector from gun to the hitpoint
-		//		VectorSubtract(tr.endpos,origin,dir);
 		VectorCopy( tr.endpos, origin );
-
-		cg.sniperDotEnt = cent; // Golliwog: Keep track for later.
 	} else {
-		VectorCopy( cent->nextState.pos.trBase, t.trBase );
-		VectorCopy( cent->nextState.pos.trDelta, t.trDelta );
+		VectorCopy( cent->currentState.pos.trBase, t.trBase );
+		VectorCopy( cent->currentState.pos.trDelta, t.trDelta );
 		//	VectorAdd( cent->currentState.angles2, cent->currentState.pos.trDelta, t.trDelta );
 		t.trType	 = TR_LINEAR_STOP;
-		t.trTime	 = cent->nextState.pos.trTime;
+		t.trTime	 = cent->currentState.pos.trTime;
 		t.trDuration = 500; // Never move more than half a second ahead of the real pos.
 		BG_EvaluateTrajectory( &t, cg.time, origin );
 
-		AngleVectors( cent->nextState.angles, dir, NULL, NULL );
+		AngleVectors( cent->currentState.angles, dir, NULL, NULL );
 	}
 
 	// Dot is (default) 4 units high at 100 units distant (seems to work, why argue? :)
+	// Use the rendered camera for the distance that controls the dot's world
+	// size, so third-person/chase/flyby views get the correct screen size.
+	f = Distance( cg.refdef.vieworg, origin );
+
 	size = cg_sniperDotScale.value ? cg_sniperDotScale.value : 4;
 	if ( size > 0 ) {
 		// Scale the dot to fit
@@ -666,36 +706,24 @@ static void CG_SniperDot( centity_t *cent ) {
 			size = 0.7f;
 		}
 
-		if ( cg.zoomed ) {
-			f = ( cg.time - cg.zoomTime ) / ( float )ZOOM_TIME;
-		} else if ( cg.autoZoomed ) {
-			f = ( cg.time - cg.autoZoomTime ) / ( float )AUTOZOOM_TIME;
-		} else {
-			f = 1.0f - ( cg.time - cg.zoomTime ) / ( float )ZOOM_TIME;
-		}
-		if ( f > 1 ) {
-			f = 1;
-		} else if ( f < 0 ) {
-			f = 0;
-		}
-		fovfactor = cg_fov.integer - f * ( float )( cg_fov.integer - cg_zoomFov.integer );
+		// Scale by the rendered vertical fov so the dot keeps a constant screen
+		// size across fov/zoom changes and cg_fovAspectAdjust.  cg.refdef.fov_y
+		// is set by CG_CalcViewValues before entities are added.  0.75 is
+		// tan( fov_y / 2 ) for the 90 degree horizontal / 4:3 reference.
+		fovfactor = tan( cg.refdef.fov_y * M_PI / 360.0f ) / 0.75f;
 
-		VectorCopy( cg.snap->ps.origin, endpos );
-		endpos[2] += cg.snap->ps.viewheight;
-		f = Distance( endpos, origin );
-		size =
-			( fovfactor / /*cg_fov.integer*/ 90 ) * size * f * 0.05; // 0.05 is scale to alter old 0.4 default to 0.02
+		size = fovfactor * size * f * 0.05; // 0.05 is scale to alter old 0.4 default to 0.02
 	} else {
 		size = -size; // Just use an absolute dot size
 		if ( size > 15 ) {
 			size = 15;
 		}
-		VectorCopy( cg.snap->ps.origin, endpos );
-		endpos[2] += cg.snap->ps.viewheight;
-		f = Distance( endpos, origin );
 	}
 
-	if ( f < 20 && DotProduct( dir, viewdir ) > 0.1 && cent->nextState.otherEntityNum != cg.snap->ps.clientNum ) {
+	// otherEntityNum2 is the entity the server's dot trace hit (plus one).
+	// If that is us, and the surface faces our view, show the wash instead
+	// of trying to draw the dot on ourselves.
+	if ( cent->currentState.otherEntityNum2 == localClient + 1 && DotProduct( dir, viewdir ) > 0.1 ) {
 		// The dot is 'on our face'
 
 		cg.sniperWashColour[0] = dotcolours[team][0];
@@ -706,7 +734,10 @@ static void CG_SniperDot( centity_t *cent ) {
 		vec4_t projection;
 		VectorNormalize( dir );
 		VectorSubtract( vec3_origin, dir, projection );
-		projection[3] = size;
+		// The projector only needs to reach just past the 1 unit origin lift.
+		// Tying its depth to the dot radius made huge projector volumes at
+		// range (and faded the decal alpha out when the radius was small).
+		projection[3] = 4.0f;
 		VectorMA( origin, 1.0f, dir, origin );
 
 		dotcolor[0] = dotcolours[team][0];
@@ -717,7 +748,7 @@ static void CG_SniperDot( centity_t *cent ) {
 		CG_DecalMark( cgs.media.sniperDot, origin, projection, 0, size, dotcolor, 1, 0 ); // keeg for sniper
 		/*		CG_ETF_DrawDot(	cgs.media.sniperDot, origin, dir, 0,
 								dotcolours[team][0], dotcolours[team][1], dotcolours[team][2],
-								0.5f, size, cent->nextState.torsoAnim );
+								0.5f, size, cent->currentState.torsoAnim );
 		*/
 	}
 }

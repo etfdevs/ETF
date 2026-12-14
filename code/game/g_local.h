@@ -481,6 +481,10 @@ struct gclient_s {
 	int lastgasTime; // Time player was last gassed
 	// JT: Sniper Stuff
 	struct gentity_s *sniperdot;
+	vec3_t			  sniperdotMuzzle;	  // last muzzle used for the dot trace
+	vec3_t			  sniperdotForward;	  // last aim direction used for the dot trace
+	int				  sniperdotTraceTime; // level.time of the last dot trace
+	qboolean		  sniperdotTraceValid;
 	// JT: Sundry Stuff
 	int		   pipecount;			// Number of pipes in use.
 	int		   tranqTime;			// When will tranq where off?

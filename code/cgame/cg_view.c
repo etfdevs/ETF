@@ -1366,8 +1366,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	DEBUGTIME
 
-	cg.sniperWashColour[3] = 0;	   // Clear 'sniper wash' for this frame.
-	cg.sniperDotEnt		   = NULL; // And our dot.
+	cg.sniperWashColour[3] = 0; // Clear 'sniper wash' for this frame.
 
 	// set up cg.snap and possibly cg.nextSnap
 	CG_ProcessSnapshots();
