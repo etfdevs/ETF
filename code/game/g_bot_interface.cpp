@@ -42,15 +42,27 @@ struct BotEntity {
 BotEntity m_EntityHandles[MAX_GENTITIES];
 
 struct GrenadePrime {
-	int	 m_PrimeTime;
-	bool m_Throw;
-	int	 m_GrenType;
-	int	 m_GrenClass;
+	int	 m_PrimeTime;	   // level.time when the current grenade was primed
+	int	 m_ThrowTime;	   // earliest time a queued throw may be sent
+	int	 m_NextGrenTime;   // no new prime until this time
+	int	 m_GrenType;	   // 1 = gren1, 2 = gren2
+	int	 m_GrenClass;	   // actual Q3F grenade type
+	bool m_Armed;		   // currently holding a primed grenade
+	bool m_ThrowQueued;	   // released; waiting for the minimum cook time
+	bool m_RequireRelease; // latch: wait for both grenade buttons to be up
 };
 
 GrenadePrime m_GrenadePrime[MAX_CLIENTS];
 
-// GrenadePrime  m_GrenadePrime2[MAX_CLIENTS];
+static void Bot_ResetGrenadePrime( GrenadePrime &_gp ) {
+	_gp.m_PrimeTime		 = 0;
+	_gp.m_ThrowTime		 = 0;
+	_gp.m_GrenType		 = 0;
+	_gp.m_GrenClass		 = Q3F_GREN_NONE;
+	_gp.m_Armed			 = false;
+	_gp.m_ThrowQueued	 = false;
+	_gp.m_RequireRelease = false;
+}
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -407,6 +419,46 @@ static int _grenadeTypeFromClass( int grentype, int playerClass ) {
 		}
 	}
 	return Q3F_GREN_NONE;
+}
+
+// Validate a bot grenade prime the same way cgame's CG_Q3F_GrenOnePrime/
+// CG_Q3F_GrenTwoPrime do. The server validates the tgren command as well, but
+// doing it here avoids pointless tgren spam and matches the client rules.
+static bool Bot_CanPrimeGrenade( gentity_t *_bot, int _grenType, int &_grenClass ) {
+	if ( !_bot || !_bot->client ) {
+		return false;
+	}
+
+	playerState_t &ps = _bot->client->ps;
+	if ( ps.stats[STAT_HEALTH] <= 0 || ps.pm_type >= PM_DEAD || Q3F_IsSpectator( _bot->client ) ) {
+		return false;
+	}
+	if ( level.ceaseFire || ps.powerups[PW_Q3F_CEASEFIRE] || ( ps.eFlags & EF_Q3F_NOSPAWN ) ) {
+		return false;
+	}
+
+	bg_q3f_playerclass_t *cls = BG_Q3F_GetClass( &ps );
+	if ( !cls ) {
+		return false;
+	}
+
+	int classType = ( _grenType == 1 ) ? cls->gren1type : cls->gren2type;
+	if ( classType <= Q3F_GREN_NONE || classType >= Q3F_NUM_GRENADES ) {
+		return false;
+	}
+
+	bg_q3f_grenade_t *gren = BG_Q3F_GetGrenade( classType );
+	if ( !gren || ( gren->flags & Q3F_GFLAG_NOTHROW ) ) {
+		return false;
+	}
+
+	const int ammo = ( _grenType == 1 ) ? ( ps.ammo[AMMO_GRENADES] & 0x00FF ) : ( ps.ammo[AMMO_GRENADES] >> 8 );
+	if ( !ammo ) {
+		return false;
+	}
+
+	_grenClass = classType;
+	return true;
 }
 
 #if 0
@@ -1048,38 +1100,74 @@ class ETFInterface : public IEngineInterface {
 			cmd.buttons |= BUTTON_ATTACK;
 		}
 
-		if ( _input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN1 ) && !m_GrenadePrime[_client].m_Throw ) {
-			m_GrenadePrime[_client].m_PrimeTime = level.time;
-			m_GrenadePrime[_client].m_Throw		= true;
-			m_GrenadePrime[_client].m_GrenType	= 1;
-			m_GrenadePrime[_client].m_GrenClass =
-				_grenadeTypeFromClass( 1, bot->client->ps.persistant[PERS_CURRCLASS] );
-		} else if ( _input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN2 ) && !m_GrenadePrime[_client].m_Throw ) {
-			m_GrenadePrime[_client].m_PrimeTime = level.time;
-			m_GrenadePrime[_client].m_Throw		= true;
-			m_GrenadePrime[_client].m_GrenType	= 2;
-			m_GrenadePrime[_client].m_GrenClass =
-				_grenadeTypeFromClass( 2, bot->client->ps.persistant[PERS_CURRCLASS] );
-		} else if ( !_input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN1 ) &&
-					!_input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN2 ) && m_GrenadePrime[_client].m_GrenType &&
-					m_GrenadePrime[_client].m_Throw ) {
-			trap_EA_Command( _client, va( "tgren %d %d %d", m_GrenadePrime[_client].m_GrenClass,
-										  m_GrenadePrime[_client].m_PrimeTime, level.time ) );
-			m_GrenadePrime[_client].m_PrimeTime = 0;
-			m_GrenadePrime[_client].m_Throw		= false;
-			m_GrenadePrime[_client].m_GrenType	= 0;
-			m_GrenadePrime[_client].m_GrenClass = Q3F_GREN_NONE;
+		GrenadePrime &grenPrime = m_GrenadePrime[_client];
+		const int	  grenNow	= level.time;
+		const bool	  bGren1	= _input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN1 );
+		const bool	  bGren2	= _input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_GREN2 );
+		const int	  heldSlot	= bGren1 ? 1 : ( bGren2 ? 2 : 0 );
+
+		if ( !heldSlot ) {
+			grenPrime.m_RequireRelease = false;
 		}
 
-		if ( m_GrenadePrime[_client].m_PrimeTime && m_GrenadePrime[_client].m_GrenType &&
-			 ( ( m_GrenadePrime[_client].m_PrimeTime + Q3F_GRENADE_PRIME_TIME - 60 ) <= level.time ||
-			   bot->client->ps.stats[STAT_HEALTH] <= 0 ) ) {
-			trap_EA_Command( _client, va( "tgren %d %d %d", m_GrenadePrime[_client].m_GrenClass,
-										  m_GrenadePrime[_client].m_PrimeTime, level.time ) );
-			m_GrenadePrime[_client].m_PrimeTime = 0;
-			m_GrenadePrime[_client].m_Throw		= false;
-			m_GrenadePrime[_client].m_GrenType	= 0;
-			m_GrenadePrime[_client].m_GrenClass = Q3F_GREN_NONE;
+		const bool bCancel = PM_Paralyzed( bot->client->ps.pm_type ) || Q3F_IsSpectator( bot->client ) ||
+							 bot->client->ps.stats[STAT_HEALTH] <= 0 || level.ceaseFire ||
+							 bot->client->ps.powerups[PW_Q3F_CEASEFIRE];
+
+		if ( bCancel ) {
+			if ( grenPrime.m_Armed || grenPrime.m_ThrowQueued ) {
+				Bot_ResetGrenadePrime( grenPrime );
+				grenPrime.m_NextGrenTime   = grenNow + 100;
+				grenPrime.m_RequireRelease = true;
+			}
+		} else {
+			// +gren1/+gren2: begin priming on a fresh press. This is the cgame
+			// +button path, not the old prime/toggle command styles.
+			if ( heldSlot && !grenPrime.m_RequireRelease && !grenPrime.m_Armed && !grenPrime.m_ThrowQueued &&
+				 grenNow >= grenPrime.m_NextGrenTime ) {
+				int grenClass = Q3F_GREN_NONE;
+				if ( Bot_CanPrimeGrenade( bot, heldSlot, grenClass ) ) {
+					grenPrime.m_PrimeTime	= grenNow;
+					grenPrime.m_GrenType	= heldSlot;
+					grenPrime.m_GrenClass	= grenClass;
+					grenPrime.m_Armed		= true;
+					grenPrime.m_ThrowQueued = false;
+					grenPrime.m_ThrowTime	= 0;
+
+					// Matches Q3F_GFLAG_QUICKTHROW: no release needed; the
+					// grenade is thrown once the minimum cook time is reached.
+					bg_q3f_grenade_t *grenDef = BG_Q3F_GetGrenade( grenClass );
+					if ( grenDef && ( grenDef->flags & Q3F_GFLAG_QUICKTHROW ) ) {
+						grenPrime.m_Armed		= false;
+						grenPrime.m_ThrowQueued = true;
+						grenPrime.m_ThrowTime	= grenNow + 750;
+					}
+				}
+			}
+
+			// -gren1/-gren2: release requests a throw. If it was released
+			// before cgame's 750ms minimum cook, queue it for prime+750ms.
+			if ( grenPrime.m_Armed ) {
+				const bool bHeld = ( grenPrime.m_GrenType == 1 && bGren1 ) || ( grenPrime.m_GrenType == 2 && bGren2 );
+				if ( !bHeld ) {
+					grenPrime.m_Armed		= false;
+					grenPrime.m_ThrowQueued = true;
+					grenPrime.m_ThrowTime	= grenPrime.m_PrimeTime + 750;
+				} else if ( grenNow >= grenPrime.m_PrimeTime + Q3F_GRENADE_PRIME_TIME - 60 ) {
+					// Held too long: cgame throws at prime + PRIME_TIME - 60.
+					grenPrime.m_Armed		= false;
+					grenPrime.m_ThrowQueued = true;
+					grenPrime.m_ThrowTime	= grenNow;
+				}
+			}
+
+			if ( grenPrime.m_ThrowQueued && grenNow >= grenPrime.m_ThrowTime ) {
+				trap_EA_Command( _client,
+								 va( "tgren %d %d %d", grenPrime.m_GrenClass, grenPrime.m_PrimeTime, grenNow ) );
+				Bot_ResetGrenadePrime( grenPrime );
+				grenPrime.m_NextGrenTime   = grenNow + 100;
+				grenPrime.m_RequireRelease = true;
+			}
 		}
 
 		if ( _input.m_ButtonFlags.CheckFlag( TF_BOT_BUTTON_DROPITEM ) ) {
@@ -1156,9 +1244,7 @@ class ETFInterface : public IEngineInterface {
 		// don't process view angles and moving stuff when dead
 		if ( PM_Paralyzed( bot->client->ps.pm_type ) || Q3F_IsSpectator( bot->client ) ) {
 			// cant move in these states
-			m_GrenadePrime[_client].m_PrimeTime		= m_GrenadePrime[_client].m_GrenType =
-				m_GrenadePrime[_client].m_GrenClass = 0;
-			m_GrenadePrime[_client].m_Throw			= false;
+			Bot_ResetGrenadePrime( m_GrenadePrime[_client] );
 		} else {
 			float fMaxSpeed = 127.f;
 
@@ -1203,6 +1289,14 @@ class ETFInterface : public IEngineInterface {
 			}
 			if ( _input.m_ButtonFlags.CheckFlag( BOT_BUTTON_CROUCH ) ) {
 				cmd.upmove = -fMaxSpeed;
+			}
+
+			// The ETF minigun refuses to fire while forward/right movement is
+			// requested. Stand still while attacking with it, including during
+			// the spin-up (WEAPON_STARTING) phase.
+			if ( ( cmd.buttons & BUTTON_ATTACK ) && bot->client->ps.weapon == WP_MINIGUN ) {
+				cmd.forwardmove = 0;
+				cmd.rightmove	= 0;
 			}
 		}
 		trap_BotUserCommand( _client, &cmd );
@@ -1821,9 +1915,9 @@ class ETFInterface : public IEngineInterface {
 						_flags.SetFlag( TF_ENT_FLAG_BUILDINPROGRESS );
 						_flags.SetFlag( ENT_FLAG_DISABLED );
 					}
-					if ( t == ET_Q3F_SENTRY && pEnt->s.legsAnim == 2 ) {
+					if ( ( t == ET_Q3F_SENTRY || t == ET_Q3F_SUPPLYSTATION ) && pEnt->s.legsAnim == 2 ) {
 						_flags.SetFlag( TF_ENT_FLAG_LEVEL2 );
-					} else if ( t == ET_Q3F_SENTRY && pEnt->s.legsAnim == 3 ) {
+					} else if ( ( t == ET_Q3F_SENTRY || t == ET_Q3F_SUPPLYSTATION ) && pEnt->s.legsAnim == 3 ) {
 						_flags.SetFlag( TF_ENT_FLAG_LEVEL3 );
 					}
 					break;
@@ -2451,6 +2545,13 @@ class ETFInterface : public IEngineInterface {
 								}
 							}
 						}
+						// A goalinfo with a model and a give string is a
+						// static resupply backpack. Expose it as a map goal so
+						// bots can path to it from anywhere instead of relying
+						// on the short-range pickup watcher.
+						if ( e->goalType == GOALTYPE_GOALINFO && e->model && e->model[0] && e->mapdata->give ) {
+							Bot_Util_AddGoal( "backpack", e, teams, pGoalName );
+						}
 						break;
 					default:
 						if ( !Q_stricmp( e->classname, "trigger_multiple" ) ) {
@@ -2771,6 +2872,44 @@ class ETFInterface : public IEngineInterface {
 							pMsg->m_Result = obUserData( pEnt->client->ps.persistant[PERS_KILLED] );
 						} else if ( pEnt && pEnt->client && !strcmp( pMsg->m_StatName, "score" ) ) {
 							pMsg->m_Result = obUserData( pEnt->client->ps.persistant[PERS_SCORE] );
+						}
+					} else if ( pEnt && ( pEnt->s.eType == ET_Q3F_SENTRY || pEnt->s.eType == ET_Q3F_SUPPLYSTATION ) ) {
+						const int level = pEnt->s.legsAnim;
+
+						if ( !strcmp( pMsg->m_StatName, "level" ) ) {
+							pMsg->m_Result = obUserData( level );
+						} else if ( !strcmp( pMsg->m_StatName, "health" ) ) {
+							pMsg->m_Result = obUserData( ( int )pEnt->health );
+						} else if ( !strcmp( pMsg->m_StatName, "maxhealth" ) ) {
+							pMsg->m_Result =
+								obUserData( pEnt->s.eType == ET_Q3F_SENTRY ? G_Q3F_SentryMaxHealth( level )
+																		   : G_Q3F_SupplyStationMaxHealth( level ) );
+						} else if ( !strcmp( pMsg->m_StatName, "yaw" ) ) {
+							pMsg->m_Result = obUserData( ( int )pEnt->s.angles[YAW] );
+						} else if ( pEnt->s.eType == ET_Q3F_SUPPLYSTATION ) {
+							if ( !strcmp( pMsg->m_StatName, "shells" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.origin2[0] );
+							} else if ( !strcmp( pMsg->m_StatName, "nails" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.origin2[1] );
+							} else if ( !strcmp( pMsg->m_StatName, "rockets" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.origin2[2] );
+							} else if ( !strcmp( pMsg->m_StatName, "cells" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.angles2[0] );
+							} else if ( !strcmp( pMsg->m_StatName, "armor" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.angles2[1] );
+							} else if ( !strcmp( pMsg->m_StatName, "grenades" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.angles2[2] );
+							}
+						} else if ( pEnt->s.eType == ET_Q3F_SENTRY ) {
+							if ( !strcmp( pMsg->m_StatName, "shells" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.otherEntityNum );
+							} else if ( !strcmp( pMsg->m_StatName, "maxshells" ) ) {
+								pMsg->m_Result = obUserData( G_Q3F_SentryMaxShells( level ) );
+							} else if ( !strcmp( pMsg->m_StatName, "rockets" ) ) {
+								pMsg->m_Result = obUserData( ( int )pEnt->s.otherEntityNum2 );
+							} else if ( !strcmp( pMsg->m_StatName, "maxrockets" ) ) {
+								pMsg->m_Result = obUserData( level >= 3 ? 20 : 0 );
+							}
 						}
 					}
 				}
@@ -3276,8 +3415,8 @@ void Bot_Interface_InitHandles( void ) {
 	}
 
 	for ( int i = 0; i < MAX_CLIENTS; ++i ) {
-		m_GrenadePrime[i].m_PrimeTime = m_GrenadePrime[i].m_GrenType = m_GrenadePrime[i].m_GrenClass = 0;
-		m_GrenadePrime[i].m_Throw																	 = false;
+		Bot_ResetGrenadePrime( m_GrenadePrime[i] );
+		m_GrenadePrime[i].m_NextGrenTime = 0;
 	}
 }
 
@@ -3433,11 +3572,9 @@ void Bot_Event_ClientConnected( gentity_t *_player, qboolean _isbot ) {
 	if ( IsOmnibotLoaded() ) {
 		if ( _isbot ) {
 			// Reset grenade cache
-			int index						  = ENTINDEX( _player );
-			m_GrenadePrime[index].m_PrimeTime = 0;
-			m_GrenadePrime[index].m_Throw	  = false;
-			m_GrenadePrime[index].m_GrenType  = 0;
-			m_GrenadePrime[index].m_GrenClass = Q3F_GREN_NONE;
+			int index = ENTINDEX( _player );
+			Bot_ResetGrenadePrime( m_GrenadePrime[index] );
+			m_GrenadePrime[index].m_NextGrenTime = 0;
 		}
 
 		Event_SystemClientConnected d;
@@ -3452,11 +3589,9 @@ void Bot_Event_ClientDisConnected( gentity_t *_player ) {
 	if ( IsOmnibotLoaded() ) {
 		if ( IsBot( _player ) ) {
 			// Reset grenade cache
-			int index						  = ENTINDEX( _player );
-			m_GrenadePrime[index].m_PrimeTime = 0;
-			m_GrenadePrime[index].m_Throw	  = false;
-			m_GrenadePrime[index].m_GrenType  = 0;
-			m_GrenadePrime[index].m_GrenClass = Q3F_GREN_NONE;
+			int index = ENTINDEX( _player );
+			Bot_ResetGrenadePrime( m_GrenadePrime[index] );
+			m_GrenadePrime[index].m_NextGrenTime = 0;
 		}
 
 		Event_SystemClientDisConnected d = { ENTINDEX( _player ) };
@@ -3990,6 +4125,8 @@ void Bot_Event_SendSupplyStatsToBot( gentity_t *_supplystation ) {
 		d.m_Facing[0]	= _supplystation->s.angles[0];
 		d.m_Facing[1]	= _supplystation->s.angles[1];
 		d.m_Facing[2]	= _supplystation->s.angles[2];
+		d.m_Level		= _supplystation->s.legsAnim;
+		d.m_MaxHealth	= G_Q3F_SupplyStationMaxHealth( _supplystation->s.legsAnim );
 		g_BotFunctions.pfnSendEvent( ENTINDEX( _supplystation->parent ),
 									 MessageHelper( TF_MSG_DISPENSER_STATS, &d, sizeof( d ) ) );
 	}
