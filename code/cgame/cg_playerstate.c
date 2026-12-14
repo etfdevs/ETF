@@ -231,6 +231,86 @@ qboolean CG_Q3F_IsSpectator( const playerState_t *ps ) {
 
 /*
 ================
+CG_Q3F_UpdateHUDClass
+
+Updates the class exposed to the HUD menus from a playerstate.  Following or
+chasing copies the target's playerstate into ours, so this also needs to run
+when the point of view changes.
+================
+*/
+static void CG_Q3F_UpdateHUDClass( const playerState_t *ps ) {
+	char pclass[25];
+
+	pclass[0]		 = '\0';
+	cgDC.playerClass = 0;
+
+	if ( !ps ) {
+		return;
+	}
+
+	// A player waiting for a free spawn point has EF_Q3F_NOSPAWN set, but is
+	// not a spectator.  Use the actual team/class so the HUD spectator mapinfo
+	// does not stay visible after a forced target_respawn (#6).
+	if ( ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR || ps->persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		cgDC.playerClass = CLASS_SPECTATOR;
+		Q_strncpyz( pclass, "spectator", sizeof( pclass ) );
+	} else {
+		switch ( ps->persistant[PERS_CURRCLASS] ) {
+			case Q3F_CLASS_RECON:
+				cgDC.playerClass = CLASS_RECON;
+				Q_strncpyz( pclass, "recon", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_SNIPER:
+				cgDC.playerClass = CLASS_SNIPER;
+				Q_strncpyz( pclass, "sniper", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_SOLDIER:
+				cgDC.playerClass = CLASS_SOLDIER;
+				Q_strncpyz( pclass, "soldier", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_GRENADIER:
+				cgDC.playerClass = CLASS_GRENADIER;
+				Q_strncpyz( pclass, "grenadier", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_PARAMEDIC:
+				cgDC.playerClass = CLASS_PARAMEDIC;
+				Q_strncpyz( pclass, "paramedic", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_MINIGUNNER:
+				cgDC.playerClass = CLASS_MINIGUNNER;
+				Q_strncpyz( pclass, "minigunner", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_FLAMETROOPER:
+				cgDC.playerClass = CLASS_FLAMETROOPER;
+				Q_strncpyz( pclass, "flametrooper", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_AGENT:
+				cgDC.playerClass = CLASS_AGENT;
+				Q_strncpyz( pclass, "agent", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_ENGINEER:
+				cgDC.playerClass = CLASS_ENGINEER;
+				Q_strncpyz( pclass, "engineer", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_CIVILIAN:
+				cgDC.playerClass = CLASS_CIVILIAN;
+				Q_strncpyz( pclass, "civilian", sizeof( pclass ) );
+				break;
+			case Q3F_CLASS_NULL:
+				cgDC.playerClass = CLASS_SPECTATOR;
+				Q_strncpyz( pclass, "spectator", sizeof( pclass ) );
+				break;
+		}
+	}
+	trap_Cvar_Set( "ui_currentclass", pclass );
+#ifdef _DEBUG
+	CG_Printf( BOX_PRINT_MODE_CHAT, "ui_currentclass = %s (File: %s, Line: %i)\n", pclass, RELATIVE_FILENAME,
+			   __LINE__ );
+#endif
+}
+
+/*
+================
 CG_Respawn
 
 A respawn happened this snapshot
@@ -238,7 +318,6 @@ A respawn happened this snapshot
 */
 void CG_Respawn( void ) {
 	gitem_t *weaponitem;
-	char	 pclass[25];
 
 	cg.serverRespawning = qfalse; // Arnout: just in case
 
@@ -258,68 +337,7 @@ void CG_Respawn( void ) {
 		trap_Cvar_Set( "ui_currentweapon", weaponitem->pickup_name );
 	}
 
-	pclass[0]		 = 0;
-	cgDC.playerClass = 0;
-	// A player waiting for a free spawn point has EF_Q3F_NOSPAWN set, but is
-	// not a spectator.  Use the actual team/class so the HUD spectator mapinfo
-	// does not stay visible after a forced target_respawn (#6).
-	if ( cg.snap->ps.persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
-		 cg.snap->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
-		cgDC.playerClass = CLASS_SPECTATOR;
-		strcpy( pclass, "spectator" );
-	} else {
-		switch ( cg.snap->ps.persistant[PERS_CURRCLASS] ) {
-			case Q3F_CLASS_RECON:
-				cgDC.playerClass = CLASS_RECON;
-				strcpy( pclass, "recon" );
-				break;
-			case Q3F_CLASS_SNIPER:
-				cgDC.playerClass = CLASS_SNIPER;
-				strcpy( pclass, "sniper" );
-				break;
-			case Q3F_CLASS_SOLDIER:
-				cgDC.playerClass = CLASS_SOLDIER;
-				strcpy( pclass, "soldier" );
-				break;
-			case Q3F_CLASS_GRENADIER:
-				cgDC.playerClass = CLASS_GRENADIER;
-				strcpy( pclass, "grenadier" );
-				break;
-			case Q3F_CLASS_PARAMEDIC:
-				cgDC.playerClass = CLASS_PARAMEDIC;
-				strcpy( pclass, "paramedic" );
-				break;
-			case Q3F_CLASS_MINIGUNNER:
-				cgDC.playerClass = CLASS_MINIGUNNER;
-				strcpy( pclass, "minigunner" );
-				break;
-			case Q3F_CLASS_FLAMETROOPER:
-				cgDC.playerClass = CLASS_FLAMETROOPER;
-				strcpy( pclass, "flametrooper" );
-				break;
-			case Q3F_CLASS_AGENT:
-				cgDC.playerClass = CLASS_AGENT;
-				strcpy( pclass, "agent" );
-				break;
-			case Q3F_CLASS_ENGINEER:
-				cgDC.playerClass = CLASS_ENGINEER;
-				strcpy( pclass, "engineer" );
-				break;
-			case Q3F_CLASS_CIVILIAN:
-				cgDC.playerClass = CLASS_CIVILIAN;
-				strcpy( pclass, "civilian" );
-				break;
-			case Q3F_CLASS_NULL:
-				cgDC.playerClass = CLASS_SPECTATOR;
-				strcpy( pclass, "spectator" );
-				break;
-		}
-	}
-	trap_Cvar_Set( "ui_currentclass", pclass );
-#ifdef _DEBUG
-	CG_Printf( BOX_PRINT_MODE_CHAT, "ui_currentclass = %s (File: %s, Line: %i)\n", pclass, RELATIVE_FILENAME,
-			   __LINE__ );
-#endif
+	CG_Q3F_UpdateHUDClass( &cg.snap->ps );
 
 	cgDC.weapon = 0; // cg.snap->ps.weapon;
 }
@@ -503,6 +521,11 @@ void CG_TransitionPlayerState( playerState_t *ps, playerState_t *ops ) {
 		cg.thisFrameTeleport = qtrue;
 		// make sure we don't get any unwanted transition effects
 		*ops = *ps;
+		// Entering or leaving follow/chase replaces our playerstate with the
+		// followed player's (or our own spectator state), so refresh the class
+		// the HUD menus filter on.  This used to stay on the previous view's
+		// class because the *ops = *ps shortcut skips the spawn-count check.
+		CG_Q3F_UpdateHUDClass( ps );
 	}
 
 	// damage events (player is getting wounded)
