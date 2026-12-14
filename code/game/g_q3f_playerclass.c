@@ -1110,12 +1110,16 @@ void G_Q3F_NotePlayerSpawn( gentity_t *ent ) {
 void G_Q3F_AgentCoverBlown( gentity_t *ent ) {
 	int delay;
 
-	if ( !ent->client ) {
+	if ( !ent->client || ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_AGENT ) {
 		return;
 	}
 
-	ent->client->agentAutoDisguiseTime = 0;
 	if ( !g_agentAutoDisguise.integer || ent->client->pers.autoDisguiseReveal <= 0 ) {
+		return; // Don't cancel a pending auto-disguise (for example, the spawn one).
+	}
+
+	// Don't push back a spawn auto-disguise that is already queued.
+	if ( ent->client->agentAutoDisguiseTime && ent->client->agentAutoDisguiseTrigger == 1 ) {
 		return;
 	}
 

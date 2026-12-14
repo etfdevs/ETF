@@ -1379,7 +1379,8 @@ void ClientThink_real( gentity_t *ent ) {
 
 		/* canabis, remove disguise if your quadded */
 		if ( client->ps.powerups[PW_QUAD] > level.time ) {
-			trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
+			trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n\"" );
+			G_Q3F_AgentCoverBlown( ent );
 			if ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
 				G_Q3F_StopAgentDisguise( ent );
 			} else if ( ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {
@@ -1394,7 +1395,8 @@ void ClientThink_real( gentity_t *ent ) {
 				if ( ( goalitem->s.eType == ET_Q3F_GOAL ) && ( goalitem->activator == ent ) && goalitem->mapdata &&
 					 ( goalitem->mapdata->state == Q3F_STATE_CARRIED ) &&
 					 ( goalitem->mapdata->flags & Q3F_FLAG_REVEALAGENT ) ) {
-					trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n" );
+					trap_SendServerCommand( ent->s.number, "print \"You've lost your disguise!\n\"" );
+					G_Q3F_AgentCoverBlown( ent );
 					if ( ( client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) {
 						G_Q3F_StopAgentDisguise( ent );
 					} else if ( ( client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) {

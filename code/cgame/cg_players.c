@@ -2060,7 +2060,8 @@ qboolean CG_Q3F_AgentMovingInvis( const entityState_t *playerState, const bg_q3f
 	// Calculate speed from the player's trajectory delta
 	speedSquared = VectorLengthSquared( playerState->pos.trDelta );
 	if ( speedSquared > ( 20.0f * 20.0f ) ) {
-		*moveOpacity = ( sqrtf( speedSquared ) / Q3F_AGENT_CLOAK_MAXSPEED ) * 0.4f;
+		// Keep a small floor so slow movement still shimmers.
+		*moveOpacity = 0.10f + ( sqrtf( speedSquared ) / Q3F_AGENT_CLOAK_MAXSPEED ) * 0.30f;
 		if ( *moveOpacity > 0.4f ) {
 			*moveOpacity = 0.4f;
 		}

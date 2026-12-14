@@ -1515,7 +1515,10 @@ void ClientBegin( int clientNum ) {
 // Golliwog: Need a touch function to reveal enemy agents etc.
 void player_touch( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 	if ( ent->client && ent->client->ps.persistant[PERS_CURRCLASS] == Q3F_CLASS_AGENT ) {
-		qboolean disguiseActive = ( ( ent->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE );
+		// Only a completed disguise can be seen through.  A disguise that is
+		// still morphing in must not be reset by touching an enemy spotter.
+		qboolean disguiseActive = ( ( ent->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) &&
+								  ( ent->client->agentclass || ent->client->agentteam );
 		qboolean invisActive	= ( ( ent->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS );
 
 		if ( ( disguiseActive || invisActive ) && !G_Q3F_IsAllied( other, ent ) && other->health &&
@@ -1584,8 +1587,10 @@ qboolean ClientSpawn( gentity_t *ent ) {
 	// Respawning always ends any active disguise/invisibility from the
 	// previous life.
 	memset( &client->agentstate, 0, sizeof( client->agentstate ) );
-	client->agentclass = 0;
-	client->agentteam  = 0;
+	client->agentclass				 = 0;
+	client->agentteam				 = 0;
+	client->agentAutoDisguiseTime	 = 0;
+	client->agentAutoDisguiseTrigger = 0;
 	BG_Q3F_ClearAgentState( &client->ps, &ent->s );
 
 	// Golliwog: If class has changed, perform class term/init functions

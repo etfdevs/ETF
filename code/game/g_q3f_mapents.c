@@ -1172,7 +1172,9 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 		 ( ( ( activator->client->agentstate.mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE ) ||
 		   ( ( activator->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS ) ) ) {
 		trap_SendServerCommand( activator->s.number, "print \"You've lost your disguise!\n\"" );
+		G_Q3F_AgentCoverBlown( activator );
 		G_Q3F_StopAgentDisguise( activator );
+		G_Q3F_StopAgentInvisible( activator );
 	}
 
 	// 'Touch' an entity.

@@ -226,8 +226,9 @@ G_CVAR( g_showTeamBalanceWarning, "g_showTeamBalanceWarning", "1", 0, qfalse )
 G_CVAR( g_agentHitBeep, "g_agentHitBeep", "0", CVAR_ARCHIVE | CVAR_SERVERINFO, qfalse )
 G_CVAR( g_agentAutoDisguise, "g_agentAutoDisguise", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_agentAutoDisguiseSpawnDelay, "g_agentAutoDisguiseSpawnDelay", "1000", CVAR_ARCHIVE, qfalse )
-// 2500ms gives the 500ms unmorph time plus time to react before auto-redisguising.
-G_CVAR( g_agentAutoDisguiseRevealDelay, "g_agentAutoDisguiseRevealDelay", "2500", CVAR_ARCHIVE, qfalse )
+// 1500ms gives the 500ms unmorph plus a 1s window to react before auto-redisguising.
+// Firing re-arms this timer, so it only starts once the agent stops shooting.
+G_CVAR( g_agentAutoDisguiseRevealDelay, "g_agentAutoDisguiseRevealDelay", "1500", CVAR_ARCHIVE, qfalse )
 
 G_CVAR( g_serverConfigTime, "g_serverConfigTime", "", CVAR_ROM, qfalse )
 G_CVAR( g_serverConfigMap, "g_serverConfigMap", "", CVAR_ROM, qfalse )

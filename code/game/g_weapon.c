@@ -380,6 +380,15 @@ void FireWeapon( gentity_t *ent ) {
 	// JT - Should be dealt with differently.
 
 	if ( wp->CanFire( ent ) ) {
+		qboolean coverActive =
+			G_Q3F_IsDisguised( ent ) || ( ( ent->client->agentstate.mode & Q3F_AGENT_INVISMASK ) == Q3F_AGENT_INVIS );
+		qboolean coverPending =
+			( ent->client->agentAutoDisguiseTrigger == 2 && ent->client->agentAutoDisguiseTime > 0 );
+
+		if ( coverActive || coverPending ) {
+			G_Q3F_AgentCoverBlown( ent ); // Start, or push back, the auto-disguise delay.
+		}
+
 		G_Q3F_StopAgentDisguise( ent );	 // This breaks our disguise
 		G_Q3F_StopAgentInvisible( ent ); // This breaks our invisibility, too :)
 		if ( ent->client->ps.powerups[PW_QUAD] ) {

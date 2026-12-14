@@ -224,7 +224,8 @@ key (`pfsmap[]`, `g_q3f_mapents.c:196`). Grouped by effect:
   touches; `G_Q3F_Damage` routes the axe hit to `G_Q3F_UseEntity`).
 - `chargeable` - engineer charges can trigger it (`g_q3f_charge.c`).
 - `shootable` - door/plat parts get `takedamage`.
-- `revealagent` - strip disguise/invisibility from the activator.
+- `revealagent` - strip disguise/invisibility from the activator and schedule
+  their auto-disguise.
 - `faildirection` - forcefield direction applies to players who fail criteria.
 - `detpipes` - forcefield detonates a grenadier's pipes on touch.
 - `allowsentrylock` - declared but currently only exported to Lua; not consumed
@@ -426,7 +427,8 @@ For a non-forced transition, `G_Q3F_TriggerEntity` does, in order:
 8. Commit `mapdata->state`, update the loop counter, send bot triggers, and
    broadcast state messages.
 9. Save `lastTriggerer`; apply `hideactive`/`invisible` eType changes.
-10. Apply `revealagent` to the activator.
+10. Apply `revealagent`: strip disguise/invisibility from the activator and
+    schedule their auto-disguise.
 11. Call the entity's own handler:
     - `CARRIED` -> `touch` (only if carryable);
     - `ACTIVE` -> `use` if present, otherwise `touch`; for carryables this is
