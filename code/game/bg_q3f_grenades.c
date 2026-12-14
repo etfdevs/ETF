@@ -42,6 +42,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "bg_q3f_grenades.h"
 #include "bg_public.h"
+#include "bg_q3f_playerclass.h"
 
 bg_q3f_grenade_t bg_q3f_grenade_none = {
 	Q3F_GFLAG_NOTHROW, // Flags
@@ -165,6 +166,59 @@ bg_q3f_grenade_t *BG_Q3F_GetGrenade( int index ) {
 	}
 	gren = bg_q3f_grenades[index];
 	return ( gren ? gren : &bg_q3f_grenade_none );
+}
+
+// Pulse grenade damage only counts ammo the class can actually spend, so
+// discarding or firing ammo cannot be used to game the damage. The class list
+// is ETF-specific rather than copied from QWTF: the agent's cloak burns cells,
+// while the paramedic's medikit is a separate ammo pool and its cells are not
+// used for anything.
+typedef struct {
+	qboolean shells;
+	qboolean cells;
+	float	 rocketscale; // Applied to counted rockets; 0 when the class has none.
+} bg_q3f_empdamage_t;
+
+static const bg_q3f_empdamage_t bg_q3f_empdamage[Q3F_CLASS_MAX] = {
+	{ qfalse, qfalse, 0.0f }, // Q3F_CLASS_NULL
+	{ qtrue, qtrue, 0.0f },	  // Q3F_CLASS_RECON - shotgun + scanner cells
+	{ qtrue, qfalse, 0.0f },  // Q3F_CLASS_SNIPER
+	{ qtrue, qfalse, 1.5f },  // Q3F_CLASS_SOLDIER
+	{ qtrue, qfalse, 2.0f },  // Q3F_CLASS_GRENADIER
+	{ qtrue, qfalse, 0.0f },  // Q3F_CLASS_PARAMEDIC - medikit is a separate ammo pool
+	{ qtrue, qtrue, 0.0f },	  // Q3F_CLASS_MINIGUNNER - shells + spin-up cells
+	{ qtrue, qtrue, 2.0f },	  // Q3F_CLASS_FLAMETROOPER
+	{ qtrue, qtrue, 0.0f },	  // Q3F_CLASS_AGENT - cloak cells
+	{ qtrue, qfalse, 0.0f },  // Q3F_CLASS_ENGINEER - cells are build metal
+	{ qfalse, qfalse, 0.0f }, // Q3F_CLASS_CIVILIAN
+};
+
+int BG_Q3F_EmpDamage( const playerState_t *ps ) {
+	const bg_q3f_playerclass_t *cls;
+	const bg_q3f_empdamage_t   *emp;
+	int							classnum;
+	float						damage;
+
+	classnum = ps->persistant[PERS_CURRCLASS];
+	if ( classnum < Q3F_CLASS_NULL || classnum >= Q3F_CLASS_MAX ) {
+		return 0;
+	}
+
+	cls = BG_Q3F_GetClass( ps );
+	emp = &bg_q3f_empdamage[classnum];
+
+	damage = 0.0f;
+	if ( emp->shells ) {
+		damage += ( int )( 0.75f * cls->maxammo_shells );
+	}
+	if ( emp->rocketscale > 0.0f ) {
+		damage += ( int )( 0.75f * cls->maxammo_rockets ) * emp->rocketscale;
+	}
+	if ( emp->cells ) {
+		damage += ( int )( 0.75f * cls->maxammo_cells );
+	}
+
+	return ( int )damage;
 }
 
 void BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out ) {

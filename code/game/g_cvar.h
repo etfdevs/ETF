@@ -271,7 +271,8 @@ G_CVAR( g_eventLog, "g_eventLog", "0", CVAR_LATCH | CVAR_ARCHIVE, qfalse )
 
 G_CVAR( g_spawnFullStats, "g_spawnFullStats", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_balancedDeathAmmo, "g_balancedDeathAmmo", "1", CVAR_ARCHIVE, qfalse )
-G_CVAR( g_newPulseGren, "g_newPulseGren", "0", CVAR_ARCHIVE, qfalse )
+// Pulse grenade damage comes from the class ammo table, not carried ammo.
+G_CVAR( g_newPulseGren, "g_newPulseGren", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_newStunGren, "g_newStunGren", "1", CVAR_ARCHIVE, qfalse )
 
 // Sets init/max nailbombs per player

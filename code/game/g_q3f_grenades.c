@@ -358,6 +358,9 @@ qboolean	ClusterExplode( gentity_t *cluster ) {
 }
 
 #define EMPRADIUS 250
+// Chain explosions use G_RadiusDamage's damage+40 radius. Cap the payload so a
+// full backpack cannot become a bigger nuke than the pulse itself.
+#define EMP_CHAIN_MAX_DAMAGE 200
 static void G_Q3F_EmpItemExplode( gentity_t *item ) {
 	// 'Blow up' an item. Uses the item->damage field for the damage
 
@@ -378,13 +381,12 @@ static void G_Q3F_EmpItemExplode( gentity_t *item ) {
 qboolean EmpExplode( gentity_t *emp ) {
 	// Do damage to all susceptible entities. Full damage is done to all ents in range.
 
-	gentity_t				   *ent;
-	gentity_t				   *temp;
-	vec3_t						vec;
-	float						damage;
-	int							avail_ammo, max_clip;
-	int							given;
-	const bg_q3f_playerclass_t *cls;
+	gentity_t *ent;
+	gentity_t *temp;
+	vec3_t	   vec;
+	float	   damage;
+	int		   avail_ammo, max_clip;
+	int		   given;
 
 	if ( emp->activator && emp->activator->client ) {
 		given = emp->activator->client->pers.stats.data[STATS_GREN + Q3F_GREN_EMP].given;
@@ -401,45 +403,17 @@ qboolean EmpExplode( gentity_t *emp ) {
 		if ( VectorLength( vec ) > EMPRADIUS ) {
 			continue;
 		}
-		if ( ent->s.eType == ET_PLAYER && ent->client &&
-			 ent->health > 0 ) //&& (ent == emp->activator || g_friendlyFire.integer ||
-							   //			!G_Q3F_IsAllied( emp->activator, ent )) )
-		{
-			cls = BG_Q3F_GetClass( &ent->client->ps );
-
+		// Intentionally indiscriminate: the pulse hits the thrower, teammates
+		// and enemies alike, as the classic grenade did. G_Damage applies the
+		// server's friendly-fire scale afterwards.
+		if ( ent->s.eType == ET_PLAYER && ent->client && ent->health > 0 ) {
 			// It's a player.
 			if ( g_newPulseGren.integer ) {
-				damage = ( int )( 0.75 * cls->maxammo_shells );
-				switch ( ent->client->ps.persistant[PERS_CURRCLASS] ) {
-					case Q3F_CLASS_RECON:
-						damage += ( int )( 0.75 * cls->maxammo_cells );
-						break;
-					case Q3F_CLASS_PARAMEDIC:
-						damage += ( int )( 0.75 * cls->maxammo_cells );
-						break;
-						break;
-					case Q3F_CLASS_SOLDIER:
-						damage += ( int )( 0.75 * cls->maxammo_rockets ) * 1.5;
-						break;
-					case Q3F_CLASS_GRENADIER:
-						damage += ( int )( 0.75 * cls->maxammo_rockets ) * 2;
-						break;
-					case Q3F_CLASS_MINIGUNNER:
-						damage += ( int )( 0.75 * cls->maxammo_cells );
-						break;
-					case Q3F_CLASS_FLAMETROOPER:
-						damage += ( int )( 0.75 * cls->maxammo_rockets ) * 2;
-						damage += ( int )( 0.75 * cls->maxammo_cells );
-						break;
-					case Q3F_CLASS_SNIPER:
-					case Q3F_CLASS_AGENT:
-					case Q3F_CLASS_ENGINEER:
-					default:
-						break;
-				}
+				// Damage comes from the class ammo table, so discarding or
+				// firing ammo cannot reduce it.
+				damage = BG_Q3F_EmpDamage( &ent->client->ps );
 			} else {
-				// damage =	(int) (0.75 * ent->client->ps.ammo[AMMO_SHELLS]) +
-				//			1.5 * (int) (0.75 * ent->client->ps.ammo[AMMO_ROCKETS]);
+				// Legacy route: damage is based on carried ammo.
 				damage = ( int )( 0.85 * ent->client->ps.ammo[AMMO_SHELLS] ) +
 						 1.75 * ( int )( 0.75 * ent->client->ps.ammo[AMMO_ROCKETS] );
 
@@ -450,19 +424,21 @@ qboolean EmpExplode( gentity_t *emp ) {
 			if ( damage > 0 ) {
 				vec3_t emporg, dir;
 
+				// Ammo denial is the pulse grenade's identity: strip 75% of
+				// carried shells, rockets and cells, preserving loaded clips.
 				max_clip						  = 0;
 				max_clip						  = Q_max( Q3F_GetClipValue( WP_SHOTGUN, &ent->client->ps ),
 														   Q3F_GetClipValue( WP_SUPERSHOTGUN, &ent->client->ps ) );
 				avail_ammo						  = ent->client->ps.ammo[AMMO_SHELLS] - max_clip;
-				ent->client->ps.ammo[AMMO_SHELLS] = avail_ammo * ( g_newPulseGren.integer ? 0.75 : 0.25 ) + max_clip;
+				ent->client->ps.ammo[AMMO_SHELLS] = avail_ammo * 0.25 + max_clip;
 				max_clip						  = 0;
 				max_clip						  = Q_max( Q3F_GetClipValue( WP_ROCKET_LAUNCHER, &ent->client->ps ),
 														   Q3F_GetClipValue( WP_GRENADE_LAUNCHER, &ent->client->ps ) );
 				max_clip   = Q_max( max_clip, Q3F_GetClipValue( WP_PIPELAUNCHER, &ent->client->ps ) );
 				avail_ammo = ent->client->ps.ammo[AMMO_ROCKETS] - max_clip;
-				ent->client->ps.ammo[AMMO_ROCKETS] = avail_ammo * ( g_newPulseGren.integer ? 0.75 : 0.25 ) + max_clip;
+				ent->client->ps.ammo[AMMO_ROCKETS] = avail_ammo * 0.25 + max_clip;
 				if ( ent->client->ps.persistant[PERS_CURRCLASS] != Q3F_CLASS_ENGINEER ) {
-					ent->client->ps.ammo[AMMO_CELLS] *= ( g_newPulseGren.integer ? 0.75 : 0.25 );
+					ent->client->ps.ammo[AMMO_CELLS] *= 0.25;
 				}
 
 				// Knockback direction
@@ -477,9 +453,7 @@ qboolean EmpExplode( gentity_t *emp ) {
 					ent->s.eType == ET_Q3F_CORPSE ) {
 			// its a dead player body unrespawned or bodyque corpse
 			G_Damage( ent, emp, emp->activator, NULL, NULL, 40, DAMAGE_Q3F_SHOCK, MOD_PULSEGREN );
-		} else if ( ( ent->s.eType == ET_Q3F_SENTRY || ent->s.eType == ET_Q3F_SUPPLYSTATION ) )
-		//					(g_friendlyFire.integer || !G_Q3F_IsAllied( emp->activator, ent )) )
-		{
+		} else if ( ent->s.eType == ET_Q3F_SENTRY || ent->s.eType == ET_Q3F_SUPPLYSTATION ) {
 			// It's an autosentry/supply station
 
 			G_Damage( ent, emp, emp->activator, NULL, NULL, 150, DAMAGE_Q3F_SHOCK, MOD_PULSEGREN );
@@ -517,6 +491,10 @@ qboolean EmpExplode( gentity_t *emp ) {
 				damage = 0.75 * ent->s.time2 + 2.25 * ent->s.torsoAnim + 0.75 * ent->s.weapon;
 			} else {
 				damage = 0;
+			}
+
+			if ( damage > EMP_CHAIN_MAX_DAMAGE ) {
+				damage = EMP_CHAIN_MAX_DAMAGE;
 			}
 
 			if ( damage ) {

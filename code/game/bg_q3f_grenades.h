@@ -85,6 +85,7 @@ typedef struct bg_q3f_grenade_s {
 extern bg_q3f_grenade_t *bg_q3f_grenades[Q3F_NUM_GRENADES];
 
 bg_q3f_grenade_t *BG_Q3F_GetGrenade( int index );
+int				  BG_Q3F_EmpDamage( const playerState_t *ps );
 void			  BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out );
 
 #endif //__BG_GRENADES_H
