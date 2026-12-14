@@ -49,6 +49,18 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 extern qboolean initTrails;
 void			CG_ClearTrails( void );
 
+// Accept both the new release-only string ("ETF 2.0.0") and the legacy
+// "ETF 2.0.0-<build>" form during the transition.
+static qboolean CG_ETFReleaseMatches( const char *version ) {
+	size_t len = strlen( FORTS_VERSION );
+
+	if ( !version || !version[0] ) {
+		return qfalse;
+	}
+
+	return !strncmp( version, FORTS_VERSION, len ) && ( version[len] == '\0' || version[len] == '-' );
+}
+
 /******************************************************************************
 *****	Init functions used internally
 ****/
@@ -1227,19 +1239,37 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 		CG_Error( "Client/Server game mismatch: %s/%s", GAME_VERSION, s );
 	}
 
-	// Canabis: Check FORTS version to give client a warning.
+	// Canabis: Check FORTS version to give client a warning. Build IDs are
+	// diagnostics only; they never gate compatibility.
 	s = CG_ConfigString( CS_FORTS_VERSION );
-	if ( s && strcmp( s, FORTS_VERSION ) ) {
+	if ( s && s[0] && !CG_ETFReleaseMatches( s ) ) {
+		Com_Printf( S_COLOR_YELLOW
+					"WARNING: Your version: %s doesn't match with Server version: %s\nThis could give problems.\n",
+					FORTS_VERSION, s );
+	}
+
+	// The compatibility epoch is the actual gate. The server drops a mismatch;
+	// warn here so the reason is visible, and fail demos that cannot play back.
+	s = CG_ConfigString( CS_FORTS_COMPAT );
+	if ( s && s[0] && Q_atoi( s ) != ETF_COMPAT_VERSION ) {
 		if ( demoPlayback ) {
-			CG_Error( "Client/Demo ETF version mismatch: %s/%s", FORTS_VERSION, s );
+			CG_Error( "Client/Demo ETF compatibility mismatch: client %s/%d, server %d", FORTS_VERSION,
+					  ETF_COMPAT_VERSION, Q_atoi( s ) );
 		} else {
-			Com_Printf( S_COLOR_YELLOW
-						"WARNING: Your version: %s doesn't match with Server version: %s\nThis could give problems.\n",
-						FORTS_VERSION, s );
+			Com_Printf( S_COLOR_YELLOW "WARNING: ETF compatibility mismatch: client %d, server %d\n",
+						ETF_COMPAT_VERSION, Q_atoi( s ) );
 		}
 	}
 
-	trap_Cvar_Set( "cg_etfVersion", FORTS_VERSION ); // So server can check, in case of force version
+	s = CG_ConfigString( CS_FORTS_BUILD );
+	if ( s && s[0] ) {
+		Com_DPrintf( "ETF server build: %s\n", s );
+	}
+
+	// So the server can check compatibility and log the exact build.
+	trap_Cvar_Set( "cg_etfVersion", FORTS_VERSION );
+	trap_Cvar_Set( "cg_etfCompat", va( "%d", ETF_COMPAT_VERSION ) );
+	trap_Cvar_Set( "cg_etfBuild", ETF_BUILD_ID );
 
 	trap_Cvar_Set( "init", "1" );
 	// Golliwog.

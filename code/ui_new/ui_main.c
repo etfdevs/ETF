@@ -3251,16 +3251,31 @@ static qboolean UI_ClassConfig_Active_HandleKey( int flags, float *special, int 
 	return qfalse;
 }
 
+// Prefer the explicit compatibility serverinfo key. Fall back to the legacy
+// weaprestrict carrier for older servers. The stock client only keeps the
+// integer part of weaprestrict, so the list UI normally sees just "200"; the
+// launcher can parse any suffix from the raw getinfo packet.
+static const char *UI_ServerETFCompat( const char *info ) {
+	const char *compat = Info_ValueForKey( info, "g_etfcompat" );
+
+	if ( compat && compat[0] ) {
+		return compat;
+	}
+
+	return Info_ValueForKey( info, "weaprestrict" );
+}
+
 static qboolean UI_CheckFavServerVersion( const char *info ) {
 	const char *mapname = NULL;
 	const char *val		= NULL;
 	// int pure = 0;
 
-	val = Info_ValueForKey( info, "weaprestrict" );
+	val = UI_ServerETFCompat( info );
 	// pure = Q_atoi(Info_ValueForKey(info, "maxlives")) != 0;
-	if ( strcmp( val, FORTS_SHORTVERSION ) != 0 /*&& pure*/ ) {
-		Com_Error( ERR_DROP, "This server is NOT running " FORTS_VERSION
-							 "!\nJoining this server will not function properly with this version." );
+	if ( Q_atoi( val ) != 20 && Q_atoi( val ) != FORTS_VERSIONINT /*&& pure*/ ) {
+		Com_Error( ERR_DROP, "This server is not running a compatible ETF version "
+							 "(server compat %d, client compat %d).",
+				   Q_atoi( val ), FORTS_VERSIONINT );
 		return qfalse;
 	}
 
@@ -4015,11 +4030,12 @@ static qboolean UI_CheckVersion( void ) {
 
 	trap_LAN_GetServerInfo( ui_netSource.integer, uiInfo.serverStatus.displayServers[index], info, MAX_STRING_CHARS );
 
-	val = Info_ValueForKey( info, "weaprestrict" );
+	val = UI_ServerETFCompat( info );
 	// pure = Q_atoi(Info_ValueForKey(info, "maxlives")) != 0;
-	if ( strcmp( val, FORTS_SHORTVERSION ) != 0 /*&& pure*/ ) {
-		Com_Error( ERR_DROP, "This server is NOT running " FORTS_VERSION
-							 "!\nJoining this server will not function properly with this version." );
+	if ( Q_atoi( val ) != 20 && Q_atoi( val ) != FORTS_VERSIONINT /*&& pure*/ ) {
+		Com_Error( ERR_DROP, "This server is not running a compatible ETF version "
+							 "(server compat %d, client compat %d).",
+				   Q_atoi( val ), FORTS_VERSIONINT );
 		return qfalse;
 	}
 
@@ -5187,7 +5203,8 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 	trap_Cvar_VariableStringBuffer( "cl_motdString", uiInfo.serverStatus.motd, sizeof( uiInfo.serverStatus.motd ) );
 	len = strlen( uiInfo.serverStatus.motd );
 	if ( len == 0 ) {
-		Q_strncpyz( uiInfo.serverStatus.motd, "Welcome to " FORTS_VERSION "!", sizeof( uiInfo.serverStatus.motd ) );
+		Q_strncpyz( uiInfo.serverStatus.motd, "Welcome to " FORTS_VERSION "!",
+					sizeof( uiInfo.serverStatus.motd ) );
 		len = strlen( uiInfo.serverStatus.motd );
 	}
 	if ( len != uiInfo.serverStatus.motdLen ) {
@@ -5308,9 +5325,8 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 			}
 			//
 			if ( ui_browserShowVersion.integer == 0 ) {
-				const char *ver =
-					Info_ValueForKey( info, "weaprestrict" ); // version check, stupid int no decimals allowed
-				if ( strcmp( ver, FORTS_SHORTVERSION ) )	  // only show servers of this ETF version
+				const char *ver = UI_ServerETFCompat( info ); // compatibility epoch
+				if ( Q_atoi( ver ) != FORTS_VERSIONINT )	  // only show servers of this ETF version
 				{
 					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
 					continue;

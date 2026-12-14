@@ -49,15 +49,36 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "../include/animations.h"
 #endif
 
-// Edit this when there are big changes, so people get a warning
-// when their cgame doesn't match to the server game
-#define FORTS_SUB_VERSION ""
+// Versions come from VERSION.txt at configure time. Keep the release,
+// compatibility, and build identities separate:
+//   FORTS_VERSION      -- human-facing release, e.g. "ETF 2.0.0-dev"
+//   FORTS_VERSIONINT   -- compatibility epoch shared by cgame/qagame
+//   GIT_COMMIT_HASH_SHORT -- build identity, for diagnostics only
+//
+// These fallbacks are only for targets that do not link cxx_compiler_opts
+// (for example external one-off tools). Normal builds get the real values;
+// 0/0.0.0-dev is deliberately not a valid compatibility claim.
+#ifndef ETF_RELEASE_VERSION
+#define ETF_RELEASE_VERSION "0.0.0-dev"
+#endif
+#ifndef ETF_COMPAT_VERSION
+#define ETF_COMPAT_VERSION 0
+#endif
+#ifndef ETF_BUILD_ID
+#define ETF_BUILD_ID "n/a"
+#endif
+#ifndef ETF_STRINGIFY
+#define ETF_STRINGIFY_IMPL(x) #x
+#define ETF_STRINGIFY(x)	  ETF_STRINGIFY_IMPL(x)
+#endif
+
 // Keeg change game version and name info
 #define GAME_VERSION  "etf" // RR2DO2: LOWERCASE!!
-#define FORTS_VERSION "ETF 2.0.0" FORTS_SUB_VERSION
-#define FORTS_SHORTVERSION                                                                                             \
-	"20"					// Slothy: used to version-match in server browser (can't do decimals, whole numbers only)
-#define FORTS_VERSIONINT 20 // Ensiform: used to version-match in server browser info for sorting
+#define FORTS_VERSION "ETF " ETF_RELEASE_VERSION
+// Slothy: used to version-match in server browser (can't do decimals, whole numbers only)
+#define FORTS_SHORTVERSION ETF_STRINGIFY(ETF_COMPAT_VERSION)
+// Ensiform: used to version-match in server browser info for sorting
+#define FORTS_VERSIONINT ETF_COMPAT_VERSION
 #define MAPINFO_TYPE	 "etf" // keeger:  type inside mapinfo file
 #define GAME_NAME_CAP	 "ETF" // for where game name should be capitalized
 
@@ -131,8 +152,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define CS_LEVEL_START_TIME 11 // so the timer only shows the current level
 #define CS_INTERMISSION	  12 // when 1, fraglimit/timelimit has been hit and intermission will start in a second or two
 #define CS_Q3F_CVARLIMITS 13 // RR2DO2: server set cvar limits overriding the local ones
-#define CS_FORTS_VERSION  14 // Golliwog: Version of the mod, to prevent nasty accidents
+#define CS_FORTS_VERSION  14 // Golliwog: Release string only, e.g. "ETF 2.0.0"
 #define CS_MATCH_STATE	  15 // Canabis: Used to relay information about the state of the match
+#define CS_FORTS_COMPAT	  16 // Compatibility epoch; this is the client/server gate
+#define CS_FORTS_BUILD	  17 // Short build ID; diagnostics only, never gates
 
 #define CS_FORTS_ATMOSEFFECT  19 // Golliwog: Atmospheric effect, if any.
 #define CS_FORTS_CEASEFIRE	  20 // Golliwog: Set to 1 if a ceasefire is active.

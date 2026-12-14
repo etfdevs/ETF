@@ -217,6 +217,8 @@ CG_CVAR( snaps, "snaps", "40", CVAR_USERINFO | CVAR_ARCHIVE )
 CG_CVAR( cg_gender, "cg_gender", "0", CVAR_USERINFO | CVAR_ARCHIVE )
 CG_CVAR( cg_initializing, "init", "1", CVAR_USERINFO | CVAR_ROM )
 CG_CVAR( cg_etfVersion, "cg_etfversion", "", CVAR_USERINFO | CVAR_ROM )
+CG_CVAR( cg_etfCompat, "cg_etfcompat", "", CVAR_USERINFO | CVAR_ROM )
+CG_CVAR( cg_etfBuild, "cg_etfbuild", "", CVAR_USERINFO | CVAR_ROM )
 
 CG_CVAR( g_spectatorMode, "g_spectatorMode", "0", CVAR_SYSTEMINFO )
 

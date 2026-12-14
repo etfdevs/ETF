@@ -660,7 +660,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_Printf( "------- Game Initialization -------\n" );
 	G_Printf( "gamename: %s\n", GAME_VERSION );
 	G_Printf( "gamedate: %s\n", __DATE__ );
-	G_Printf( "gameversion: %s\n", FORTS_VERSION );
+	G_Printf( "gameversion: %s (compat %s, build %s)\n", FORTS_VERSION, FORTS_SHORTVERSION, ETF_BUILD_ID );
 
 	// extension interface
 	trap_Cvar_VariableStringBuffer( "//trap_GetValue", value, sizeof( value ) );

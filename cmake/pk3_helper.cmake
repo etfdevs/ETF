@@ -1,16 +1,16 @@
-string(TIMESTAMP PK3_TIME "%Y%m%d_%H%M%S")
-set(PK3_NAME "zetf-${VERSION}-${PK3_TIME}")
+set(PK3_NAME "zetf_client")
 set(PK3_PATH "${BASE_DIR_PATH}/${PK3_NAME}.pk3")
 
 message(STATUS "Creating pk3: ${PK3_PATH}")
 
-# Delete old pk3s first
-file(GLOB OLD_PK3S "${BASE_DIR_PATH}/*.pk3")
+# Only clean ETF client paks from the build directory. Do not touch unrelated
+# content paks that may be staged alongside the build output.
+file(GLOB OLD_PK3S "${BASE_DIR_PATH}/zetf_client*.pk3" "${BASE_DIR_PATH}/zetf-*.pk3")
 if(OLD_PK3S)
     file(REMOVE ${OLD_PK3S})
 endif()
 
-set(PK3_FILES ${CGAME_FILE} ${UI_FILE})
+set(PK3_FILES ${CGAME_FILE} ${UI_FILE} ${VERSION_FILE})
 
 # 2. Debugging (Optional but helpful)
 foreach(F IN LISTS PK3_FILES)

@@ -141,8 +141,12 @@ G_CVAR( pmove_float, "pmove_float", "1", CVAR_SYSTEMINFO, qfalse )
 G_CVAR( g_suicideDelay, "g_suicideDelay", "7", 0, qfalse )	   // Golliwog: Delay after suiciding
 G_CVAR( g_teamChatSounds, "g_teamChatSounds", "4", 0, qfalse ) // Golliwog: Allow sounds/sounddict in team chat
 
-G_CVAR( g_etfversion, "g_etfversion", FORTS_VERSION "-" GIT_COMMIT_HASH_SHORT, CVAR_ROM | CVAR_SERVERINFO,
-		qfalse ) // Golliwog: Display to server browsers keeg: rename for etf
+// Golliwog: Display to server browsers keeg: rename for etf.
+// Release version and build ID are display/diagnostics only; compatibility is
+// g_etfcompat and is what clients are checked against.
+G_CVAR( g_etfversion, "g_etfversion", FORTS_VERSION, CVAR_ROM | CVAR_SERVERINFO, qfalse )
+G_CVAR( g_etfcompat, "g_etfcompat", FORTS_SHORTVERSION, CVAR_ROM | CVAR_SERVERINFO, qfalse )
+G_CVAR( g_etfbuild, "g_etfbuild", ETF_BUILD_ID, CVAR_ROM | CVAR_SERVERINFO, qfalse )
 
 G_CVAR( g_adminPassword, "g_adminPassword", "", 0, qfalse ) // Golliwog: Allow admins (i.e. less access than rcon)
 
@@ -237,6 +241,7 @@ G_CVAR( sv_floodProtect, "sv_floodProtect", "0", CVAR_ROM, qfalse )
 
 // slothy
 G_CVAR( g_allowAllVersions, "g_allowAllVersions", "0", CVAR_ARCHIVE, qfalse )
+G_CVAR( g_requireExactVersion, "g_requireExactVersion", "0", CVAR_ARCHIVE, qfalse ) // compare release, not build ID
 // end slothy
 
 G_CVAR( g_adminFloodImmunity, "g_adminFloodImmunity", "0", CVAR_ARCHIVE, qfalse )

@@ -842,7 +842,9 @@ void SP_worldspawn( void ) {
 
 	// make some data visible to connecting client
 	trap_SetConfigstring( CS_GAME_VERSION, GAME_VERSION );
-	trap_SetConfigstring( CS_FORTS_VERSION, FORTS_VERSION ); // Golliwog: Prevent version mismatches
+	trap_SetConfigstring( CS_FORTS_VERSION, FORTS_VERSION ); // release only
+	trap_SetConfigstring( CS_FORTS_COMPAT, FORTS_SHORTVERSION ); // compatibility gate
+	trap_SetConfigstring( CS_FORTS_BUILD, ETF_BUILD_ID ); // diagnostics only
 
 	trap_SetConfigstring( CS_LEVEL_START_TIME, va( "%i", level.startTime ) );
 

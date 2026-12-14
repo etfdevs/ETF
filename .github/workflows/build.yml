@@ -1,30 +1,32 @@
 name: build
 
 on:
-  workflow_dispatch:
   push:
     branches: [master]
-    tags-ignore:
-      - '*'
+    tags: ['v*']
     paths-ignore:
-      - docs/*
-      - .gitignore
-      - .gitattributes
-      - .clang-format
-      - README.md
-      - VERSION.txt
-      - release.sh
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.gitattributes'
+      - '.clang-format'
   pull_request:
     branches: [master]
     paths-ignore:
-      - docs/*
-      - .gitignore
-      - .gitattributes
-      - .clang-format
-      - README.md
-      - VERSION.txt
-      - release.sh
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.gitattributes'
+      - '.clang-format'
   merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   Windows-MSVC:
@@ -52,13 +54,23 @@ jobs:
     - name: Build
       run: cmake --build ${{ github.workspace }}/build --config ${{ matrix.config }} --parallel
 
-    - name: Upload artifacts
+    - name: Upload module artifacts
       uses: actions/upload-artifact@v7
       with:
         name: etf-artifacts-win-${{ matrix.arch }}
-        path: ${{ github.workspace }}/build/etf
+        path: |
+          build/etf/cgame*.dll
+          build/etf/cgame*.so
+          build/etf/cgame_mac
+          build/etf/ui*.dll
+          build/etf/ui*.so
+          build/etf/ui_mac
+          build/etf/qagame*.dll
+          build/etf/qagame*.so
+          build/etf/qagame_mac
+          build/etf/version.json
         if-no-files-found: error
-        retention-days: 5
+        retention-days: 14
 
   Linux:
     name: Linux ${{ matrix.arch }}
@@ -91,13 +103,23 @@ jobs:
     - name: Build
       run: cmake --build ${{ github.workspace }}/build --config ${{ matrix.config }} --parallel
 
-    - name: Upload artifacts
+    - name: Upload module artifacts
       uses: actions/upload-artifact@v7
       with:
         name: etf-artifacts-linux-${{ matrix.arch }}
-        path: ${{ github.workspace }}/build/etf
+        path: |
+          build/etf/cgame*.dll
+          build/etf/cgame*.so
+          build/etf/cgame_mac
+          build/etf/ui*.dll
+          build/etf/ui*.so
+          build/etf/ui_mac
+          build/etf/qagame*.dll
+          build/etf/qagame*.so
+          build/etf/qagame_mac
+          build/etf/version.json
         if-no-files-found: error
-        retention-days: 5
+        retention-days: 14
 
   macOS:
     name: macOS ${{ matrix.arch }}
@@ -110,59 +132,129 @@ jobs:
         include:
           - osx-target: "10.15"
             platforms: '"x86_64;arm64"'
-  
+
     steps:
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0
-  
+
     - name: Configure CMake
       run: cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DCMAKE_OSX_ARCHITECTURES=${{ matrix.platforms }} -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ matrix.osx-target }}
-  
+
     - name: Build
       run: cmake --build ${{ github.workspace }}/build --config ${{ matrix.config }} --parallel
-  
-    - name: Upload artifacts
+
+    - name: Upload module artifacts
       uses: actions/upload-artifact@v7
       with:
         name: etf-artifacts-macos-${{ matrix.arch }}
-        path: ${{ github.workspace }}/build/etf
+        path: |
+          build/etf/cgame*.dll
+          build/etf/cgame*.so
+          build/etf/cgame_mac
+          build/etf/ui*.dll
+          build/etf/ui*.so
+          build/etf/ui_mac
+          build/etf/qagame*.dll
+          build/etf/qagame*.so
+          build/etf/qagame_mac
+          build/etf/version.json
         if-no-files-found: error
-        retention-days: 5
-        
-  package:
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        retention-days: 14
+
+  # The dev channel is intentionally a rolling prerelease. Build-specific
+  # assets and manifest.json/SHA256SUMS identify the current build; the stable
+  # "latest" release pointer is never touched from a branch build.
+  package-dev:
+    name: Publish dev prerelease
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [Windows-MSVC, Linux, macOS]
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: etf-dev-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download module artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: etf-artifacts-*
+          path: artifacts
+          merge-multiple: false
+
+      - name: Package dev build
+        run: python3 ci/package.py --artifacts artifacts --output dist --channel dev
+
+      - name: Upload dev build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: etf-dev-${{ github.sha }}
+          path: dist
+          retention-days: 14
+
+      - name: Publish rolling dev prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$(python3 -c 'import json; print(json.load(open("dist/manifest.json"))["release"])')"
+          build="$(python3 -c 'import json; print(json.load(open("dist/manifest.json"))["build"])')"
+          if gh release view dev >/dev/null 2>&1; then
+            gh release delete dev --yes --cleanup-tag
+          fi
+          gh release create dev dist/* \
+            --prerelease \
+            --target "${GITHUB_SHA}" \
+            --title "ETF ${release} dev (${build})" \
+            --notes "Rolling development build. Release: ${release}; build: ${build}; commit: ${GITHUB_SHA}. Asset filenames include the build ID; verify them with manifest.json or SHA256SUMS."
+
+  # Stable releases are tag-only and immutable. Re-running a tag job fails if
+  # the release already exists; bump VERSION.txt and tag a new release instead
+  # of overwriting assets under the same tag.
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [Windows-MSVC, Linux, macOS]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    concurrency:
+      group: etf-release-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Download artifacts
+      - name: Validate release tag
+        run: python3 ci/check_version.py "${GITHUB_REF_NAME}"
+
+      - name: Download module artifacts
         uses: actions/download-artifact@v8
-        with: 
+        with:
           pattern: etf-artifacts-*
-          merge-multiple: true
-          path: ${{ github.workspace }}/build/etf
+          path: artifacts
+          merge-multiple: false
 
-      - name: Pack release zip
-        working-directory: ${{ github.workspace }}/build
-        run: |
-          cmake .. -DCMAKE_BUILD_TYPE=Release
-          make mod_release
+      - name: Package release
+        run: python3 ci/package.py --artifacts artifacts --output dist --channel stable --require-release
 
-      - name: Upload release 
+      - name: Upload release artifact
         uses: actions/upload-artifact@v7
         with:
-          name: etf-snapshot-release
-          path: ${{ github.workspace }}/build/*.zip
+          name: etf-release-${{ github.ref_name }}
+          path: dist
+          retention-days: 14
 
-      - name: Create latest build
-        uses: czietz/action-automatic-releases@latest
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          automatic_release_tag: "latest"
-          prerelease: false
-          title: Latest Build
-          files: ${{ github.workspace }}/build/*.zip
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --verify-tag \
+            --title "ETF ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --latest

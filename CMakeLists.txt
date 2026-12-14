@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.15 FATAL_ERROR)
 
 # read version from VERSION.txt
 file(READ "${CMAKE_SOURCE_DIR}/VERSION.txt" version_content)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION.txt")
 
 string(REGEX MATCH "VERSION_MAJOR ([0-9]+)" _major_match "${version_content}")
 set(VERSION_MAJOR "${CMAKE_MATCH_1}")
@@ -9,6 +10,12 @@ string(REGEX MATCH "VERSION_MINOR ([0-9]+)" _minor_match "${version_content}")
 set(VERSION_MINOR "${CMAKE_MATCH_1}")
 string(REGEX MATCH "VERSION_PATCH ([0-9]+)" _patch_match "${version_content}")
 set(VERSION_PATCH "${CMAKE_MATCH_1}")
+string(REGEX MATCH "VERSION_COMPAT ([0-9]+)" _compat_match "${version_content}")
+set(VERSION_COMPAT "${CMAKE_MATCH_1}")
+
+if(NOT VERSION_COMPAT MATCHES "^[0-9]+$")
+	message(FATAL_ERROR "VERSION.txt is missing a valid VERSION_COMPAT")
+endif()
 
 # this must be setup before project() is called
 if (UNIX AND NOT APPLE)
@@ -61,9 +68,24 @@ include(SetupSanitizers)
 
 get_version_description(ETF_GAME_VERSION)
 
+# A build is a release only when the tree is clean at the matching v<release>
+# tag. Everything else is a development build of the next release, but keeps
+# the same compatibility epoch so local client/server testing still works.
+if(ETF_GAME_VERSION_IS_RELEASE)
+	set(ETF_RELEASE_VERSION "${CMAKE_PROJECT_VERSION}")
+	set(ETF_CHANNEL "stable")
+else()
+	set(ETF_RELEASE_VERSION "${CMAKE_PROJECT_VERSION}-dev")
+	set(ETF_CHANNEL "dev")
+endif()
+set(ETF_GAME_VERSION "${ETF_RELEASE_VERSION}")
+
 set(BASE_DIR "${CMAKE_PROJECT_NAME}")
 set(BASE_DIR_PATH "${CMAKE_BINARY_DIR}/${BASE_DIR}")
 file(MAKE_DIRECTORY "${BASE_DIR_PATH}")
+
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.json.in"
+		"${BASE_DIR_PATH}/version.json" @ONLY)
 
 if (USE_SANITIZERS)
 	set(USE_ASAN ON CACHE BOOL "Enable address sanitizer" FORCE)
@@ -83,6 +105,10 @@ create_compiler_opts(cxx_compiler_opts WARN 3 DEFINE
 #	GAME_NAME="${CMAKE_PROJECT_NAME}" 
 	GAME_URL="${CMAKE_PROJECT_HOMEPAGE_URL}" 
 	ETF_GAME_VERSION="${ETF_GAME_VERSION}"
+	ETF_RELEASE_VERSION="${ETF_RELEASE_VERSION}"
+	ETF_COMPAT_VERSION=${VERSION_COMPAT}
+	ETF_BUILD_ID="${ETF_GAME_VERSION_COMMIT_HASH_SHORT}"
+	ETF_IS_RELEASE=${ETF_GAME_VERSION_IS_RELEASE}
 	GIT_COMMIT_HASH="${ETF_GAME_VERSION_COMMIT_HASH}"
 	GIT_COMMIT_HASH_SHORT="${ETF_GAME_VERSION_COMMIT_HASH_SHORT}"
 )
@@ -130,7 +156,7 @@ add_custom_command(
 		-DBASE_DIR_PATH=${BASE_DIR_PATH}
         -DCGAME_FILE=$<TARGET_FILE:cgame>
 		-DUI_FILE=$<TARGET_FILE:ui>
-		-DVERSION=${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}
+		-DVERSION_FILE=${BASE_DIR_PATH}/version.json
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/pk3_helper.cmake"
     # Create the stamp file so CMake knows we finished successfully
     COMMAND ${CMAKE_COMMAND} -E touch ${PK3_STAMP}

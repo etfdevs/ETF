@@ -1004,9 +1004,26 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 		return;
 	}*/
 
+	s = Info_ValueForKey( userinfo, "cg_etfversion" );
+	if ( strcmp( s, client->pers.etf_version ) != 0 ) {
+		Q_strncpyz( client->pers.etf_version, s, sizeof( client->pers.etf_version ) );
+	}
+
+	s = Info_ValueForKey( userinfo, "cg_etfcompat" );
+	if ( strcmp( s, client->pers.etf_compat ) != 0 ) {
+		Q_strncpyz( client->pers.etf_compat, s, sizeof( client->pers.etf_compat ) );
+	}
+
+	s = Info_ValueForKey( userinfo, "cg_etfbuild" );
+	if ( strcmp( s, client->pers.etf_build ) != 0 ) {
+		Q_strncpyz( client->pers.etf_build, s, sizeof( client->pers.etf_build ) );
+	}
+
 	if ( !client->sess.versionOK ) {
-		s = Info_ValueForKey( userinfo, "cg_etfversion" );
-		if ( s && !strcmp( s, FORTS_VERSION ) ) {
+		qboolean compatOK  = client->pers.etf_compat[0] && ( Q_atoi( client->pers.etf_compat ) == FORTS_VERSIONINT );
+		qboolean releaseOK = client->pers.etf_version[0] && !strcmp( client->pers.etf_version, FORTS_VERSION );
+
+		if ( compatOK && ( !g_requireExactVersion.integer || releaseOK ) ) {
 			client->sess.versionOK = qtrue;
 		}
 	}

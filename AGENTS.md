@@ -19,12 +19,13 @@ cmake -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release --parallel
 ```
 
-- Outputs: `build/etf/cgame_mp_x64.dll`, `ui_mp_x64.dll`, `qagame_mp_x64.dll`, and `zetf-<ver>-<timestamp>.pk3`.
+- Outputs: `build/etf/cgame_mp_x64.dll`, `ui_mp_x64.dll`, `qagame_mp_x64.dll`, `version.json`, and `zetf_client.pk3` (canonical client pak; build output is overwritten in place).
 - Build one module: `cmake --build build --config Release --target cgame` (also `ui`, `qagame`).
-- `mod_pk3` is part of `ALL` and packs **only** cgame+ui; `qagame` ships loose. CI's `make mod_release` step is stale — that target is inside `if(FALSE)` in `assets/CMakeLists.txt`.
+- `mod_pk3` is part of `ALL` and packs **only** cgame+ui; `qagame` ships loose. It also embeds the generated `version.json`. The old `make mod_release` path is stale — that target is inside `if(FALSE)` in `assets/CMakeLists.txt`.
+- CI: PR/master builds upload per-platform module artifacts. Every master push publishes a rolling `dev` **pre-release** with build-specific assets plus `manifest.json`/`SHA256SUMS`; annotated `v*` tags publish an immutable stable release. Never publish a branch build as a stable/`latest` release. `ci/package.py` assembles the universal `zetf_client.pk3`, server bundles, and manifest/checksums; server bundles carry `etf/version.json` and manifest entries include the qagame module hash, so no separate `server.json` is needed.
 - Options: `-DUSE_BOTS=ON` (Omni-Bot bridge; bot DLL is `dlopen`ed/LoadLibrary'd at runtime), `-DETF_BUILD_TESTS=ON` (optional standalone pmove/weapon tests), `-DUSE_SANITIZERS` / `-DUSE_ASAN|LSAN|UBSAN` (unsupported on MSVC).
 - VS debugger: pass `-DET_PATH=<ET install>` and `-DET_EXE_NAME=ET.exe`; it runs with `fs_game etf`.
-- Configure generates `assets/ui/git_version.h` into the source tree (gitignored). Version comes from `git describe`, which needs an **annotated** tag; otherwise it falls back to `VERSION.txt` + short hash, so builds often read `2.0.0-<hash>`.
+- `VERSION.txt` is the single source of the release (`VERSION_MAJOR/MINOR/PATCH`) and compatibility epoch (`VERSION_COMPAT`). Git only supplies `ETF_BUILD_ID` (short hash, plus `-dirty` when tracked files are modified) and `ETF_IS_RELEASE` (clean tree at tag `v<release>`); it never changes the release number. Non-release builds report `<release>-dev` (e.g. `2.0.0-dev`) while keeping the same compat epoch, so local client/server testing still works. Local builds keep working with a normal `cmake` configure.
 - Module filenames/suffixes are engine-mandated (`_mp_x64.dll`, `.mp.x86_64.so`, `_mac`) — see `cmake/PlatformDetails.cmake`; do not rename targets or change `set_target_platform_details`.
 
 ## Change rules
@@ -32,7 +33,9 @@ cmake --build build --config Release --parallel
 - Source lists are explicit, with no globbing. A new `bg_*.c` must be added to **each** module that compiles it. Subsets differ per module: e.g. `bg_q3f_info.c` is in cgame+ui but not qagame, and `ui` omits `bg_pmove.c`/`bg_weapon.c`.
 - `gentity_t` in `code/game/g_local.h` must keep its exact `entityState_t`/`entityShared_t` prefix — see the `DO NOT MODIFY ANYTHING ABOVE THIS` marker. The server lays out that struct.
 - Treat `code/api/et/*` as a wire/ABI contract with the engine: `CS_*`, `entityState_t`, `playerState_t` in `q_shared.h`; `CG_*`/`G_*`/`UI_*` syscall enums and API versions in `cg_public.h`/`g_public.h`/`ui_public.h`. Never renumber enum members; adding a trap requires a matching engine-side change and the stub in `code/api/et/*_syscalls.c`.
-- `FORTS_VERSION` / `FORTS_SHORTVERSION` in `code/game/bg_public.h` gate client↔server compatibility; bump `FORTS_SUB_VERSION` when cgame/server must not interoperate.
+- `FORTS_VERSION`, `FORTS_SHORTVERSION`, and `FORTS_VERSIONINT` in `code/game/bg_public.h` are generated from `VERSION.txt`; do not hardcode them. Bump `VERSION_COMPAT` only when cgame/qagame must not interoperate (shared `bg_*`/`entityState_t`/`playerState_t`/`CS_*`/trap changes); the release semver is independent of it.
+- Version fields have distinct jobs: `CS_FORTS_VERSION` / `g_etfversion` / `cg_etfversion` are the human release string only; `CS_FORTS_COMPAT` / `g_etfcompat` / `cg_etfcompat` are the compatibility gate; `CS_FORTS_BUILD` / `g_etfbuild` / `cg_etfbuild` carry the git build ID and are diagnostics only. Never gate on the build hash. `g_requireExactVersion` compares the release string, not the build.
+- The server-list (`getinfo`) response only exposes a fixed key set; `weaprestrict` is the mod-controlled carrier. The stock client parses it with `atoi` into `serverInfo_t.weaprestrict` and `LAN_GetServerInfo` re-emits `%i`, so any suffix does not reach the in-game list UI. Keep the first token numeric (the compat epoch). Full `g_etfversion` / `g_etfcompat` / `g_etfbuild` are available through `getstatus` and after connect; add proper ETe `SVC_Info` keys if the list itself needs them.
 - `qagame` hardcodes `${CMAKE_SOURCE_DIR}/deps/lua/x64/lua55.lib`, which supplies the server Lua runtime and is why it currently links on Windows x64 only. Don't assume Linux/macOS or 32-bit `qagame` builds without reworking that link first.
 - Keep the GPL + id Software additional-terms header block when creating files.
 

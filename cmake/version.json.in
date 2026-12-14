@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "product": "etf",
+  "channel": "@ETF_CHANNEL@",
+  "release": "@ETF_RELEASE_VERSION@",
+  "compat": @VERSION_COMPAT@,
+  "build": "@ETF_GAME_VERSION_COMMIT_HASH_SHORT@",
+  "git": "@ETF_GAME_VERSION_COMMIT_HASH@",
+  "is_release": @ETF_GAME_VERSION_IS_RELEASE@
+}

@@ -1577,13 +1577,16 @@ void ClientEndFrame( gentity_t *ent ) {
 
 	/* Ensiform - FIXME Happens to people randomly for no reason? */
 	if ( ent->inuse && ent->client->pers.connected == CON_CONNECTED && !ent->client->sess.versionOK &&
-		 ( level.time - ent->client->pers.enterTime ) >= 45000 && !g_allowAllVersions.integer ) {
-		char userinfo[MAX_INFO_STRING];
-
-		trap_GetUserinfo( ent->s.number, userinfo, sizeof( userinfo ) );
-		G_LogPrintf( "CheckVersion: %d \"%s\" \"%s\"\n", ent->s.number, ent->client->pers.netname, userinfo );
-		G_Q3F_DropClient( ent, va( "Client doesn't have version %s (has %s)", FORTS_VERSION,
-								   Info_ValueForKey( userinfo, "cg_etfVersion" ) ) );
+		 ( level.time - ent->client->pers.connectTime ) >= 45000 && !g_allowAllVersions.integer ) {
+		G_LogPrintf( "CheckVersion: %d \"%s\" release=\"%s\" compat=\"%s\" build=\"%s\"\n", ent->s.number,
+					 ent->client->pers.netname, ent->client->pers.etf_version, ent->client->pers.etf_compat,
+					 ent->client->pers.etf_build );
+		G_Q3F_DropClient( ent, va( "Client is not compatible with this server "
+									 "(server: %s compat %s; client: %s compat %s build %s)",
+								   FORTS_VERSION, FORTS_SHORTVERSION,
+								   ent->client->pers.etf_version[0] ? ent->client->pers.etf_version : "unknown",
+								   ent->client->pers.etf_compat[0] ? ent->client->pers.etf_compat : "unknown",
+								   ent->client->pers.etf_build[0] ? ent->client->pers.etf_build : "unknown" ) );
 		return;
 	}
 

@@ -4,8 +4,12 @@
 // mod website
 #define GAME_URL "@GAME_URL@"
 
-// mod version, annotated with:
-// 1. most recent tag
-// 2. number of commits since last tag
-// 3. git hash of the latest commit
+// Human-facing display version: "2.0.0" for a clean release tag build,
+// "2.0.0-dev" otherwise. Git never changes the release number itself.
 #define ETF_GAME_VERSION "@ETF_GAME_VERSION@"
+
+// Build metadata. These normally come from the build system; this header is
+// kept for tools that need the values without the compiler definitions.
+#define ETF_RELEASE_VERSION "@ETF_GAME_VERSION@"
+#define ETF_COMPAT_VERSION @VERSION_COMPAT@
+#define ETF_BUILD_ID "@ETF_GAME_VERSION_COMMIT_HASH_SHORT@"

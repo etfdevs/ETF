@@ -934,6 +934,8 @@ class ETFInterface : public IEngineInterface {
 		Info_SetValueForKey( userinfo, "snaps", "20" );
 		Info_SetValueForKey( userinfo, "ip", "localhost" );
 		Info_SetValueForKey( userinfo, "cg_etfversion", FORTS_VERSION );
+		Info_SetValueForKey( userinfo, "cg_etfcompat", FORTS_SHORTVERSION );
+		Info_SetValueForKey( userinfo, "cg_etfbuild", ETF_BUILD_ID );
 		Info_SetValueForKey( userinfo, "cl_guid", guid.str().c_str() );
 
 		trap_SetUserinfo( num, userinfo );

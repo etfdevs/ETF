@@ -386,6 +386,9 @@ typedef struct {
 
 	char ipStr[MAX_IP_LENGTH];
 	char guidStr[MAX_GUID_LENGTH];
+	char etf_version[MAX_CVAR_VALUE_STRING];
+	char etf_compat[16];
+	char etf_build[64];
 } clientPersistant_t;
 
 #define NUM_CLIENT_HISTORY 17
