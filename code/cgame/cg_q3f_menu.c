@@ -51,6 +51,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 static int		menustate, menutime, menuchoice, menuchoicetime /*, menuslidetime*/;
 static qboolean isinvismenu; // hack for supplystation menu
 
+// Two-step "Face my view" capture for the sentry maintenance menu.
+static int		faceSentryId = -1;
+static qboolean faceSentryCapture;
+
 typedef enum {
 	MOS_INACTIVE = 0,
 	MOS_ACTIVE,
@@ -86,8 +90,10 @@ void CG_Q3F_MenuInit( void ) {
 	memset( menustrings2, 0, sizeof( menustrings2 ) );
 	memset( menucommands, 0, sizeof( menucommands ) );
 	memset( menu_menuname, 0, sizeof( menu_menuname ) );
-	menurange	= 0;
-	isinvismenu = qfalse;
+	menurange		  = 0;
+	isinvismenu		  = qfalse;
+	faceSentryId	  = -1;
+	faceSentryCapture = qfalse;
 
 	if ( cgs.eventHandling == CGAME_EVENT_NONE ) {
 		CG_EventHandling( CGAME_EVENT_MENUMODE, qfalse );
@@ -137,7 +143,9 @@ void CG_Q3F_MenuCancel( qboolean command ) {
 			return; // We tried all the names without a break, cancel
 		}
 	}
-	*menuname = 0; // No more menu name
+	*menuname		  = 0; // No more menu name
+	faceSentryId	  = -1;
+	faceSentryCapture = qfalse;
 
 	menustate  = Q3F_MENUSTATE_FADING;
 	menuchoice = -1;
@@ -174,6 +182,38 @@ qboolean CG_Q3F_MenuChoice( int choice ) {
 	}
 	if ( menuchoicetime > cg.time ) {
 		return ( qtrue ); // Prevent selecting the wrong choice on another menu
+	}
+
+	// Sentry maintenance menu: "Face my view" is a two-step capture. The first
+	// press keeps the menu open while the player turns; the second press sends
+	// the current view direction.
+	if ( !Q_stricmp( menuname, "upgradeautosentry" ) && choice == 4 ) {
+		centity_t *cent;
+		int		   delta;
+
+		if ( !faceSentryCapture ) {
+			faceSentryCapture = qtrue;
+			menuchoicetime	  = cg.time + Q3F_MENU_CHOICETIME;
+			Q_strncpyz( menustrings[3], "Look, then press 4", sizeof( menustrings[3] ) );
+			return ( qtrue );
+		}
+
+		if ( faceSentryId >= 0 && faceSentryId < MAX_GENTITIES && cg_entities[faceSentryId].currentValid ) {
+			cent  = &cg_entities[faceSentryId];
+			delta = ( int )AngleNormalize180( cg.refdefViewAngles[YAW] - cent->currentState.angles[YAW] );
+			trap_SendConsoleCommand( va( "build rotate %d %d\n", delta, faceSentryId ) );
+		}
+
+		faceSentryCapture = qfalse;
+		faceSentryId	  = -1;
+		CG_Q3F_MenuCancel( qfalse );
+		return ( qtrue );
+	}
+
+	// Any other choice exits the capture mode and proceeds normally.
+	if ( faceSentryCapture ) {
+		faceSentryCapture = qfalse;
+		faceSentryId	  = -1;
 	}
 
 	menustate	   = Q3F_MENUSTATE_FADING;
@@ -931,7 +971,7 @@ static void UpgradeSentryMenu( void ) {
 	// maintenance options for the sentry.
 
 	char	   buff[5];
-	int		   id, delta;
+	int		   id;
 	centity_t *cent;
 
 	if ( trap_Argc() < 3 ) {
@@ -951,15 +991,13 @@ static void UpgradeSentryMenu( void ) {
 
 	CG_Q3F_MenuInit();
 	VectorCopy( cent->lerpOrigin, menulocation );
-	menurange = 80;
-
-	// Relative yaw needed to point the sentry's base along the player's view.
-	delta = ( int )AngleNormalize180( cg.refdefViewAngles[YAW] - cent->currentState.angles[YAW] );
+	menurange	 = 80;
+	faceSentryId = id;
 
 	CG_Q3F_MenuAddOption( 0, "Aim left 45 deg", NULL, va( "build rotate 45 %d\n", id ) );
 	CG_Q3F_MenuAddOption( 1, "Aim right 45 deg", NULL, va( "build rotate -45 %d\n", id ) );
 	CG_Q3F_MenuAddOption( 2, "Turn around 180 deg", NULL, va( "build rotate 180 %d\n", id ) );
-	CG_Q3F_MenuAddOption( 3, "Face my view", NULL, va( "build rotate %d %d\n", delta, id ) );
+	CG_Q3F_MenuAddOption( 3, "Face my view", NULL, "faceview" );
 	CG_Q3F_MenuAddOption( 4, "Aim left 15 deg", NULL, va( "build rotate 15 %d\n", id ) );
 	CG_Q3F_MenuAddOption( 5, "Aim right 15 deg", NULL, va( "build rotate -15 %d\n", id ) );
 	CG_Q3F_MenuAddOption( 6, "Aim left 90 deg", NULL, va( "build rotate 90 %d\n", id ) );
@@ -1157,7 +1195,7 @@ void CG_Q3F_DrawMenuBox( void ) {
 		dist = VectorNormalize( to_menu );
 		flen = VectorNormalize( fwd );
 		a	 = ( dist > 0.1f && flen > 0.1f ) ? DotProduct( fwd, to_menu ) : 1.0f;
-		if ( dist > menurange || a < 0.75f ) {
+		if ( dist > menurange || ( !faceSentryCapture && a < 0.75f ) ) {
 			CG_Q3F_MenuCancel( qfalse );
 		}
 	}
