@@ -21,6 +21,7 @@
 typedef enum eETF_Version
 {
 	ETF_VERSION_0_1 = 20,
+	ETF_VERSION_0_2 = 21,
 	ETF_VERSION_LAST,
 	ETF_VERSION_LATEST = ETF_VERSION_LAST - 1
 } ETF_Version;
