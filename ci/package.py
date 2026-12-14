@@ -18,6 +18,7 @@ import io
 import json
 import re
 import sys
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -91,6 +92,25 @@ def load_version(artifacts: Path) -> dict:
     return version
 
 
+def load_pak6(lock: dict, local_path: Path | None) -> bytes:
+    if local_path:
+        data = local_path.read_bytes()
+    else:
+        request = urllib.request.Request(lock["url"], headers={"User-Agent": "etf-packager"})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                data = response.read()
+        except Exception as error:
+            fail(f"could not download pak6 {lock['release']} from {lock['url']}: {error}")
+
+    actual = sha256_bytes(data)
+    if actual.lower() != str(lock["sha256"]).lower():
+        fail(
+            f"pak6 sha256 mismatch for {lock['release']}: expected {lock['sha256']}, got {actual}"
+        )
+    return data
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--artifacts", required=True, type=Path)
@@ -102,6 +122,7 @@ def main() -> None:
         type=Path,
         default=Path(__file__).resolve().parent / "pak6.lock.json",
     )
+    parser.add_argument("--pak6-file", type=Path, help="use a local pak6 file instead of downloading the lock URL")
     args = parser.parse_args()
 
     if not args.artifacts.is_dir():
@@ -131,6 +152,9 @@ def main() -> None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pak6_pin["sha256"])):
             fail(f"pak6 lock has an invalid sha256: {args.pak6_lock}")
 
+    if args.pak6_file and not pak6_pin:
+        fail("--pak6-file requires a pak6 lock")
+
     all_files = [path for path in args.artifacts.rglob("*") if path.is_file()]
     client_files: list[Path] = []
     server_files: list[Path] = []
@@ -155,6 +179,7 @@ def main() -> None:
     version_bytes = json.dumps(version, indent=2, sort_keys=True).encode() + b"\n"
     stem = release if is_release else f"{release}.{build}"
     stem = safe_component(stem)
+    pak6_bytes = load_pak6(pak6_pin, args.pak6_file) if pak6_pin else None
 
     pak_entries = [(path.name, path.read_bytes()) for path in client_files]
     pak_entries.append(("version.json", version_bytes))
@@ -165,6 +190,8 @@ def main() -> None:
         ("etf/version.json", version_bytes),
     ]
     bundle_entries.extend((f"etf/{path.name}", path.read_bytes()) for path in server_files)
+    if pak6_bytes is not None:
+        bundle_entries.append(("etf/etf_pak6.pk3", pak6_bytes))
     bundle_bytes = zip_bytes(bundle_entries)
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -193,6 +220,14 @@ def main() -> None:
                 "platform": platform,
                 "sha256": sha256_file(path),
                 "size": path.stat().st_size,
+            }
+        )
+    if pak6_bytes is not None:
+        content.append(
+            {
+                "path": "etf/etf_pak6.pk3",
+                "sha256": sha256_bytes(pak6_bytes),
+                "size": len(pak6_bytes),
             }
         )
     content.append(
@@ -235,10 +270,12 @@ def main() -> None:
     print(f"  bundle: {bundle_name}")
     print(f"  client modules: {len(client_files)}")
     print(f"  server modules: {len(server_files)}")
-    if pak6_pin:
-        print(f"  pak6 pin: {pak6_pin['release']}")
+    if pak6_bytes is not None:
+        print(f"  pak6: bundled {pak6_pin['release']}")
+    elif pak6_pin:
+        print(f"  pak6 pin: {pak6_pin['release']} (not bundled)")
     else:
-        print("  pak6 pin: none")
+        print("  pak6: not pinned")
 
 
 if __name__ == "__main__":
