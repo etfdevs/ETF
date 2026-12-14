@@ -313,12 +313,13 @@ typedef enum {
 	STAT_HOLDABLE_ITEM,
 	STAT_WEAPONS, // 16 bit fields
 	STAT_ARMOR,
-	STAT_DEAD_YAW,		  // look this direction when dead (FIXME: get rid of?)
-	STAT_CLIENTS_READY,	  // bit mask of clients wishing to exit the intermission (FIXME: configstring?)
-	STAT_Q3F_FLAGS,		  // JT - General flags.
-	STAT_ARMORTYPE,		  // FALCON - Armour type
-	STAT_Q3F_ARMOURCLASS, // Golliwog. Armour 'class' (shock/explosive) Etc. (I think type and class are backwards,
-						  // myself...)
+	STAT_DEAD_YAW,			// look this direction when dead (FIXME: get rid of?)
+	STAT_CLIENTS_READY,		// bit mask of clients wishing to exit the intermission (FIXME: configstring?)
+	STAT_Q3F_FLAGS,			// JT - General flags.
+	STAT_ARMORTYPE,			// FALCON - Armour type
+	STAT_Q3F_ARMOURCLASS,	// Golliwog. Armour 'class' (shock/explosive) Etc. (I think type and class are backwards,
+							// myself...)
+	STAT_Q3F_SNIPER_CHARGE, // 0..Q3F_SNIPER_MAX_DELAY, sniper rifle hold charge
 } statIndex_t;
 
 typedef enum {

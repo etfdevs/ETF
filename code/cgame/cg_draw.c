@@ -1013,6 +1013,68 @@ static void CG_DrawCrosshair( void ) {
 	trap_R_SetColor( NULL );
 }
 
+/*
+==================
+CG_DrawSniperCharge
+
+Small hold-charge meter just below the crosshair.
+==================
+*/
+static void CG_DrawSniperCharge( void ) {
+	int	   charge, maxcharge = Q3F_SNIPER_MAX_DELAY;
+	float  frac, x, y, w, h, pulse;
+	vec4_t back = { 0.0f, 0.0f, 0.0f, 0.45f };
+	vec4_t fill;
+
+	if ( !cg_drawSniperCharge.integer ) {
+		return;
+	}
+	if ( cg.predictedPlayerState.weapon != WP_SNIPER_RIFLE || !( cg.predictedPlayerState.eFlags & EF_Q3F_AIMING ) ) {
+		return;
+	}
+	if ( cg.predictedPlayerState.stats[STAT_HEALTH] <= 0 ||
+		 cg.predictedPlayerState.persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+		 cg.predictedPlayerState.persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		return;
+	}
+
+	// The stat is sampled at the snapshot; account for the interpolation time
+	// to the current frame and clamp at full charge.
+	charge = cg.snap->ps.stats[STAT_Q3F_SNIPER_CHARGE] + ( cg.time - cg.snap->serverTime );
+	if ( charge < 0 ) {
+		charge = 0;
+	} else if ( charge > maxcharge ) {
+		charge = maxcharge;
+	}
+	frac = ( float )charge / ( float )maxcharge;
+
+	w = 40.0f;
+	h = 3.0f;
+	x = ( SCREEN_WIDTH - w ) * 0.5f;
+	y = SCREEN_HEIGHT * 0.5f + cg_crosshairSize.value * 0.5f + 4.0f;
+
+	CG_FillRect( x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, back );
+
+	if ( frac >= 1.0f ) {
+		// Full charge: amber pulse so the state change is obvious against the
+		// white fill and the green scope reticle.
+		pulse	= 0.65f + 0.35f * sin( cg.time * 0.012f );
+		fill[0] = 1.0f;
+		fill[1] = 0.72f;
+		fill[2] = 0.15f;
+		fill[3] = pulse;
+	} else {
+		fill[0] = 1.0f;
+		fill[1] = 1.0f;
+		fill[2] = 1.0f;
+		fill[3] = 0.85f;
+	}
+
+	if ( frac > 0.0f ) {
+		CG_FillRect( x, y, w * frac, h, fill );
+	}
+}
+
 //==============================================================================
 
 /*
@@ -1957,6 +2019,7 @@ static void CG_Draw2D( void ) {
 			CG_DrawAmmoWarning();
 			CG_DrawTKWarning();
 			CG_DrawCrosshair();
+			CG_DrawSniperCharge();
 			CG_DrawReward();
 			CG_Q3F_DrawCeaseFire();
 		}

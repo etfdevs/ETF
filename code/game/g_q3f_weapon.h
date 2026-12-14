@@ -48,7 +48,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_local.h"
 
 #define Q3F_SNIPER_MAX_DAMAGE		   300
-#define Q3F_SNIPER_MAX_DELAY		   1750
 #define Q3F_SNIPER_MIN_DAMAGE		   50
 #define Q3F_SNIPER_ASSAULTRIFLE_DAMAGE 8
 

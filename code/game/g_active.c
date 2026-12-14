@@ -1290,6 +1290,20 @@ void ClientThink_real( gentity_t *ent ) {
 		}
 	}
 
+	// Sniper rifle hold charge, for the HUD meter.
+	if ( client->ps.weapon == WP_SNIPER_RIFLE && ( client->ps.eFlags & EF_Q3F_AIMING ) ) {
+		int charge = client->attackTime - client->aimtime;
+
+		if ( charge < 0 ) {
+			charge = 0;
+		} else if ( charge > Q3F_SNIPER_MAX_DELAY ) {
+			charge = Q3F_SNIPER_MAX_DELAY;
+		}
+		client->ps.stats[STAT_Q3F_SNIPER_CHARGE] = charge;
+	} else {
+		client->ps.stats[STAT_Q3F_SNIPER_CHARGE] = 0;
+	}
+
 	if ( pm.retflags & PMRF_DONE_TAUNT ) {
 		client->tauntHeld			  = qtrue;
 		client->tauntStartedThisFrame = qtrue;

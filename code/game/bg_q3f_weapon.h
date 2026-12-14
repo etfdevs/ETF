@@ -50,6 +50,9 @@ struct animation_s;
 
 #define Q3F_MINIGUN_WARMUP_TIME 700
 
+// Time (ms) for the sniper rifle to reach its maximum hold damage.
+#define Q3F_SNIPER_MAX_DELAY 1750
+
 // #define BG_Q3F_FLAME_BLUE_LENGTH		32 // for use with flamethrowerflame
 #define BG_Q3F_FLAME_BLUE_LENGTH  48  // for use with spawnflames
 #define BG_Q3F_FLAME_VELOCITY	  900 // 600
