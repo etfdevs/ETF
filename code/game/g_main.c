@@ -712,6 +712,9 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_Q3F_ExecuteSetting( level.rawmapname, g_gameindex.integer ); // Execute settings for the current config.
 	level.mapInfo = G_Q3F_LoadMapInfo( level.rawmapname );		   // Load associated map information file.
 	G_Q3F_CheckGameIndex();										   // Check current gameindex is valid.
+
+	// Apply the latched soldier secondary choice for this map.
+	bg_q3f_classlist[Q3F_CLASS_SOLDIER]->gren2type = g_soldierLaserGrenade.integer ? Q3F_GREN_LASER : Q3F_GREN_NAIL;
 	Com_sprintf( buff, sizeof( buff ), "%s+%d", level.rawmapname, g_gameindex.integer );
 	G_Q3F_UpdateMapHistory( buff ); // Bump the map history.
 

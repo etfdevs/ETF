@@ -275,7 +275,10 @@ G_CVAR( g_balancedDeathAmmo, "g_balancedDeathAmmo", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_newPulseGren, "g_newPulseGren", "1", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_newStunGren, "g_newStunGren", "1", CVAR_ARCHIVE, qfalse )
 
-// Sets init/max nailbombs per player
+// Selects the soldier's secondary grenade: 0 = nailbomb, 1 = laser. Latched for the map.
+G_CVAR( g_soldierLaserGrenade, "g_soldierLaserGrenade", "1", CVAR_LATCH | CVAR_ARCHIVE | CVAR_SERVERINFO, qfalse )
+
+// Sets init/max soldier secondary grenades per player
 G_CVAR( g_maxNailBombs, "g_maxNailBombs", "1", CVAR_SERVERINFO | CVAR_ARCHIVE, qfalse )
 
 G_CVAR( g_maxGasGrens, "g_maxGasGrens", "2", CVAR_SERVERINFO | CVAR_ARCHIVE, qfalse )

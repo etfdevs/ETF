@@ -346,7 +346,7 @@ static int _grenadeBotToGame( int grenadeClass ) {
 		case TF_CLASSEX_EMP_GRENADE:
 			return Q3F_GREN_EMP;
 		case TF_CLASSEX_NAIL_GRENADE:
-			return Q3F_GREN_LASER;
+			return bg_q3f_classlist[Q3F_CLASS_SOLDIER]->gren2type;
 		case TF_CLASSEX_NAPALM_GRENADE:
 			return Q3F_GREN_NAPALM;
 		case TF_CLASSEX_GAS_GRENADE:
@@ -388,7 +388,7 @@ static int _grenadeTypeFromClass( int grentype, int playerClass ) {
 			case Q3F_CLASS_SNIPER:
 				return Q3F_GREN_FLASH;
 			case Q3F_CLASS_SOLDIER:
-				return Q3F_GREN_LASER;
+				return bg_q3f_classlist[Q3F_CLASS_SOLDIER]->gren2type;
 			case Q3F_CLASS_GRENADIER:
 				return Q3F_GREN_CLUSTER;
 			case Q3F_CLASS_PARAMEDIC:

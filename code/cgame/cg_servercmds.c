@@ -205,6 +205,13 @@ void CG_ParseServerinfo( void ) {
 
 	cgs.unlagged   = Q_atoi( Info_ValueForKey( info, "g_unlagged" ) );
 	cgs.antilag_ms = Q_atoi( Info_ValueForKey( info, "g_antilag_ms" ) );
+
+	// Apply the server's latched choice for the soldier's secondary grenade.
+	{
+		const char *soldierGren = Info_ValueForKey( info, "g_soldierLaserGrenade" );
+		bg_q3f_classlist[Q3F_CLASS_SOLDIER]->gren2type =
+			( *soldierGren && Q_atoi( soldierGren ) ) ? Q3F_GREN_LASER : Q3F_GREN_NAIL;
+	}
 }
 
 void CG_ParseSysteminfo( void ) {
