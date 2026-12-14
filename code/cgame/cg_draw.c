@@ -1659,26 +1659,24 @@ static float Font_MaxHeight( float scale, fontStruct_t *parentfont ) {
 }
 
 static void CG_PurgeObituary( void ) {
-	static altObit_t obits[MAX_OBITS];
-	int				 i, numObits = 0;
-	memcpy( obits, cg.obits, sizeof( obits ) );
+	int i, numObits = 0;
+
 	for ( i = 0; i < cg.numObits; i++ ) {
-		if ( cg.time - obits[i].time > SHOW_OBIT ) {
+		if ( cg.time - cg.obits[i].time > SHOW_OBIT ) {
 			continue;
 		}
-		memcpy( &cg.obits[numObits], &obits[i], sizeof( altObit_t ) );
+		if ( numObits != i ) {
+			cg.obits[numObits] = cg.obits[i];
+		}
 		numObits++;
 	}
 	cg.numObits = numObits;
 }
 
 void CG_AddObituary( int attacker, int victim, meansOfDeath_t mod, qboolean isally, qboolean islocal ) {
-	int i = 0;
-	if ( cg.numObits == MAX_OBITS ) {
-		for ( i = 0; i < MAX_OBITS - 1; i++ ) {
-			memcpy( &cg.obits[i], &cg.obits[i + 1], sizeof( altObit_t ) );
-		}
-		cg.numObits--;
+	if ( cg.numObits >= MAX_OBITS ) {
+		memmove( &cg.obits[0], &cg.obits[1], sizeof( altObit_t ) * ( MAX_OBITS - 1 ) );
+		cg.numObits = MAX_OBITS - 1;
 	}
 	cg.obits[cg.numObits].attacker = attacker;
 	cg.obits[cg.numObits].victim   = victim;
@@ -1776,6 +1774,12 @@ static const char *CG_GetObitString( meansOfDeath_t mod ) {
 			return "crush";
 		case MOD_FALLING:
 			return "fall";
+		case MOD_TRIGGER_HURT:
+			return "hazard";
+		case MOD_NODROP:
+			return "nodrop";
+		case MOD_DISCONNECT:
+			return "disconnect";
 		case MOD_TARGET_LASER:
 			return "laser";
 		case MOD_BEAM:
@@ -1802,14 +1806,99 @@ static const char *CG_GetObitString( meansOfDeath_t mod ) {
 	}
 }
 
+static qhandle_t CG_GetObitIcon( int mod ) {
+	switch ( mod ) {
+		case MOD_AXE:
+			return cg_weapons[WP_AXE].weaponIcon;
+		case MOD_KNIFE:
+		case MOD_KNIFE_BACKSTAB:
+			return cg_extendedweapons[Q3F_WP_KNIFE].weaponIcon;
+		case MOD_WRENCH:
+			return cg_extendedweapons[Q3F_WP_WRENCH].weaponIcon;
+		case MOD_DISEASE:
+		case MOD_NEEDLE_PRICK:
+		case MOD_FAILED_OPERATION:
+			return cg_extendedweapons[Q3F_WP_BIOAXE].weaponIcon;
+		case MOD_SHOTGUN:
+			return cg_weapons[WP_SUPERSHOTGUN].weaponIcon;
+		case MOD_SINGLESHOTGUN:
+			return cg_weapons[WP_SHOTGUN].weaponIcon;
+		case MOD_NAILGUN:
+			return cg_weapons[WP_NAILGUN].weaponIcon;
+		case MOD_SUPERNAILGUN:
+			return cg_weapons[WP_SUPERNAILGUN].weaponIcon;
+		case MOD_GRENADE:
+		case MOD_GRENADE_SPLASH:
+			return cg_weapons[WP_GRENADE_LAUNCHER].weaponIcon;
+		case MOD_PIPE:
+			return cg_weapons[WP_PIPELAUNCHER].weaponIcon;
+		case MOD_ROCKET:
+		case MOD_ROCKET_SPLASH:
+			return cg_weapons[WP_ROCKET_LAUNCHER].weaponIcon;
+		case MOD_FLAME:
+		case MOD_FLAME_SPLASH:
+			return cg_weapons[WP_FLAMETHROWER].weaponIcon;
+		case MOD_RAILGUN:
+			return cg_weapons[WP_RAILGUN].weaponIcon;
+		case MOD_SNIPER_RIFLE:
+		case MOD_SNIPER_RIFLE_HEAD:
+		case MOD_SNIPER_RIFLE_FEET:
+			return cg_weapons[WP_SNIPER_RIFLE].weaponIcon;
+		case MOD_RIFLE_ASSAULT:
+			return cg_weapons[WP_ASSAULTRIFLE].weaponIcon;
+		case MOD_DARTGUN:
+			return cg_weapons[WP_DARTGUN].weaponIcon;
+		case MOD_MINIGUN:
+			return cg_weapons[WP_MINIGUN].weaponIcon;
+		case MOD_NAPALMCANNON:
+		case MOD_NAPALMCANNON_SPLASH:
+			return cg_weapons[WP_NAPALMCANNON].weaponIcon;
+
+		case MOD_HANDGREN:
+		case MOD_FLASHGREN:
+		case MOD_CLUSTERGREN:
+		case MOD_NAPALMGREN:
+		case MOD_GASGREN:
+		case MOD_PULSEGREN:
+		case MOD_GASEXPLOSION:
+			return cgs.media.obitGrenade;
+		case MOD_NAILGREN:
+			return cgs.media.obitNailGren;
+		case MOD_CHARGE:
+			return cgs.media.obitCharge;
+		case MOD_AUTOSENTRY_BULLET:
+		case MOD_AUTOSENTRY_ROCKET:
+		case MOD_AUTOSENTRY_EXPLODE:
+		case MOD_CRUSHEDBYSENTRY:
+		case MOD_MAPSENTRY:
+		case MOD_MAPSENTRY_BULLET:
+		case MOD_MAPSENTRY_ROCKET:
+			return cgs.media.obitSentry;
+		case MOD_SUPPLYSTATION_EXPLODE:
+		case MOD_CRUSHEDBYSUPPLYSTATION:
+			return cgs.media.obitSupply;
+		case MOD_WATER:
+		case MOD_SLIME:
+			return cgs.media.obitWater;
+		case MOD_LAVA:
+			return cgs.media.obitFire;
+		case MOD_TRIGGER_HURT:
+			return cgs.media.obitTrigger;
+		default:
+			return 0;
+	}
+}
+
 static void CG_DrawObits( void ) {
-	qboolean	 suicide = qfalse;
-	float		 x, y;
-	vec4_t		 modColor = { 0 }, attackerColor = { 0 }, victimColor = { 0 };
-	float		 attackerTextWidth, victimTextWidth, modTextWidth, totalWidth;
-	static float textHeight, spaceWidth;
-	const float	 textScale = 0.15f;
-	altObit_t	*p;
+	float	   x, y;
+	float	   plateLeft, plateTop, plateWidth, plateHeight;
+	vec4_t	   modColor = { 0 }, attackerColor = { 0 }, victimColor = { 0 }, iconColor = { 0 };
+	vec4_t	   bgColor = { 0 }, accentColor = { 0 };
+	float	   attackerTextWidth, victimTextWidth, modWidth, totalWidth;
+	float	   textHeight, spaceWidth, iconSize, textScale, alpha;
+	qhandle_t  modIcon;
+	int		   i;
+	altObit_t *p;
 
 	if ( !cg.snap ) {
 		return;
@@ -1817,17 +1906,29 @@ static void CG_DrawObits( void ) {
 
 	CG_PurgeObituary();
 
+	textScale  = Com_Clamp( 0.1f, 0.5f, cg_killFeedScale.value );
 	textHeight = Font_MaxHeight( textScale, NULL );
 	spaceWidth = CG_Text_Width( " ", textScale, 0, NULL ) * 2;
+	iconSize   = textHeight * 1.4f;
 
-	y = cg_killFeedY.value;
+	y = cg_killFeedY.value + ( textHeight + iconSize ) * 0.5f + OBIT_PLATE_PAD_Y;
 
-	for ( p = cg.obits; p < cg.obits + cg.numObits; p++ ) {
-		const char *modstr = CG_GetObitString( p->mod );
+	for ( i = cg.numObits - 1; i >= 0; i-- ) {
+		const char *modstr;
+		qboolean	suicide;
 
-		if ( p->victim >= MAX_CLIENTS ) {
+		p = &cg.obits[i];
+
+		if ( p->victim < 0 || p->victim >= MAX_CLIENTS || !cgs.clientinfo[p->victim].infoValid ) {
 			continue;
 		}
+
+		suicide = ( p->attacker == p->victim ) || ( p->attacker == ENTITYNUM_WORLD );
+		if ( !suicide && ( p->attacker < 0 || p->attacker >= MAX_CLIENTS || !cgs.clientinfo[p->attacker].infoValid ) ) {
+			suicide = qtrue;
+		}
+
+		modstr = CG_GetObitString( p->mod );
 
 		if ( p->local ) {
 			VectorCopy( colorYellow, modColor );
@@ -1836,47 +1937,69 @@ static void CG_DrawObits( void ) {
 		} else {
 			VectorCopy( colorWhite, modColor );
 		}
-		if ( p->attacker != ENTITYNUM_WORLD ) {
+		if ( !suicide ) {
 			VectorCopy( CG_TeamColor( cgs.clientinfo[p->attacker].team ), attackerColor );
 		}
 		VectorCopy( CG_TeamColor( cgs.clientinfo[p->victim].team ), victimColor );
 
 		// Fade the obituaries
+		alpha = 1.0f;
 		if ( cg.time - p->time > FADE_OBIT ) {
-			modColor[3] = attackerColor[3] = victimColor[3] =
-				1.0f - ( ( float )cg.time - ( float )p->time - FADE_OBIT ) / ( SHOW_OBIT - FADE_OBIT );
-		} else {
-			modColor[3] = attackerColor[3] = victimColor[3] = 1.0f;
+			alpha = 1.0f - ( ( float )cg.time - ( float )p->time - FADE_OBIT ) / ( SHOW_OBIT - FADE_OBIT );
+			alpha = Com_Clamp( 0.0f, 1.0f, alpha );
 		}
+		modColor[3] = attackerColor[3] = victimColor[3] = alpha;
+		iconColor[0] = iconColor[1] = iconColor[2] = 1.0f;
+		iconColor[3]							   = alpha;
 
-		modTextWidth = CG_Text_Width( modstr, textScale, 0, NULL );
+		bgColor[0] = bgColor[1] = bgColor[2] = 0.0f;
+		bgColor[3]							 = OBIT_PLATE_ALPHA * alpha;
+		VectorCopy4( modColor, accentColor );
+		if ( !p->local && !p->ally ) {
+			accentColor[0] = accentColor[1] = accentColor[2] = 0.65f;
+		}
+		accentColor[3] = alpha;
 
-		if ( ( p->attacker == p->victim ) || ( p->attacker == ENTITYNUM_WORLD ) ) {
-			suicide			= qtrue;
-			victimTextWidth = CG_Text_Width( cgs.clientinfo[p->victim].cleanname, textScale, 0, NULL );
-		} else {
-			victimTextWidth	  = CG_Text_Width( cgs.clientinfo[p->victim].cleanname, textScale, 0, NULL );
+		modIcon			  = CG_GetObitIcon( p->mod );
+		modWidth		  = modIcon ? iconSize : CG_Text_Width( modstr, textScale, 0, NULL );
+		victimTextWidth	  = CG_Text_Width( cgs.clientinfo[p->victim].cleanname, textScale, 0, NULL );
+		attackerTextWidth = 0;
+		if ( !suicide ) {
 			attackerTextWidth = CG_Text_Width( cgs.clientinfo[p->attacker].cleanname, textScale, 0, NULL );
 		}
+
+		totalWidth = modWidth + spaceWidth + victimTextWidth;
 		if ( !suicide ) {
-			totalWidth = attackerTextWidth + spaceWidth + modTextWidth + spaceWidth + victimTextWidth + spaceWidth;
-		} else {
-			totalWidth = modTextWidth + spaceWidth + victimTextWidth + spaceWidth;
+			totalWidth += attackerTextWidth + spaceWidth;
 		}
-		x = cg_killFeedX.value - totalWidth;
+		plateWidth	= totalWidth + OBIT_ACCENT_WIDTH + OBIT_PLATE_PAD_X * 2;
+		plateLeft	= cg_killFeedX.value - OBIT_RIGHT_PAD - plateWidth;
+		plateTop	= y - ( textHeight + iconSize ) * 0.5f - OBIT_PLATE_PAD_Y;
+		plateHeight = iconSize + OBIT_PLATE_PAD_Y * 2;
+		x			= plateLeft + OBIT_ACCENT_WIDTH + OBIT_PLATE_PAD_X;
+
+		CG_FillRect( plateLeft, plateTop, plateWidth, plateHeight, bgColor );
+		CG_FillRect( plateLeft, plateTop, OBIT_ACCENT_WIDTH, plateHeight, accentColor );
 
 		// Draw the killfeed
 		if ( !suicide ) {
-			CG_Text_Paint( x, y, textScale, attackerColor, cgs.clientinfo[p->attacker].cleanname, 0, 0, 0, NULL,
-						   ITEM_ALIGN_LEFT );
+			CG_Text_Paint( x, y, textScale, attackerColor, cgs.clientinfo[p->attacker].cleanname, 0, 0,
+						   ITEM_TEXTSTYLE_SHADOWED, NULL, ITEM_ALIGN_LEFT );
 			x += attackerTextWidth + spaceWidth;
 		}
-		CG_Text_Paint( x, y, textScale, modColor, modstr, 0, 0, 0, NULL, ITEM_ALIGN_LEFT );
-		x += modTextWidth + spaceWidth;
-		CG_Text_Paint( x, y, textScale, victimColor, cgs.clientinfo[p->victim].cleanname, 0, 0, 0, NULL,
-					   ITEM_ALIGN_LEFT );
+		if ( modIcon ) {
+			trap_R_SetColor( iconColor );
+			CG_DrawPic( x, y - ( textHeight + iconSize ) * 0.5f, iconSize, iconSize, modIcon );
+			trap_R_SetColor( NULL );
+			x += iconSize + spaceWidth;
+		} else {
+			CG_Text_Paint( x, y, textScale, modColor, modstr, 0, 0, ITEM_TEXTSTYLE_SHADOWED, NULL, ITEM_ALIGN_LEFT );
+			x += modWidth + spaceWidth;
+		}
+		CG_Text_Paint( x, y, textScale, victimColor, cgs.clientinfo[p->victim].cleanname, 0, 0, ITEM_TEXTSTYLE_SHADOWED,
+					   NULL, ITEM_ALIGN_LEFT );
 
-		y += textHeight + 2;
+		y += iconSize + OBIT_PLATE_PAD_Y * 2 + 1;
 	}
 }
 

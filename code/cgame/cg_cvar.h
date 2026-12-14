@@ -247,9 +247,10 @@ CG_CVAR( cl_demorecording, "cl_demorecording", "0", CVAR_ROM )
 CG_CVAR( cl_demofilename, "cl_demofilename", "", CVAR_ROM )
 CG_CVAR( cl_demooffset, "cl_demooffset", "0", CVAR_ROM )
 
-CG_CVAR( cg_killFeed, "cg_killFeed", "0", CVAR_ARCHIVE )	 // Slothy
-CG_CVAR( cg_killFeedX, "cg_killFeedX", "640", CVAR_ARCHIVE ) // Slothy
-CG_CVAR( cg_killFeedY, "cg_killFeedY", "125", CVAR_ARCHIVE ) // Slothy
+CG_CVAR( cg_killFeed, "cg_killFeed", "0", CVAR_ARCHIVE )			  // Slothy
+CG_CVAR( cg_killFeedX, "cg_killFeedX", "640", CVAR_ARCHIVE )		  // Slothy
+CG_CVAR( cg_killFeedY, "cg_killFeedY", "125", CVAR_ARCHIVE )		  // Slothy
+CG_CVAR( cg_killFeedScale, "cg_killFeedScale", "0.18", CVAR_ARCHIVE ) // Slothy
 
 CG_CVAR( cl_waverecording, "cl_waverecording", "0", CVAR_ROM )
 CG_CVAR( cl_wavefilename, "cl_wavefilename", "", CVAR_ROM )

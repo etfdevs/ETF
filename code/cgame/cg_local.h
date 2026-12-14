@@ -504,9 +504,14 @@ typedef struct bufferedSound_s {
 	int		 maxtime;
 } bufferedSound_t;
 
-#define MAX_OBITS 6
-#define FADE_OBIT 4500
-#define SHOW_OBIT 5000 // 5 seconds
+#define MAX_OBITS		  6
+#define FADE_OBIT		  4500
+#define SHOW_OBIT		  5000 // 5 seconds
+#define OBIT_RIGHT_PAD	  2	   // keep the feed off the screen edge
+#define OBIT_ACCENT_WIDTH 2
+#define OBIT_PLATE_PAD_X  3
+#define OBIT_PLATE_PAD_Y  1
+#define OBIT_PLATE_ALPHA  0.25f
 
 typedef struct altObit_s {
 	int		 attacker, victim;
@@ -1098,6 +1103,16 @@ typedef struct {
 	// medals shown during gameplay
 	qhandle_t medalExcellent;
 	qhandle_t medalGauntlet;
+
+	// kill feed cause icons
+	qhandle_t obitGrenade;
+	qhandle_t obitNailGren;
+	qhandle_t obitCharge;
+	qhandle_t obitSentry;
+	qhandle_t obitSupply;
+	qhandle_t obitWater;
+	qhandle_t obitFire;
+	qhandle_t obitTrigger;
 
 	// sounds
 	sfxHandle_t quadSound;
