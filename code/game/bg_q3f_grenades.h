@@ -61,6 +61,7 @@ enum {
 	Q3F_GREN_GAS,
 	Q3F_GREN_EMP,
 	Q3F_GREN_CHARGE,
+	Q3F_GREN_LASER, // Appended so existing grenade indices stay stable
 
 	Q3F_NUM_GRENADES
 };
@@ -87,5 +88,6 @@ extern bg_q3f_grenade_t *bg_q3f_grenades[Q3F_NUM_GRENADES];
 bg_q3f_grenade_t *BG_Q3F_GetGrenade( int index );
 int				  BG_Q3F_EmpDamage( const playerState_t *ps );
 void			  BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out );
+float			  BG_Q3F_LaserGrenadeLengthFrac( int startTime, int endTime, int now );
 
 #endif //__BG_GRENADES_H

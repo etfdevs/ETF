@@ -235,6 +235,8 @@ static initSound_t initSounds[] = {
 	//	{ &cgs.media.sfx_plasmaexp,				"sound/weapons/plasma/plasmx1a.wav"			},
 	{ &cgs.media.sfx_pulseexp, "sound/weapons/explosive/gren_pulse.wav" },
 	{ &cgs.media.sfx_railhit, "sound/weapons/impact/impact_railgun.wav" },
+	{ &cgs.media.sfx_laserLoop, "sound/weapons/railgun/railgun_hum.slnk" },
+	{ &cgs.media.sfx_laserDeploy, "sound/world/tim_pulse2.wav" },
 	{ &cgs.media.sfx_minigun_windup, "sound/weapons/minigun/minigun_windup.wav" },
 	{ &cgs.media.sfx_minigun_winddown, "sound/weapons/minigun/minigun_winddown.wav" },
 	{ &cgs.media.sfx_minigun_loop, "sound/weapons/minigun/minigun_spin.wav" },

@@ -1116,6 +1116,8 @@ typedef struct {
 	sfxHandle_t sfx_railhit;
 	sfxHandle_t sfx_rockexp;
 	sfxHandle_t sfx_pulseexp;
+	sfxHandle_t sfx_laserLoop;
+	sfxHandle_t sfx_laserDeploy;
 	sfxHandle_t gasSmokeSound;
 	sfxHandle_t gibSound;
 	sfxHandle_t gibBounce1Sound;
@@ -1964,6 +1966,8 @@ void CG_Q3F_WaypointCommand( void );
 // cg_q3f_rendereffects.c
 //
 void CG_Q3F_ShaderBeam( const vec3_t start, const vec3_t end, float width, qhandle_t shader, const vec4_t color );
+void CG_Q3F_ShaderBeamTapered( const vec3_t start, const vec3_t end, float startWidth, float endWidth, qhandle_t shader,
+							   const vec4_t color );
 void CG_Q3F_AddBeamToScene( vec3_t *points, const int numpoints, qhandle_t shader, qboolean tileshader,
 							vec4_t startColor, float *endColor, float scaleStart, float scaleEnd );
 

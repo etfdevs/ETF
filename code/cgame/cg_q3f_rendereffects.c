@@ -42,8 +42,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "cg_local.h"
 
-void CG_Q3F_ShaderBeam( const vec3_t start, const vec3_t end, float width, qhandle_t shader, const vec4_t color ) {
-
+void CG_Q3F_ShaderBeamTapered( const vec3_t start, const vec3_t end, float startWidth, float endWidth, qhandle_t shader,
+							   const vec4_t color ) {
 	polyVert_t verts[4];
 	vec3_t	   up;
 	byte	   rgba[4];
@@ -52,31 +52,36 @@ void CG_Q3F_ShaderBeam( const vec3_t start, const vec3_t end, float width, qhand
 	rgba[1] = color[1] * 255;
 	rgba[2] = color[2] * 255;
 	rgba[3] = color[3] * 255;
-	width *= 0.5;
+	startWidth *= 0.5;
+	endWidth *= 0.5;
 
 	GetPerpendicularViewVector( cg.refdef.vieworg, start, end, up );
 
-	VectorMA( end, width, up, verts[0].xyz );
+	VectorMA( end, endWidth, up, verts[0].xyz );
 	verts[0].st[0]				= 1;
 	verts[0].st[1]				= 0;
 	*( int * )verts[0].modulate = *( int * )rgba;
 
-	VectorMA( end, -width, up, verts[1].xyz );
+	VectorMA( end, -endWidth, up, verts[1].xyz );
 	verts[1].st[0]				= 1;
 	verts[1].st[1]				= 1;
 	*( int * )verts[1].modulate = *( int * )rgba;
 
-	VectorMA( start, -width, up, verts[2].xyz );
+	VectorMA( start, -startWidth, up, verts[2].xyz );
 	verts[2].st[0]				= 0;
 	verts[2].st[1]				= 1;
 	*( int * )verts[2].modulate = *( int * )rgba;
 
-	VectorMA( start, width, up, verts[3].xyz );
+	VectorMA( start, startWidth, up, verts[3].xyz );
 	verts[3].st[0]				= 0;
 	verts[3].st[1]				= 0;
 	*( int * )verts[3].modulate = *( int * )rgba;
 
 	trap_R_AddPolyToScene( shader, 4, verts );
+}
+
+void CG_Q3F_ShaderBeam( const vec3_t start, const vec3_t end, float width, qhandle_t shader, const vec4_t color ) {
+	CG_Q3F_ShaderBeamTapered( start, end, width, width, shader, color );
 }
 
 void CG_Q3F_AddBeamToScene( vec3_t *points, const int numpoints, qhandle_t shader, qboolean tileshader,

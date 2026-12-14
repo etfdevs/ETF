@@ -346,7 +346,7 @@ static int _grenadeBotToGame( int grenadeClass ) {
 		case TF_CLASSEX_EMP_GRENADE:
 			return Q3F_GREN_EMP;
 		case TF_CLASSEX_NAIL_GRENADE:
-			return Q3F_GREN_NAIL;
+			return Q3F_GREN_LASER;
 		case TF_CLASSEX_NAPALM_GRENADE:
 			return Q3F_GREN_NAPALM;
 		case TF_CLASSEX_GAS_GRENADE:
@@ -388,7 +388,7 @@ static int _grenadeTypeFromClass( int grentype, int playerClass ) {
 			case Q3F_CLASS_SNIPER:
 				return Q3F_GREN_FLASH;
 			case Q3F_CLASS_SOLDIER:
-				return Q3F_GREN_NAIL;
+				return Q3F_GREN_LASER;
 			case Q3F_CLASS_GRENADIER:
 				return Q3F_GREN_CLUSTER;
 			case Q3F_CLASS_PARAMEDIC:
@@ -710,6 +710,7 @@ static int _GetEntityClass( gentity_t *_ent ) {
 				case Q3F_GREN_EMP:
 					return TF_CLASSEX_EMP_GRENADE;
 				case Q3F_GREN_NAIL:
+				case Q3F_GREN_LASER:
 					return TF_CLASSEX_NAIL_GRENADE;
 				case Q3F_GREN_NAPALM:
 					return TF_CLASSEX_NAPALM_GRENADE;
@@ -1619,6 +1620,7 @@ class ETFInterface : public IEngineInterface {
 					case Q3F_GREN_CLUSTERSECTION:
 					case Q3F_GREN_EMP:
 					case Q3F_GREN_NAIL:
+					case Q3F_GREN_LASER:
 					case Q3F_GREN_NAPALM:
 					case Q3F_GREN_NORMAL:
 					case Q3F_GREN_GAS:
@@ -1803,6 +1805,7 @@ class ETFInterface : public IEngineInterface {
 						case Q3F_GREN_CLUSTERSECTION:
 						case Q3F_GREN_EMP:
 						case Q3F_GREN_NAIL:
+						case Q3F_GREN_LASER:
 						case Q3F_GREN_NAPALM:
 						case Q3F_GREN_GAS:
 						default:

@@ -65,6 +65,7 @@ extern bg_q3f_grenade_t bg_q3f_grenade_napalm;
 extern bg_q3f_grenade_t bg_q3f_grenade_gas;
 extern bg_q3f_grenade_t bg_q3f_grenade_emp;
 extern bg_q3f_grenade_t bg_q3f_grenade_charge;
+extern bg_q3f_grenade_t bg_q3f_grenade_laser;
 
 /*
 **	Constants for the size of the effects
@@ -73,6 +74,11 @@ extern bg_q3f_grenade_t bg_q3f_grenade_charge;
 #define GREN_GAS_RADIUS				150
 #define GREN_GAS_PARAMEDIC_RESIST	0.66f
 #define GREN_STUN_MINIGUNNER_RESIST 0.66f
+
+// Sweep the laser beams between server ticks so fast rotation doesn't skip targets.
+#define LASERGREN_DAMAGE_STEP_ANGLE 1.5f
+#define LASERGREN_DAMAGE_MAXSTEPS	16
+#define LASERGREN_MAX_HITS			( Q3F_LASERGREN_BEAMS * LASERGREN_DAMAGE_MAXSTEPS )
 #define GREN_STUN_PARAMEDIC_RESIST	0.66f
 #define GREN_STUN_MAX_TIME			26000
 
@@ -1077,6 +1083,155 @@ qboolean NailExplode( gentity_t *grenade ) {
 	return ( qtrue );
 }
 
+static void LaserThink( gentity_t *grenade ) {
+	// Sweep the beams around the raised grenade and damage whatever they touch.
+	int		activeStart, activeEnd, index, sub, steps, prevTime, hitIndex, hitCount;
+	int		hitEntities[LASERGREN_MAX_HITS];
+	float	fraction, sweep, t;
+	vec3_t	origin, angles, prevAngles, beamangles, dir, end, damageDir, mins, maxs;
+	trace_t trace;
+
+	activeStart = grenade->s.time + Q3F_LASERGREN_DELAY;
+	activeEnd	= activeStart + Q3F_LASERGREN_ACTIVETIME;
+
+	if ( level.time >= activeEnd ) {
+		G_FreeEntity( grenade );
+		return;
+	}
+	if ( level.time < activeStart ) {
+		grenade->nextthink = activeStart;
+		return;
+	}
+
+	fraction = BG_Q3F_LaserGrenadeLengthFrac( activeStart, activeEnd, level.time );
+	if ( fraction <= 0.0f ) {
+		grenade->nextthink = level.time + Q3F_LASERGREN_HITDELAY;
+		return;
+	}
+
+	VectorCopy( grenade->r.currentOrigin, origin );
+	origin[2] += Q3F_LASERGREN_BOB * sin( DEG2RAD( level.time * 360.0f * Q3F_LASERGREN_BOBFREQ ) );
+	BG_EvaluateTrajectory( &grenade->s.apos, level.time, angles );
+
+	// Work out how far the beams have rotated since the previous damage tick and
+	// sample that arc so fast rotation cannot skip a target between server frames.
+	prevTime = ( int )grenade->pain_debounce_time;
+	if ( prevTime < activeStart ) {
+		prevTime = activeStart;
+	}
+	if ( prevTime > level.time ) {
+		prevTime = level.time;
+	}
+	BG_EvaluateTrajectory( &grenade->s.apos, prevTime, prevAngles );
+
+	sweep = fabs( angles[YAW] - prevAngles[YAW] );
+	steps = ( int )ceil( sweep / LASERGREN_DAMAGE_STEP_ANGLE );
+	if ( steps < 1 ) {
+		steps = 1;
+	} else if ( steps > LASERGREN_DAMAGE_MAXSTEPS ) {
+		steps = LASERGREN_DAMAGE_MAXSTEPS;
+	}
+
+	mins[0] = mins[1] = mins[2] = -Q3F_LASERGREN_RADIUS;
+	maxs[0] = maxs[1] = maxs[2] = Q3F_LASERGREN_RADIUS;
+	hitCount					= 0;
+
+	for ( index = 0; index < Q3F_LASERGREN_BEAMS; index++ ) {
+		for ( sub = 0; sub < steps; sub++ ) {
+			t				  = ( sub + 1 ) / ( float )steps;
+			beamangles[PITCH] = beamangles[ROLL] = 0;
+			beamangles[YAW] =
+				prevAngles[YAW] + ( angles[YAW] - prevAngles[YAW] ) * t + index * ( 360.0f / Q3F_LASERGREN_BEAMS );
+			AngleVectors( beamangles, dir, 0, 0 );
+
+			VectorMA( origin, Q3F_LASERGREN_DISTANCE * fraction, dir, end );
+			G_Q3F_ForceFieldExtTrace( &trace, origin, mins, maxs, end, grenade->s.number, grenade->s.otherEntityNum,
+									  MASK_SHOT );
+			if ( trace.startsolid || trace.fraction >= 1.0f || trace.entityNum >= ENTITYNUM_MAX_NORMAL ) {
+				continue;
+			}
+			if ( Distance( origin, trace.endpos ) < Q3F_LASERGREN_CENTERGAP ) {
+				continue;
+			}
+
+			// Only damage a given entity once per tick, even if several beams cross it.
+			for ( hitIndex = 0; hitIndex < hitCount; hitIndex++ ) {
+				if ( hitEntities[hitIndex] == trace.entityNum ) {
+					break;
+				}
+			}
+			if ( hitIndex != hitCount ) {
+				continue;
+			}
+			hitEntities[hitCount++] = trace.entityNum;
+
+			VectorSubtract( trace.endpos, origin, damageDir );
+			G_Damage( &g_entities[trace.entityNum], grenade, grenade->activator, damageDir, trace.endpos,
+					  Q3F_LASERGREN_DAMAGE, DAMAGE_Q3F_SHELL | DAMAGE_NO_KNOCKBACK, MOD_NAILGREN );
+		}
+	}
+
+	grenade->pain_debounce_time = level.time;
+	grenade->nextthink			= level.time + Q3F_LASERGREN_HITDELAY;
+}
+
+qboolean LaserExplode( gentity_t *grenade ) {
+	// Wait for the fuse, then rise 30 units like the nail bomb before going active.
+
+	vec3_t	vec;
+	trace_t tr;
+
+	VectorCopy( grenade->r.currentOrigin, vec );
+	vec[2] += 30;
+	G_Q3F_ForceFieldTrace( &tr, grenade->r.currentOrigin, grenade->r.mins, grenade->r.maxs, vec,
+						   grenade->activator->s.number, MASK_SOLID );
+	if ( tr.startsolid ) {
+		tr.fraction = 0;
+	}
+
+	G_SetOrigin( grenade, grenade->r.currentOrigin );
+
+	if ( grenade->count ) {
+		// Held until it detonated: no initial jump, same as FF's handheld case.
+		VectorClear( grenade->s.pos.trDelta );
+		grenade->s.pos.trDuration = 0;
+	} else {
+		// FF rises at 80u/s for 0.3s, for about 24 units of travel.
+		VectorSet( grenade->s.pos.trDelta, 0, 0, Q3F_LASERGREN_JUMP * 1000.0f / Q3F_LASERGREN_JUMPTIME );
+		grenade->s.pos.trDuration = Q3F_LASERGREN_JUMPTIME * tr.fraction;
+	}
+	grenade->r.ownerNum		   = ENTITYNUM_NONE; // Nobody 'owns' this as far as physics are concerned
+	grenade->clipmask		   = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+	grenade->r.contents		   = 0; // Non-blocking while active, like FF's projectile-group laser.
+	grenade->s.pos.trType	   = TR_LINEAR_STOP;
+	grenade->s.pos.trTime	   = level.time;
+	grenade->s.groundEntityNum = ENTITYNUM_NONE;
+
+	BG_EvaluateTrajectory( &grenade->s.apos, level.time, vec );
+	// Keep the grenade flat while it rises and sweeps, like a settled nail bomb.
+	grenade->s.apos.trBase[PITCH]  = 0;
+	grenade->s.apos.trBase[YAW]	   = AngleMod( vec[YAW] );
+	grenade->s.apos.trBase[ROLL]   = 0;
+	grenade->s.apos.trDelta[PITCH] = 0;
+	grenade->s.apos.trDelta[YAW]   = Q3F_LASERGREN_ROTATION;
+	grenade->s.apos.trDelta[ROLL]  = 0;
+	grenade->s.apos.trType		   = TR_LINEAR;
+	grenade->s.apos.trDuration	   = 0;
+	grenade->s.apos.trTime		   = level.time;
+
+	// s.time stays at the fuse time; the client derives the active window from it.
+	// Like FF, the laser is active immediately, with the rise happening inside the window.
+	grenade->think	   = LaserThink;
+	grenade->nextthink = grenade->s.time + Q3F_LASERGREN_DELAY;
+	if ( grenade->nextthink < level.time ) {
+		grenade->nextthink = level.time;
+	}
+	grenade->pain_debounce_time = grenade->s.time + Q3F_LASERGREN_DELAY;
+
+	trap_LinkEntity( grenade );
+	return ( qtrue );
+}
+
 qboolean NormalExplode( gentity_t *grenade ) {
 	gentity_t *temp;
 
@@ -1164,10 +1319,17 @@ g_q3f_grenade_t g_q3f_grenade_charge = {
 	NULL, // NOT a grenade, not to be thrown like one :)
 };
 
+g_q3f_grenade_t g_q3f_grenade_laser = {
+	&bg_q3f_grenade_laser,
+	NULL,
+	&LaserExplode,
+};
+
 g_q3f_grenade_t *g_q3f_grenades[Q3F_NUM_GRENADES] = {
 	&g_q3f_grenade_none,   &g_q3f_grenade_normal, &g_q3f_grenade_concuss, &g_q3f_grenade_flash,
 	&g_q3f_grenade_flare,  &g_q3f_grenade_nail,	  &g_q3f_grenade_cluster, &g_q3f_grenade_clustersection,
 	&g_q3f_grenade_napalm, &g_q3f_grenade_gas,	  &g_q3f_grenade_emp,	  &g_q3f_grenade_charge,
+	&g_q3f_grenade_laser,
 };
 
 g_q3f_grenade_t *G_Q3F_GetGrenade( int index ) {
@@ -1574,6 +1736,7 @@ void G_Q3F_RunGrenade( gentity_t *ent ) {
 						bitcheck = Q3F_NOANNOY_NAPALMGREN;
 						break;
 					case Q3F_GREN_NAIL:
+					case Q3F_GREN_LASER:
 						bitcheck = Q3F_NOANNOY_NAILGREN;
 						break;
 					default:

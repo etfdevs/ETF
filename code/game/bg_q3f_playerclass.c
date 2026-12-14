@@ -251,7 +251,7 @@ bg_q3f_playerclass_t bg_q3f_playerclass_soldier = {
 	WP_ROCKET_LAUNCHER, // Default Weapon
 
 	Q3F_GREN_NORMAL,
-	Q3F_GREN_NAIL, // Grenade types
+	Q3F_GREN_LASER, // Grenade types
 	4,
 	1, // Initial grenades
 	4,

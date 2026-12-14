@@ -152,10 +152,20 @@ bg_q3f_grenade_t bg_q3f_grenade_charge = {
 	"",									// Skin
 };
 
+bg_q3f_grenade_t bg_q3f_grenade_laser = {
+	Q3F_GFLAG_NOEXPLODE | Q3F_GFLAG_EXTENDEDEFFECT, // Flags
+	MOD_NAILGREN,
+	0,									 // Damage mod and amount
+	"Laser Grenade",					 // Name
+	"models/ammo/nailbomb/nailbomb.md3", // Model
+	"",									 // Skin
+};
+
 bg_q3f_grenade_t *bg_q3f_grenades[Q3F_NUM_GRENADES] = {
 	&bg_q3f_grenade_none,	&bg_q3f_grenade_normal, &bg_q3f_grenade_concuss, &bg_q3f_grenade_flash,
 	&bg_q3f_grenade_flare,	&bg_q3f_grenade_nail,	&bg_q3f_grenade_cluster, &bg_q3f_grenade_clustersection,
 	&bg_q3f_grenade_napalm, &bg_q3f_grenade_gas,	&bg_q3f_grenade_emp,	 &bg_q3f_grenade_charge,
+	&bg_q3f_grenade_laser,
 };
 
 bg_q3f_grenade_t *BG_Q3F_GetGrenade( int index ) {
@@ -219,6 +229,23 @@ int BG_Q3F_EmpDamage( const playerState_t *ps ) {
 	}
 
 	return ( int )damage;
+}
+
+float BG_Q3F_LaserGrenadeLengthFrac( int startTime, int endTime, int now ) {
+	// Shared grow/shrink curve so server damage and client visuals stay in sync.
+	int elapsed	  = now - startTime;
+	int remaining = endTime - now;
+
+	if ( elapsed <= 0 || remaining <= 0 ) {
+		return 0.0f;
+	}
+	if ( elapsed < Q3F_LASERGREN_GROWTIME ) {
+		return elapsed / ( float )Q3F_LASERGREN_GROWTIME;
+	}
+	if ( remaining < Q3F_LASERGREN_SHRINKTIME ) {
+		return remaining / ( float )Q3F_LASERGREN_SHRINKTIME;
+	}
+	return 1.0f;
 }
 
 void BG_Q3F_ConcussionEffect( int seed, int left, vec3_t out ) {

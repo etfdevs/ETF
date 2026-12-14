@@ -793,6 +793,23 @@ extern const char *eventnames[EV_MAX];
 #define Q3F_NAILGRENANGLE		  31	// Angle offset for each succeeding nail
 #define Q3F_NAILGREN_PACKINTERVAL 500	// Time between telling client about 'impacted' nails.
 
+// Laser grenade (soldier secondary) - nail bomb mechanics with FF-style sweeping beams.
+#define Q3F_LASERGREN_BEAMS		 3		// Number of rotating beams
+#define Q3F_LASERGREN_DISTANCE	 256	// Beam length when fully grown
+#define Q3F_LASERGREN_CENTERGAP	 64		// Dead zone around the grenade
+#define Q3F_LASERGREN_DELAY		 0		// FF starts the active window at detonation; rise is inside it
+#define Q3F_LASERGREN_ACTIVETIME 7000	// How long the beams stay active, including the rise
+#define Q3F_LASERGREN_JUMP		 24.0f	// Rise height after detonation (FF's 80u/s for 0.3s)
+#define Q3F_LASERGREN_JUMPTIME	 300	// Time taken to rise
+#define Q3F_LASERGREN_GROWTIME	 1000	// Time for the beams to grow to full length
+#define Q3F_LASERGREN_SHRINKTIME 1000	// Time for the beams to shrink before expiring
+#define Q3F_LASERGREN_ROTATION	 120.0f // Beam sweep speed, degrees per second
+#define Q3F_LASERGREN_DAMAGE	 15		// Damage per target per tick (FF uses 45 every 150ms)
+#define Q3F_LASERGREN_HITDELAY	 50		// Milliseconds between damage ticks
+#define Q3F_LASERGREN_RADIUS	 4.0f	// Beam hit radius
+#define Q3F_LASERGREN_BOB		 3.0f	// Vertical bob amplitude while active
+#define Q3F_LASERGREN_BOBFREQ	 0.5f	// Bob frequency, cycles per second
+
 #define Q3F_SLOT_MAX 10 // Number of HUD slots available
 
 #define Q3F_GOAL_SHRINKTIME 500 // Time for flags to shrink in/out

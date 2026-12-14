@@ -647,6 +647,113 @@ static qboolean	 NailRender( centity_t *cent, refEntity_t *ent ) {
 	return ( qtrue );
 }
 
+#define LASERGREN_BEAM_WIDTH_START 8.0f
+#define LASERGREN_BEAM_WIDTH_END   7.0f
+
+static qboolean LaserRender( centity_t *cent, refEntity_t *ent ) {
+	// Draw the nail bomb model, then sweep three laser beams around it.
+	int		 activeStart, activeEnd, index, team;
+	float	 fraction, bob;
+	qboolean sparks;
+	vec3_t	 origin, angles, beamangles, dir, end, beamstart, color;
+	trace_t	 trace;
+
+	activeStart = cent->currentState.time + Q3F_LASERGREN_DELAY;
+	activeEnd	= activeStart + Q3F_LASERGREN_ACTIVETIME;
+
+	if ( cg.time >= activeEnd ) {
+		return ( qtrue ); // Server is about to remove it.
+	}
+
+	BG_EvaluateTrajectory( &cent->currentState.apos, cg.time, angles );
+
+	// Force a flat, horizontal model axis; the thrown grenade may still carry a tumble angle.
+	beamangles[PITCH] = beamangles[ROLL] = 0;
+	beamangles[YAW]						 = angles[YAW];
+	AnglesToAxis( beamangles, ent->axis );
+
+	bob = 0.0f;
+	if ( cg.time >= activeStart ) {
+		bob = Q3F_LASERGREN_BOB * sin( DEG2RAD( cg.time * 360.0f * Q3F_LASERGREN_BOBFREQ ) );
+	}
+	ent->origin[2] += bob;
+	ent->oldorigin[2] += bob;
+	VectorCopy( ent->origin, origin );
+
+	// Keep drawing the (spinning) grenade model for the whole active period.
+	if ( cg_lowEffects.value ) {
+		trap_R_AddRefEntityToScene( ent, cent );
+	} else {
+		int parent = cent->currentState.otherEntityNum;
+
+		if ( parent >= 0 && parent < MAX_CLIENTS ) {
+			team = cgs.clientinfo[parent].team;
+		} else {
+			team = Q3F_TEAM_FREE;
+		}
+		CG_AddWeaponWithPowerups( ent, &cent->currentState, team );
+	}
+
+	if ( cg.time < activeStart ) {
+		return ( qtrue ); // Still in the rise/delay phase.
+	}
+
+	if ( !cent->muzzleFlashTime && cg.time < activeStart + 500 ) {
+		cent->muzzleFlashTime = cg.time;
+		trap_S_StartSound( origin, cent->currentState.number, CHAN_AUTO, cgs.media.sfx_laserDeploy );
+	}
+	trap_S_AddLoopingSound( cent->currentState.number, origin, vec3_origin, cgs.media.sfx_laserLoop, 180, 0 );
+
+	fraction = BG_Q3F_LaserGrenadeLengthFrac( activeStart, activeEnd, cg.time );
+	if ( fraction <= 0.0f ) {
+		return ( qtrue );
+	}
+
+	sparks = ( cg.time >= cent->miscTime ) ? qtrue : qfalse;
+	if ( sparks ) {
+		cent->miscTime = cg.time + 100;
+	}
+
+	if ( cent->currentState.otherEntityNum >= 0 && cent->currentState.otherEntityNum < MAX_CLIENTS ) {
+		team = cgs.clientinfo[cent->currentState.otherEntityNum].team;
+	} else {
+		team = Q3F_TEAM_FREE;
+	}
+	VectorCopy( CG_TeamColor( team ), color );
+	color[3] = 1.0f;
+
+	trap_R_AddLightToScene( origin, 220 + 40 * sin( cg.time * 0.02f ), color[0], color[1], color[2], 0, 0, 0 );
+
+	for ( index = 0; index < Q3F_LASERGREN_BEAMS; index++ ) {
+		beamangles[PITCH] = beamangles[ROLL] = 0;
+		beamangles[YAW]						 = angles[YAW] + index * ( 360.0f / Q3F_LASERGREN_BEAMS );
+		AngleVectors( beamangles, dir, 0, 0 );
+
+		VectorMA( origin, Q3F_LASERGREN_DISTANCE * fraction, dir, end );
+		CG_Trace( &trace, origin, NULL, NULL, end, cent->currentState.number, MASK_SHOT );
+		if ( trace.startsolid ) {
+			continue;
+		}
+
+		VectorMA( origin, Q3F_LASERGREN_CENTERGAP, dir, beamstart );
+		if ( Distance( origin, trace.endpos ) < Q3F_LASERGREN_CENTERGAP ) {
+			VectorCopy( trace.endpos, beamstart );
+		}
+		if ( Distance( beamstart, trace.endpos ) <= 0.1f ) {
+			continue;
+		}
+
+		CG_Q3F_ShaderBeamTapered( beamstart, trace.endpos, LASERGREN_BEAM_WIDTH_START, LASERGREN_BEAM_WIDTH_END,
+								  cgs.media.sniperLaser, color );
+
+		if ( sparks && trace.fraction < 1.0f && !( trace.surfaceFlags & SURF_NOIMPACT ) ) {
+			CG_BulletExplosion( trace.endpos, trace.plane.normal );
+		}
+	}
+
+	return ( qtrue );
+}
+
 /*
 **	Client-side grenade definitions
 */
@@ -663,6 +770,7 @@ extern bg_q3f_grenade_t bg_q3f_grenade_napalm;
 extern bg_q3f_grenade_t bg_q3f_grenade_gas;
 extern bg_q3f_grenade_t bg_q3f_grenade_emp;
 extern bg_q3f_grenade_t bg_q3f_grenade_charge;
+extern bg_q3f_grenade_t bg_q3f_grenade_laser;
 
 cg_q3f_grenade_t cg_q3f_grenade_none = { &bg_q3f_grenade_none, 0, NULL_HANDLE, NULL_HANDLE };
 
@@ -688,10 +796,13 @@ cg_q3f_grenade_t cg_q3f_grenade_emp = { &bg_q3f_grenade_emp, &PulseRender, NULL_
 
 cg_q3f_grenade_t cg_q3f_grenade_charge = { &bg_q3f_grenade_charge, NULL, NULL_HANDLE, NULL_HANDLE };
 
+cg_q3f_grenade_t cg_q3f_grenade_laser = { &bg_q3f_grenade_laser, &LaserRender, NULL_HANDLE, NULL_HANDLE };
+
 cg_q3f_grenade_t *cg_q3f_grenades[Q3F_NUM_GRENADES] = {
 	&cg_q3f_grenade_none,	&cg_q3f_grenade_normal, &cg_q3f_grenade_concuss, &cg_q3f_grenade_flash,
 	&cg_q3f_grenade_flare,	&cg_q3f_grenade_nail,	&cg_q3f_grenade_cluster, &cg_q3f_grenade_clustersection,
-	&cg_q3f_grenade_napalm, &cg_q3f_grenade_gas,	&cg_q3f_grenade_emp,	 &cg_q3f_grenade_charge };
+	&cg_q3f_grenade_napalm, &cg_q3f_grenade_gas,	&cg_q3f_grenade_emp,	 &cg_q3f_grenade_charge,
+	&cg_q3f_grenade_laser };
 
 cg_q3f_grenade_t *CG_Q3F_GetGrenade( int index ) {
 	cg_q3f_grenade_t *gren;
