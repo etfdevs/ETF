@@ -2235,10 +2235,11 @@ Perform all drawing needed to completely fill the screen
 =====================
 */
 void CG_DrawActive( stereoFrame_t stereoView ) {
-	float  separation;
-	vec3_t baseOrg; //, ttOrigin, ttAngles;
-	int	   flashtime;
-	float  flashcol[4] = { 0 };
+	float	   separation;
+	vec3_t	   baseOrg; //, ttOrigin, ttAngles;
+	int		   flashtime;
+	float	   flashcol[4] = { 0 };
+	static int flashStartTime;
 
 	// optionally draw the info screen instead
 	if ( !cg.snap ) {
@@ -2280,9 +2281,33 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 
 	// Golliwog: Blind the user if required
 	if ( cg.snap->ps.powerups[PW_Q3F_FLASH] > cg.time && cg.snap->ps.stats[STAT_HEALTH] > 0 ) {
-		flashtime	= cg.snap->ps.powerups[PW_Q3F_FLASH] - cg.time;
-		flashcol[0] = flashcol[1] = flashcol[2] = 1;
-		flashcol[3]								= ( flashtime > 500 ) ? 1 : ( ( ( float )flashtime ) / 500.0f );
+		flashtime = cg.snap->ps.powerups[PW_Q3F_FLASH] - cg.time;
+		if ( cg_flashAccessibility.integer ) {
+			float fadeIn;
+
+			if ( !flashStartTime ) {
+				flashStartTime = cg.time;
+			}
+			// Accessibility: dark blind screen instead of a full white flash.
+			// Fade in over 150ms and out over the last 500ms; the scene is only
+			// rendered while the overlay is translucent.
+			fadeIn = ( float )( cg.time - flashStartTime ) / 150.0f;
+			if ( fadeIn > 1.0f ) {
+				fadeIn = 1.0f;
+			} else if ( fadeIn < 0.0f ) {
+				fadeIn = 0.0f;
+			}
+			flashcol[0] = 0.08f;
+			flashcol[1] = 0.08f;
+			flashcol[2] = 0.10f;
+			flashcol[3] = ( flashtime > 500 ) ? 1.0f : ( ( ( float )flashtime ) / 500.0f );
+			if ( fadeIn < flashcol[3] ) {
+				flashcol[3] = fadeIn;
+			}
+		} else {
+			flashcol[0] = flashcol[1] = flashcol[2] = 1;
+			flashcol[3]								= ( flashtime > 500 ) ? 1 : ( ( ( float )flashtime ) / 500.0f );
+		}
 		if ( flashcol[3] < 1 ) {
 			// draw 3D view
 			trap_R_RenderScene( &cg.refdef );
@@ -2295,6 +2320,8 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 		CG_Q3F_Waypoint();
 		CG_FillRect( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, flashcol );
 	} else {
+		flashStartTime = 0;
+
 		// draw 3D view
 
 		trap_R_RenderScene( &cg.refdef );
