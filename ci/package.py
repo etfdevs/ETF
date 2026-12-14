@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build ETF release/dev bundles from CI artifacts.
+"""Build the single ETF bundle from CI artifacts.
 
 The build jobs upload the platform modules plus version.json. This script
-assembles the canonical universal client pak, per-platform server bundles, a
-combined zip, a manifest, and SHA256SUMS.
+assembles one universal client pak, folds in every available qagame module,
+and emits a single installable zip plus manifest and checksums.
 
 Usage:
     python ci/package.py --artifacts artifacts --output dist --channel dev
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import sys
@@ -31,6 +32,10 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -39,14 +44,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def write_zip(path: Path, entries: list[tuple[str, bytes]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+def zip_bytes(entries: list[tuple[str, bytes]]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for arcname, data in sorted(entries, key=lambda item: item[0]):
             info = zipfile.ZipInfo(arcname, date_time=ZIP_DATE)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             archive.writestr(info, data)
+    return buffer.getvalue()
 
 
 def safe_component(value: str) -> str:
@@ -136,76 +142,50 @@ def main() -> None:
     stem = release if is_release else f"{release}.{build}"
     stem = safe_component(stem)
 
+    pak_entries = [(path.name, path.read_bytes()) for path in client_files]
+    pak_entries.append(("version.json", version_bytes))
+    pak_bytes = zip_bytes(pak_entries)
+
+    bundle_entries = [
+        ("etf/zetf_client.pk3", pak_bytes),
+        ("etf/version.json", version_bytes),
+    ]
+    bundle_entries.extend((f"etf/{path.name}", path.read_bytes()) for path in server_files)
+    bundle_bytes = zip_bytes(bundle_entries)
+
     args.output.mkdir(parents=True, exist_ok=True)
     for path in args.output.iterdir():
         if path.is_file() and path.name.startswith(OWNED_OUTPUT_PREFIXES):
             path.unlink()
 
-    pak_name = "zetf_client.pk3" if is_release else f"etf-{stem}-client.pk3"
-    pak_path = args.output / pak_name
-    pak_entries = [(path.name, path.read_bytes()) for path in client_files]
-    pak_entries.append(("version.json", version_bytes))
-    write_zip(pak_path, pak_entries)
+    bundle_name = f"etf-{stem}.zip"
+    bundle_path = args.output / bundle_name
+    bundle_path.write_bytes(bundle_bytes)
 
-    client_zip = args.output / f"etf-{stem}-client.zip"
-    write_zip(client_zip, [("etf/zetf_client.pk3", pak_path.read_bytes())])
-
-    server_bundles: list[tuple[str, Path, Path]] = []
+    content = [
+        {
+            "path": "etf/zetf_client.pk3",
+            "sha256": sha256_bytes(pak_bytes),
+            "size": len(pak_bytes),
+        }
+    ]
     for path in sorted(server_files, key=lambda item: item.name):
         platform = classify_server(path.name)
         if platform is None:
             fail(f"cannot determine platform for server module: {path.name}")
-        archive = args.output / f"etf-{stem}-server-{platform}.zip"
-        write_zip(
-            archive,
-            [
-                (f"etf/{path.name}", path.read_bytes()),
-                ("etf/version.json", version_bytes),
-            ],
-        )
-        server_bundles.append((platform, archive, path))
-
-    full_zip = args.output / f"etf-{stem}-full.zip"
-    full_entries = [
-        ("etf/zetf_client.pk3", pak_path.read_bytes()),
-        ("etf/version.json", version_bytes),
-    ]
-    full_entries.extend((f"etf/{path.name}", path.read_bytes()) for path in server_files)
-    write_zip(full_zip, full_entries)
-
-    manifest_files = [
-        {
-            "name": pak_path.name,
-            "role": "client-pak",
-            "sha256": sha256_file(pak_path),
-            "size": pak_path.stat().st_size,
-        },
-        {
-            "name": client_zip.name,
-            "role": "client-bundle",
-            "sha256": sha256_file(client_zip),
-            "size": client_zip.stat().st_size,
-        },
-    ]
-    for platform, archive, module in server_bundles:
-        manifest_files.append(
+        content.append(
             {
-                "name": archive.name,
-                "role": "server",
+                "path": f"etf/{path.name}",
                 "platform": platform,
-                "sha256": sha256_file(archive),
-                "size": archive.stat().st_size,
-                "module": module.name,
-                "module_sha256": sha256_file(module),
-                "module_size": module.stat().st_size,
+                "sha256": sha256_file(path),
+                "size": path.stat().st_size,
             }
         )
-    manifest_files.append(
+    content.append(
         {
-            "name": full_zip.name,
-            "role": "full",
-            "sha256": sha256_file(full_zip),
-            "size": full_zip.stat().st_size,
+            "path": "etf/version.json",
+            "sha256": sha256_bytes(version_bytes),
+            "size": len(version_bytes),
         }
     )
 
@@ -218,23 +198,27 @@ def main() -> None:
         "build": build,
         "git": version.get("git", ""),
         "is_release": int(is_release),
-        "files": manifest_files,
+        "files": [
+            {
+                "name": bundle_name,
+                "role": "bundle",
+                "sha256": sha256_bytes(bundle_bytes),
+                "size": len(bundle_bytes),
+            }
+        ],
+        "content": content,
     }
-    (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    manifest_path = args.output / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
-    checksum_files = sorted(
-        path
-        for path in args.output.iterdir()
-        if path.is_file() and path.name not in ("SHA256SUMS",)
-    )
+    checksum_files = sorted(path for path in args.output.iterdir() if path.is_file() and path.name != "SHA256SUMS")
     sums = "\n".join(f"{sha256_file(path)}  {path.name}" for path in checksum_files) + "\n"
     (args.output / "SHA256SUMS").write_text(sums)
 
     print(f"packaged {release} ({build}) -> {args.output}")
+    print(f"  bundle: {bundle_name}")
     print(f"  client modules: {len(client_files)}")
     print(f"  server modules: {len(server_files)}")
-    for _, archive, _ in server_bundles:
-        print(f"  server bundle: {archive.name}")
 
 
 if __name__ == "__main__":
