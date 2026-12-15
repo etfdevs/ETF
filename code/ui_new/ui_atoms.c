@@ -748,8 +748,8 @@ lines + 1 ) * BIGCHAR_HEIGHT, colorWhite );
 }*/
 
 qboolean UI_CursorInRect( int x, int y, int width, int height ) {
-	if ( uiInfo.uiDC.cursorx < x || uiInfo.uiDC.cursory < y || uiInfo.uiDC.cursorx > x + width ||
-		 uiInfo.uiDC.cursory > y + height ) {
+	if ( uiInfo.uiDC.cursor.virtX < x || uiInfo.uiDC.cursor.virtY < y || uiInfo.uiDC.cursor.virtX > x + width ||
+		 uiInfo.uiDC.cursor.virtY > y + height ) {
 		return qfalse;
 	}
 

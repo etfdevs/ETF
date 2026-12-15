@@ -283,6 +283,7 @@ typedef struct {
 #define INITRT_MODEL	   2
 
 static initGraphic_t initGraphics[] = {
+	{ &cgDC.cursor.shader, "ui/gfx/3_cursor2", INITRT_SHADERNOMIP },
 	{ &cgs.media.numberShaders[0], "gfx/2d/numbers/zero_32b", INITRT_SHADERNOMIP },
 	{ &cgs.media.numberShaders[1], "gfx/2d/numbers/one_32b", INITRT_SHADERNOMIP },
 	{ &cgs.media.numberShaders[2], "gfx/2d/numbers/two_32b", INITRT_SHADERNOMIP },
@@ -1187,33 +1188,8 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 
 	CG_RegisterCvars();
 
-	CG_LoadHudMenu(); // load new hud stuff
-
-	cg.clientNum = clientNum;
-
-	cgs.processedSnapshotNum  = serverMessageNum;
-	cgs.serverCommandSequence = serverCommandSequence;
-
-	// load a few needed things before we do any screen updates
-	cgs.media.charsetShader		  = trap_R_RegisterShader( "gfx/2d/bigchars" );
-	cgs.media.whiteShader		  = trap_R_RegisterShader( "white" );
-	cgs.media.whiteAdditiveShader = trap_R_RegisterShader( "additivewhite" );
-	// cgs.media.logodisc				= trap_R_RegisterModel( "ui/models/logodisc.md3" );
-
-	// keeg
-	CG_ClearTrails();
-	CG_InitSmokeSprites();
-
-	CG_InitConsoleCommands();
-
-	cg.weaponSelect = WP_NAILGUN;
-
-	cg.drawFilter = qfalse;
-
-	cg.supplyStationUsedTime = 0; // Don't want this to be uninitialized
-	cg.usingSupplystation	 = 0;
-
-	// get the rendering configuration from the client system
+	// get the rendering configuration from the client system before loading
+	// the HUD/menu display context (geometry and layouts depend on it)
 	trap_GetGlconfig( &cgs.glconfig );
 	cgs.screenXScale = cgs.glconfig.vidWidth / 640.0;
 	cgs.screenYScale = cgs.glconfig.vidHeight / 480.0;
@@ -1230,6 +1206,33 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 		cgs.crosshairxscale = cgs.crosshairyscale = cgs.glconfig.vidWidth * ( 1.0 / 640.0 );
 		cgs.crosshairybias = 0.5 * ( cgs.glconfig.vidHeight - ( cgs.glconfig.vidWidth * ( 480.0 / 640.0 ) ) );
 	}
+
+	CG_LoadHudMenu(); // load new hud stuff
+
+	cg.clientNum = clientNum;
+
+	cgs.processedSnapshotNum  = serverMessageNum;
+	cgs.serverCommandSequence = serverCommandSequence;
+
+	// load a few needed things before we do any screen updates
+	cgs.media.charsetShader		  = trap_R_RegisterShader( "gfx/2d/bigchars" );
+	cgs.media.whiteShader		  = trap_R_RegisterShader( "white" );
+	cgDC.whiteShader			  = cgs.media.whiteShader;
+	cgs.media.whiteAdditiveShader = trap_R_RegisterShader( "additivewhite" );
+	// cgs.media.logodisc				= trap_R_RegisterModel( "ui/models/logodisc.md3" );
+
+	// keeg
+	CG_ClearTrails();
+	CG_InitSmokeSprites();
+
+	CG_InitConsoleCommands();
+
+	cg.weaponSelect = WP_NAILGUN;
+
+	cg.drawFilter = qfalse;
+
+	cg.supplyStationUsedTime = 0; // Don't want this to be uninitialized
+	cg.usingSupplystation	 = 0;
 
 	// get the gamestate from the client system
 	trap_GetGameState( &cgs.gameState );

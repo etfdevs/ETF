@@ -4154,61 +4154,38 @@ void CG_MouseEvent( int x, int y ) {
 	int n;
 
 	switch ( cgs.eventHandling ) {
-		case CGAME_EVENT_EDITHUD:
-			cgs.cursorX += x;
-			if ( cgs.cursorX < 0 ) {
-				cgs.cursorX = 0;
-			} else if ( cgs.cursorX > 640 ) {
-				cgs.cursorX = 640;
-			}
-
-			cgs.cursorY += y;
-			if ( cgs.cursorY < 0 ) {
-				cgs.cursorY = 0;
-			} else if ( cgs.cursorY > 480 ) {
-				cgs.cursorY = 480;
-			}
-
-			n				 = Display_CursorType( cgs.cursorX, cgs.cursorY );
-			cgs.activeCursor = 0;
-
-			if ( n == CURSOR_ARROW ) {
-				cgs.activeCursor = cgs.media.selectCursor;
-			} else if ( n == CURSOR_SIZER ) {
-				cgs.activeCursor = cgs.media.sizeCursor;
-			}
-
-			if ( cgs.capturedItem ) {
-				Display_MouseMove( cgs.capturedItem, x, y );
-			} else {
-				Display_MouseMove( NULL, cgs.cursorX, cgs.cursorY );
-			}
-			break;
+			// these have no cursor
 		case CGAME_EVENT_CUSTOMMENU:
 		case CGAME_EVENT_MESSAGEMODE:
 		case CGAME_EVENT_MENUMODE:
 			break;
 
+		case CGAME_EVENT_EDITHUD:
 		case CGAME_EVENT_DEMO:
-			cgs.cursorX += x;
-			if ( cgs.cursorX < 0 ) {
-				cgs.cursorX = 0;
-			} else if ( cgs.cursorX > 640 ) {
-				cgs.cursorX = 640;
-			}
+			UI_ComputeCursorPosition( x, y );
+			cgs.cursorX		= cgDC.cursor.virtX;
+			cgs.cursorY		= cgDC.cursor.virtY;
+			cgs.realCursorX = cgDC.cursor.realX;
+			cgs.realCursorY = cgDC.cursor.realY;
 
-			cgs.cursorY += y;
-			if ( cgs.cursorY < 0 ) {
-				cgs.cursorY = 0;
-			} else if ( cgs.cursorY > 480 ) {
-				cgs.cursorY = 480;
-			}
+			// fixme
+			if ( cgs.eventHandling == CGAME_EVENT_EDITHUD ) {
+				n				 = Display_CursorType( cgs.cursorX, cgs.cursorY );
+				cgs.activeCursor = 0;
 
-			// if ( x != 0 || y != 0 ) {
-			//	cgs.cursorUpdate = cg.time + 5000;
-			// }
+				if ( n == CURSOR_ARROW ) {
+					cgs.activeCursor = cgs.media.selectCursor;
+				} else if ( n == CURSOR_SIZER ) {
+					cgs.activeCursor = cgs.media.sizeCursor;
+				}
+
+				if ( cgs.capturedItem ) {
+					Display_MouseMove( cgs.capturedItem, x, y );
+				} else {
+					Display_MouseMove( NULL, cgs.cursorX, cgs.cursorY );
+				}
+			}
 			break;
-
 		default:
 			if ( ( cg.predictedPlayerState.pm_type == PM_NORMAL || cg.predictedPlayerState.pm_type == PM_SPECTATOR ||
 				   cg.predictedPlayerState.pm_type == PM_ADMINSPECTATOR ) &&
@@ -4235,6 +4212,13 @@ void CG_EventHandling( int type, qboolean fForced ) {
 		type = CGAME_EVENT_DEMO;
 	}
 
+	// Most don't need cursor
+	if ( type == CGAME_EVENT_EDITHUD ) {
+		cgDC.cursor.visible = qtrue;
+	} else {
+		cgDC.cursor.visible = qfalse;
+	}
+
 	// Immediatly set type to prevent recursions
 	cgs.eventHandling = type;
 	/* Always init when setting none */
@@ -4250,6 +4234,10 @@ void CG_EventHandling( int type, qboolean fForced ) {
 
 	if ( oldtype == type ) {
 		return;
+	}
+
+	if ( type == CGAME_EVENT_EDITHUD ) {
+		cgDC.cursor.visible = qtrue;
 	}
 
 	if ( oldtype == CGAME_EVENT_EDITHUD ) {

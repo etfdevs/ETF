@@ -2285,7 +2285,7 @@ static void CG_Draw2D( void ) {
 
 		trap_R_SetColor( NULL );
 		if ( menuCount > 0 ) {
-			CG_DrawPic( cgDC.cursorx - 16, cgDC.cursory - 6, 32, 32, cgDC.Assets.cursor ); // RR2DO2: Q3F Cursor art
+			UI_DrawCursor();
 		}
 		return;
 	}

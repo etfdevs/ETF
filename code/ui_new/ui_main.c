@@ -1038,8 +1038,7 @@ void UI_Refresh( int realtime ) {
 		uiClientState_t cstate;
 		trap_GetClientState( &cstate );
 		if ( cstate.connState <= CA_DISCONNECTED || cstate.connState >= CA_ACTIVE ) {
-			UI_DrawHandlePic( uiInfo.uiDC.cursorx - 16, uiInfo.uiDC.cursory - 6, 32, 32,
-							  uiInfo.uiDC.Assets.cursor ); // RR2DO2: Q3F Cursor art
+			UI_DrawCursor();
 		}
 	}
 }
@@ -1338,12 +1337,20 @@ void UI_LoadMenus( const char *menuFile, qboolean reset ) {
 
 	handle = trap_PC_LoadSource( menuFile );
 	if ( !handle ) {
-		Com_Printf( S_COLOR_YELLOW "menu file not found: %s, using default\n", menuFile );
-		handle = trap_PC_LoadSource( "ui/menus.txt" );
-		if ( !handle ) {
-			trap_Error( S_COLOR_RED "default menu file not found: ui/menus.txt, unable to continue!" );
+		if ( reset && Q_stricmp( menuFile, "ui/menus.txt" ) != 0 ) {
+			Com_Printf( S_COLOR_YELLOW "menu file not found: %s, using default\n", menuFile );
+			handle = trap_PC_LoadSource( "ui/menus.txt" );
+			if ( !handle ) {
+				trap_Error( S_COLOR_RED "default menu file not found: ui/menus.txt, unable to continue!" );
+			}
+			menuFile = "ui/menus.txt";
+		} else {
+			if ( !Q_stricmp( menuFile, "ui/menus.txt" ) ) {
+				trap_Error( S_COLOR_RED "default menu file not found: ui/menus.txt, unable to continue!" );
+			}
+			Com_Printf( S_COLOR_YELLOW "menu file not found: %s, skipping\n", menuFile );
+			return;
 		}
-		menuFile = "ui/menus.txt";
 	}
 
 	if ( reset ) {
@@ -1382,6 +1389,7 @@ void UI_Load( void ) {
 	const char *menuSet;
 
 	String_Init();
+	UI_InitMemory();
 
 	menuSet = UI_Cvar_VariableString( "ui_menuFiles" );
 	if ( menu && menu->window.name ) {
@@ -1401,7 +1409,7 @@ void UI_Load( void ) {
 		menuSet = "ui/ingame.txt";
 	}
 
-	UI_LoadMenus( menuSet, qtrue );
+	UI_LoadMenus( menuSet, qfalse );
 
 	Menus_CloseAll();
 	Menus_ActivateByName( lastName );
@@ -2636,7 +2644,7 @@ static void UI_Q3F_DrawBackModels( rectDef_t *rect ) {
 static void UI_Q3F_DrawServerRefreshProgress( rectDef_t *rect, vec4_t color, qhandle_t shader ) {
 	// uiInfo.serverStatus.refreshActive
 	//	Com_Printf("Progress bar: %d filled out of %d max\n", uiInfo.serverStatus.numqueriedservers,
-	//uiInfo.serverStatus.maxservers);
+	// uiInfo.serverStatus.maxservers);
 	UI_Q3F_DrawProgress( rect, uiInfo.serverStatus.numqueriedservers, uiInfo.serverStatus.maxservers, color, shader );
 }
 // RR2DO2
@@ -3273,8 +3281,9 @@ static qboolean UI_CheckFavServerVersion( const char *info ) {
 	val = UI_ServerETFCompat( info );
 	// pure = Q_atoi(Info_ValueForKey(info, "maxlives")) != 0;
 	if ( Q_atoi( val ) != 20 && Q_atoi( val ) != FORTS_VERSIONINT /*&& pure*/ ) {
-		Com_Error( ERR_DROP, "This server is not running a compatible ETF version "
-							 "(server compat %d, client compat %d).",
+		Com_Error( ERR_DROP,
+				   "This server is not running a compatible ETF version "
+				   "(server compat %d, client compat %d).",
 				   Q_atoi( val ), FORTS_VERSIONINT );
 		return qfalse;
 	}
@@ -4033,8 +4042,9 @@ static qboolean UI_CheckVersion( void ) {
 	val = UI_ServerETFCompat( info );
 	// pure = Q_atoi(Info_ValueForKey(info, "maxlives")) != 0;
 	if ( Q_atoi( val ) != 20 && Q_atoi( val ) != FORTS_VERSIONINT /*&& pure*/ ) {
-		Com_Error( ERR_DROP, "This server is not running a compatible ETF version "
-							 "(server compat %d, client compat %d).",
+		Com_Error( ERR_DROP,
+				   "This server is not running a compatible ETF version "
+				   "(server compat %d, client compat %d).",
 				   Q_atoi( val ), FORTS_VERSIONINT );
 		return qfalse;
 	}
@@ -5203,8 +5213,7 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 	trap_Cvar_VariableStringBuffer( "cl_motdString", uiInfo.serverStatus.motd, sizeof( uiInfo.serverStatus.motd ) );
 	len = strlen( uiInfo.serverStatus.motd );
 	if ( len == 0 ) {
-		Q_strncpyz( uiInfo.serverStatus.motd, "Welcome to " FORTS_VERSION "!",
-					sizeof( uiInfo.serverStatus.motd ) );
+		Q_strncpyz( uiInfo.serverStatus.motd, "Welcome to " FORTS_VERSION "!", sizeof( uiInfo.serverStatus.motd ) );
 		len = strlen( uiInfo.serverStatus.motd );
 	}
 	if ( len != uiInfo.serverStatus.motdLen ) {
@@ -5880,7 +5889,10 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 	} else if ( feederID == FEEDER_FAVSERVERS ) {
 		return trap_LAN_GetServerCount( AS_FAVORITES );
 	} else if ( feederID == FEEDER_CLASSINFO ) {
-		listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		if ( !listPtr || listPtr->numColumns <= 0 ) {
+			return 0;
+		}
 
 		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote ) {
 			HUD_SetupClassQuoteBuffer(
@@ -5891,21 +5903,30 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 
 		return uiInfo.Q3F_current_classQuote_lines;
 	} else if ( feederID == FEEDER_MAPBLURB ) {
-		listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		if ( !listPtr || listPtr->numColumns <= 0 ) {
+			return 0;
+		}
 		UI_SetupMapQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
 			listPtr->columnInfo[0].width );
 		return uiInfo.ETF_current_mapQuote_lines;
 	} else if ( feederID == FEEDER_HUDDESCR ) {
-		listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		if ( !listPtr || listPtr->numColumns <= 0 ) {
+			return 0;
+		}
 		UI_SetupHudQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
 			listPtr->columnInfo[0].width );
 		return uiInfo.ETF_current_hudQuote_lines;
 	} else if ( feederID == FEEDER_WEAPINFO ) {
-		listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		if ( !listPtr || listPtr->numColumns <= 0 ) {
+			return 0;
+		}
 		UI_SetupWeapQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
@@ -6017,15 +6038,17 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 	static char hostname[1024];
 	static char clientBuff[32];
 	static int	lastColumn = -1;
+	static int	lastIndex  = -1;
+	static int	lastFeeder = -1;
 	static int	lastTime   = 0;
 	*handle				   = -1;
 
 	if ( feederID == FEEDER_HUDS ) {
-		if ( index < uiInfo.hudCount ) {
+		if ( index >= 0 && index < uiInfo.hudCount ) {
 			return uiInfo.hudFiles[index];
 		}
 	} else if ( feederID == FEEDER_HUDSVARIANT ) {
-		if ( index < uiInfo.hudVariationCount ) {
+		if ( index >= 0 && index < uiInfo.hudVariationCount ) {
 			return uiInfo.hudVariants[index];
 		}
 	} else if ( feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS ) {
@@ -6034,10 +6057,13 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 	} else if ( feederID == FEEDER_SERVERS ) {
 		if ( index >= 0 && index < uiInfo.serverStatus.numDisplayServers ) {
 			int ping /*, game*/;
-			if ( lastColumn != column || lastTime > uiInfo.uiDC.realTime + 5000 ) {
+			if ( lastColumn != column || lastIndex != index || lastFeeder != ui_netSource.integer ||
+				 uiInfo.uiDC.realTime > lastTime + 5000 ) {
 				trap_LAN_GetServerInfo( ui_netSource.integer, uiInfo.serverStatus.displayServers[index], info,
 										MAX_STRING_CHARS );
 				lastColumn = column;
+				lastIndex  = index;
+				lastFeeder = ui_netSource.integer;
 				lastTime   = uiInfo.uiDC.realTime;
 			}
 			ping = Q_atoi( Info_ValueForKey( info, "ping" ) );
@@ -6199,7 +6225,10 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 			return favinfo;
 		}
 	} else if ( feederID == FEEDER_CLASSINFO ) {
-		listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		if ( !listPtr || listPtr->numColumns <= 0 ) {
+			return "";
+		}
 
 		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote ) {
 			HUD_SetupClassQuoteBuffer(
@@ -6233,7 +6262,10 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 			gameIndexInfo_t *gIInfo = NULL;
 
 			Q_strncpyz( buffer, uiInfo.Q3F_serverMaplist[index], 64 );
-			p	 = strchr( buffer, '+' );
+			p = strchr( buffer, '+' );
+			if ( !p ) {
+				return va( "%s", buffer );
+			}
 			*p++ = '\0';
 
 			for ( i = 0; i < uiInfo.mapCount; i++ ) {
@@ -6262,15 +6294,15 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 			return gIInfo->name;
 		}
 	} else if ( feederID == FEEDER_WEAPONS ) {
-		if ( index < numGunNames ) {
+		if ( index >= 0 && index < numGunNames ) {
 			return gunNames[index];
 		}
 	} else if ( feederID == FEEDER_GRENADES ) {
-		if ( index < numGrenNames ) {
+		if ( index >= 0 && index < numGrenNames ) {
 			return grenNames[index];
 		}
 	} else if ( feederID == FEEDER_ITEMS ) {
-		if ( index < numItemNames ) {
+		if ( index >= 0 && index < numItemNames ) {
 			return itemNames[index];
 		}
 	} else if ( feederID == FEEDER_SERVER_PLAYERS ) {
@@ -6317,7 +6349,7 @@ void PaintStatsHeader( itemDef_t *item, int *x, int *y, int height ) {
 	w1 = 0;
 
 	//	CG_FillRect(*x + 2, *y + 2, item->window.rect.w - SCROLLBAR_SIZE - 32, listPtr->elementHeight,
-	//item->window.outlineColor);
+	// item->window.outlineColor);
 	for ( j = 0; j < listPtr->numColumns; j++ ) {
 
 		x2 = myx + listPtr->columnInfo[j].pos + ( listPtr->columnInfo[j].width * 0.5 );
@@ -6697,12 +6729,21 @@ static void UI_FeederSelection( float feederID, int index ) {
 	if ( feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS ) {
 		int actual, map;
 
+		if ( uiInfo.mapCount <= 0 || index < 0 || index >= uiInfo.mapCount ) {
+			return;
+		}
 		map = ( feederID == FEEDER_ALLMAPS ) ? ui_currentNetMap.integer : ui_currentMap.integer;
+		if ( map < 0 || map >= uiInfo.mapCount ) {
+			map = 0;
+		}
 		if ( uiInfo.mapList[map].cinematic >= 0 ) {
 			trap_CIN_StopCinematic( uiInfo.mapList[map].cinematic );
 			uiInfo.mapList[map].cinematic = -1;
 		}
 		UI_SelectedMap( index, &actual );
+		if ( actual < 0 || actual >= uiInfo.mapCount ) {
+			return;
+		}
 		trap_Cvar_Set( "ui_mapIndex", va( "%d", index ) );
 		trap_Cvar_Set( "hud_adminmap", va( "%s", uiInfo.mapList[actual].mapLoadName ) );
 		trap_Cvar_Set( "hud_admingameindex", "1" );
@@ -6711,28 +6752,26 @@ static void UI_FeederSelection( float feederID, int index ) {
 		if ( feederID == FEEDER_MAPS ) {
 			ui_currentMap.integer = actual;
 			trap_Cvar_Set( "ui_currentMap", va( "%d", actual ) );
-			uiInfo.mapList[ui_currentMap.integer].cinematic =
-				trap_CIN_PlayCinematic( va( "%s.roq", uiInfo.mapList[ui_currentMap.integer].mapLoadName ), 0, 0, 0, 0,
-										( CIN_loop | CIN_silent ) );
+			uiInfo.mapList[actual].cinematic = trap_CIN_PlayCinematic(
+				va( "%s.roq", uiInfo.mapList[actual].mapLoadName ), 0, 0, 0, 0, ( CIN_loop | CIN_silent ) );
 		} else {
 			ui_currentNetMap.integer = actual;
 			trap_Cvar_Set( "ui_currentNetMap", va( "%d", actual ) );
-			uiInfo.mapList[ui_currentNetMap.integer].cinematic =
-				trap_CIN_PlayCinematic( va( "%s.roq", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName ), 0, 0, 0,
-										0, ( CIN_loop | CIN_silent ) );
+			uiInfo.mapList[actual].cinematic = trap_CIN_PlayCinematic(
+				va( "%s.roq", uiInfo.mapList[actual].mapLoadName ), 0, 0, 0, 0, ( CIN_loop | CIN_silent ) );
 
 			UI_SetupGameIndexMulti();
 		}
 
 	} else if ( feederID == FEEDER_HUDS ) {
-		if ( index < uiInfo.hudCount ) {
+		if ( index >= 0 && index < uiInfo.hudCount ) {
 			Q_strncpyz( uiInfo.uiDC.curHud, uiInfo.hudFiles[index], 64 );
 			uiInfo.uiDC.curHudInt = index;
 			UI_ParseHudVariantInfo(); // load up the relevant variants
 			Menu_SetFeederSelection( NULL, FEEDER_HUDSVARIANT, uiInfo.uiDC.curHudVarInt, NULL );
 		}
 	} else if ( feederID == FEEDER_HUDSVARIANT ) {
-		if ( index < uiInfo.hudVariationCount ) {
+		if ( index >= 0 && index < uiInfo.hudVariationCount ) {
 			Q_strncpyz( uiInfo.uiDC.curHudVariant, uiInfo.hudVariants[index], 64 );
 			uiInfo.uiDC.curHudVarInt = index;
 			UI_LoadHudPreview(); // load preview image
@@ -6740,6 +6779,10 @@ static void UI_FeederSelection( float feederID, int index ) {
 	} else if ( feederID == FEEDER_SERVERS ) {
 		const char *mapName = NULL;
 
+		if ( index < 0 || index >= uiInfo.serverStatus.numDisplayServers ||
+			 uiInfo.serverStatus.displayServers[index] < 0 ) {
+			return;
+		}
 		uiInfo.serverStatus.currentServer = index;
 		trap_LAN_GetServerInfo( ui_netSource.integer, uiInfo.serverStatus.displayServers[index], info,
 								MAX_STRING_CHARS );
@@ -6768,81 +6811,127 @@ static void UI_FeederSelection( float feederID, int index ) {
 	} else if ( feederID == FEEDER_SERVERSTATUS ) {
 		//
 	} else if ( feederID == FEEDER_FINDPLAYER ) {
-		uiInfo.currentFoundPlayerServer = index;
-	} else if ( feederID == FEEDER_PLAYER_LIST ) {
-		uiInfo.playerIndex = index;
-	} else if ( feederID == FEEDER_TEAM_LIST ) {
-		uiInfo.teamIndex = index;
-	} else if ( feederID == FEEDER_MODS ) {
-		uiInfo.modIndex = index;
-	} else if ( feederID == FEEDER_CINEMATICS ) {
-		uiInfo.movieIndex = index;
-		if ( uiInfo.previewMovie >= 0 ) {
-			trap_CIN_StopCinematic( uiInfo.previewMovie );
+		if ( index >= 0 && index < uiInfo.numFoundPlayerServers ) {
+			uiInfo.currentFoundPlayerServer = index;
 		}
-		uiInfo.previewMovie = -1;
+	} else if ( feederID == FEEDER_PLAYER_LIST ) {
+		if ( index >= 0 && index < uiInfo.playerCount ) {
+			uiInfo.playerIndex = index;
+		}
+	} else if ( feederID == FEEDER_TEAM_LIST ) {
+		if ( index >= 0 && index < uiInfo.myTeamCount ) {
+			uiInfo.teamIndex = index;
+		}
+	} else if ( feederID == FEEDER_MODS ) {
+		if ( index >= 0 && index < uiInfo.modCount ) {
+			uiInfo.modIndex = index;
+		}
+	} else if ( feederID == FEEDER_CINEMATICS ) {
+		if ( index >= 0 && index < uiInfo.movieCount ) {
+			uiInfo.movieIndex = index;
+			if ( uiInfo.previewMovie >= 0 ) {
+				trap_CIN_StopCinematic( uiInfo.previewMovie );
+			}
+			uiInfo.previewMovie = -1;
+		}
 	} else if ( feederID == FEEDER_DEMOS ) {
-		uiInfo.demoIndex = index;
+		if ( index >= 0 && index < uiInfo.demoCount ) {
+			uiInfo.demoIndex = index;
+		}
 	} else if ( feederID == FEEDER_CONFIGS ) {
-		uiInfo.cfgIndex = index;
+		if ( index >= 0 && index < uiInfo.cfgCount ) {
+			uiInfo.cfgIndex = index;
+		}
 	} else if ( feederID == FEEDER_BINDINGS ) {
-		uiInfo.ETF_CurrentBindingTable_Pos = index;
+		if ( index >= 0 && index < uiInfo.ETF_CurrentBindingTable_Size ) {
+			uiInfo.ETF_CurrentBindingTable_Pos = index;
+		}
 	} else if ( feederID == FEEDER_BIND_MOVE ) {
-		uiInfo.ETF_CurBindMove				= index;
-		uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindMove;
-		uiInfo.ETF_CurrentBindingTable		= configDataTable_Move;
-		uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Move_Size;
+		if ( index >= 0 && index < configDataTable_Move_Size ) {
+			uiInfo.ETF_CurBindMove				= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindMove;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Move;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Move_Size;
+		}
 	} else if ( feederID == FEEDER_BIND_SHOOT ) {
-		uiInfo.ETF_CurBindShoot				= index;
-		uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindShoot;
-		uiInfo.ETF_CurrentBindingTable		= configDataTable_Shoot;
-		uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Shoot_Size;
+		if ( index >= 0 && index < configDataTable_Shoot_Size ) {
+			uiInfo.ETF_CurBindShoot				= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindShoot;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Shoot;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Shoot_Size;
+		}
 	} else if ( feederID == FEEDER_BIND_MISC ) {
-		uiInfo.ETF_CurBindMisc				= index;
-		uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindMisc;
-		uiInfo.ETF_CurrentBindingTable		= configDataTable_Misc;
-		uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Misc_Size;
+		if ( index >= 0 && index < configDataTable_Misc_Size ) {
+			uiInfo.ETF_CurBindMisc				= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindMisc;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Misc;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Misc_Size;
+		}
 	} else if ( feederID == FEEDER_BIND_COMS ) {
-		uiInfo.ETF_CurBindComs				= index;
-		uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindComs;
-		uiInfo.ETF_CurrentBindingTable		= configDataTable_Coms;
-		uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Coms_Size;
+		if ( index >= 0 && index < configDataTable_Coms_Size ) {
+			uiInfo.ETF_CurBindComs				= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindComs;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Coms;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Coms_Size;
+		}
 	} else if ( feederID == FEEDER_CLASS_CONFIGS ) {
-		uiInfo.Q3F_SelectedClass = index + 1;
+		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
+			uiInfo.Q3F_SelectedClass = index + 1;
+		}
 	} else if ( feederID == FEEDER_SYSTEM ) {
-		uiInfo.Q3F_CurrentSystemTable_Pos = index;
+		if ( index >= 0 && index < uiInfo.Q3F_CurrentSystemTable_Size ) {
+			uiInfo.Q3F_CurrentSystemTable_Pos = index;
+		}
 	} else if ( feederID == FEEDER_FAVSERVERS ) {
-		uiInfo.Q3F_CurrentFavServer_Pos = index;
+		if ( index >= 0 && index < trap_LAN_GetServerCount( AS_FAVORITES ) ) {
+			uiInfo.Q3F_CurrentFavServer_Pos = index;
+		}
 	} else if ( feederID == FEEDER_ADMIN_PLAYERS ) {
-		uiInfo.Q3F_playerindex = index;
-		Menus_SetFeederSelection( FEEDER_ADMIN_IPS, index );
+		if ( index >= 0 && index < uiInfo.Q3F_playercount ) {
+			uiInfo.Q3F_playerindex = index;
+			Menus_SetFeederSelection( FEEDER_ADMIN_IPS, index );
+		}
 	} else if ( feederID == FEEDER_ADMIN_IPS ) {
-		uiInfo.Q3F_playerindex = index;
-		Menus_SetFeederSelection( FEEDER_ADMIN_PLAYERS, index );
+		if ( index >= 0 && index < uiInfo.Q3F_playerIPcount ) {
+			uiInfo.Q3F_playerindex = index;
+			Menus_SetFeederSelection( FEEDER_ADMIN_PLAYERS, index );
+		}
 	} else if ( feederID == FEEDER_ADMIN_BANS ) {
-		uiInfo.Q3F_playerBANindex = index;
+		if ( index >= 0 && index < uiInfo.Q3F_playerBANcount ) {
+			uiInfo.Q3F_playerBANindex = index;
+		}
 	} else if ( feederID == FEEDER_SERVER_MAPLIST ) {
-		uiInfo.Q3F_serverMaplistIndex = index;
+		if ( index >= 0 && index < uiInfo.Q3F_serverMaplistCount ) {
+			uiInfo.Q3F_serverMaplistIndex = index;
+		}
 	} else if ( feederID == FEEDER_GENERAL_SETTINGS ) {
-		uiInfo.Q3F_GeneralSettingsTable_Pos = index;
+		if ( index >= 0 && index < configDataTable_General_Size ) {
+			uiInfo.Q3F_GeneralSettingsTable_Pos = index;
+		}
 	} else if ( feederID == FEEDER_WEAPONS ) {
-		uiInfo.uiDC.lastFeeder			 = FEEDER_WEAPONS;
-		uiInfo.uiDC.curWeapInt			 = index;
-		uiInfo.uiDC.weapPreview			 = -1;
-		uiInfo.ETF_current_weapQuote_num = -1;
-		uiInfo.uiDC.curWeapSource		 = gunNames;
+		if ( index >= 0 && index < numGunNames ) {
+			uiInfo.uiDC.lastFeeder			 = FEEDER_WEAPONS;
+			uiInfo.uiDC.curWeapInt			 = index;
+			uiInfo.uiDC.weapPreview			 = -1;
+			uiInfo.ETF_current_weapQuote_num = -1;
+			uiInfo.uiDC.curWeapSource		 = gunNames;
+		}
 	} else if ( feederID == FEEDER_GRENADES ) {
-		uiInfo.uiDC.lastFeeder			 = FEEDER_GRENADES;
-		uiInfo.uiDC.curWeapInt			 = index;
-		uiInfo.uiDC.weapPreview			 = -1;
-		uiInfo.ETF_current_weapQuote_num = -1;
-		uiInfo.uiDC.curWeapSource		 = grenNames;
+		if ( index >= 0 && index < numGrenNames ) {
+			uiInfo.uiDC.lastFeeder			 = FEEDER_GRENADES;
+			uiInfo.uiDC.curWeapInt			 = index;
+			uiInfo.uiDC.weapPreview			 = -1;
+			uiInfo.ETF_current_weapQuote_num = -1;
+			uiInfo.uiDC.curWeapSource		 = grenNames;
+		}
 	} else if ( feederID == FEEDER_ITEMS ) {
-		uiInfo.uiDC.lastFeeder			 = FEEDER_ITEMS;
-		uiInfo.uiDC.curWeapInt			 = index;
-		uiInfo.uiDC.weapPreview			 = -1;
-		uiInfo.ETF_current_weapQuote_num = -1;
-		uiInfo.uiDC.curWeapSource		 = itemNames;
+		if ( index >= 0 && index < numItemNames ) {
+			uiInfo.uiDC.lastFeeder			 = FEEDER_ITEMS;
+			uiInfo.uiDC.curWeapInt			 = index;
+			uiInfo.uiDC.weapPreview			 = -1;
+			uiInfo.ETF_current_weapQuote_num = -1;
+			uiInfo.uiDC.curWeapSource		 = itemNames;
+		}
 	}
 }
 
@@ -6869,9 +6958,11 @@ static void UI_StopCinematic( int handle ) {
 	} else {
 		handle = abs( handle );
 		if ( handle == UI_MAPCINEMATIC ) {
-			if ( uiInfo.mapList[ui_currentMap.integer].cinematic >= 0 ) {
-				trap_CIN_StopCinematic( uiInfo.mapList[ui_currentMap.integer].cinematic );
-				uiInfo.mapList[ui_currentMap.integer].cinematic = -1;
+			int map = ui_currentMap.integer;
+
+			if ( map >= 0 && map < uiInfo.mapCount && uiInfo.mapList[map].cinematic >= 0 ) {
+				trap_CIN_StopCinematic( uiInfo.mapList[map].cinematic );
+				uiInfo.mapList[map].cinematic = -1;
 			}
 		} else if ( handle == UI_NETMAPCINEMATIC ) {
 			if ( uiInfo.serverStatus.currentServerCinematic >= 0 ) {
@@ -6899,6 +6990,7 @@ UI_Init
 void UI_Init( void ) {
 	char		value[MAX_CVAR_VALUE_STRING];
 	const char *menuSet;
+	int			width;
 	// int start;
 
 	// uiInfo.inGameLoad = inGameLoad;
@@ -6953,9 +7045,13 @@ void UI_Init( void ) {
 	// cache redundant calulations
 	trap_GetGlconfig( &uiInfo.uiDC.glconfig );
 
-	// for 640x480 virtualized screen
-	uiInfo.uiDC.yscale = uiInfo.uiDC.glconfig.vidHeight * ( 1.0 / 480.0 );
-	uiInfo.uiDC.xscale = uiInfo.uiDC.glconfig.vidWidth * ( 1.0 / 640.0 );
+	// UI uses a widescreen virtual canvas (at least 640x480); cgame HUD/menu stays 640x480.
+	width					= ( int )( ceil( uiInfo.uiDC.glconfig.vidWidth * 480.0 / uiInfo.uiDC.glconfig.vidHeight ) );
+	uiInfo.uiDC.screenWidth = width > 640 ? width : 640;
+	uiInfo.uiDC.screenHeight = 480;
+
+	uiInfo.uiDC.yscale = uiInfo.uiDC.glconfig.vidHeight / 480.0;
+	uiInfo.uiDC.xscale = uiInfo.uiDC.glconfig.vidWidth / ( float )uiInfo.uiDC.screenWidth;
 	if ( uiInfo.uiDC.glconfig.vidWidth * 480 > uiInfo.uiDC.glconfig.vidHeight * 640 ) {
 		// wide screen
 		uiInfo.uiDC.bias =
@@ -7043,8 +7139,10 @@ void UI_Init( void ) {
 
 	String_Init();
 
-	uiInfo.uiDC.cursor		= trap_R_RegisterShaderNoMip( "menu/art/3_cursor2" );
-	uiInfo.uiDC.whiteShader = trap_R_RegisterShaderNoMip( "white" );
+	uiInfo.uiDC.cursor.shader  = trap_R_RegisterShaderNoMip( "ui/gfx/3_cursor2" );
+	uiInfo.uiDC.cursor.visible = qtrue;
+	uiInfo.uiDC.whiteShader	   = trap_R_RegisterShaderNoMip( "white" );
+	uiInfo.uiDC.charmapShader  = trap_R_RegisterShaderNoMip( "ui/gfx/kbm_sheet" );
 
 	*uiInfo.mapMenuName = '\0';
 
@@ -7122,22 +7220,10 @@ UI_MouseEvent
 */
 void UI_MouseEvent( int dx, int dy ) {
 	// update mouse screen position
-	uiInfo.uiDC.cursorx += dx;
-	if ( uiInfo.uiDC.cursorx < 0 ) {
-		uiInfo.uiDC.cursorx = 0;
-	} else if ( uiInfo.uiDC.cursorx > SCREEN_WIDTH ) {
-		uiInfo.uiDC.cursorx = SCREEN_WIDTH;
-	}
-
-	uiInfo.uiDC.cursory += dy;
-	if ( uiInfo.uiDC.cursory < 0 ) {
-		uiInfo.uiDC.cursory = 0;
-	} else if ( uiInfo.uiDC.cursory > SCREEN_HEIGHT ) {
-		uiInfo.uiDC.cursory = SCREEN_HEIGHT;
-	}
+	UI_ComputeCursorPosition( dx, dy );
 
 	if ( menuCount > 0 ) {
-		Display_MouseMove( NULL, uiInfo.uiDC.cursorx, uiInfo.uiDC.cursory );
+		Display_MouseMove( NULL, uiInfo.uiDC.cursor.virtX, uiInfo.uiDC.cursor.virtY );
 	}
 }
 
@@ -7153,6 +7239,9 @@ void UI_LoadNonIngame( void ) {
 
 void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 	char buf[8192];
+
+	// assume cursor is visible by default
+	uiInfo.uiDC.cursor.visible = qtrue;
 
 	// this should be the ONLY way the menu system is brought up
 	// enusure minumum menu data is cached
@@ -8065,8 +8154,8 @@ void HUD_SetupClassQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	//	if(!HUD_ClassUnavailable(cls)) {
 	//		UI_Q3F_RegisterClassModels(cls+1);
 	//		UI_PlayerInfo_SetInfo(&hud_pi, ANI_MOVE_IDLESTAND, hud_class_weapanims[cls+1], angles, angles2,
-	//hud_class_weapons[cls+1], cls+1); 		UI_PlayerInfo_SetInfo(&hud_head, ANI_MOVE_IDLESTAND, hud_class_weapanims[cls+1],
-	//head_angles, head_angles2, hud_class_weapons[cls+1], cls+1);
+	// hud_class_weapons[cls+1], cls+1); 		UI_PlayerInfo_SetInfo(&hud_head, ANI_MOVE_IDLESTAND,
+	// hud_class_weapanims[cls+1], head_angles, head_angles2, hud_class_weapons[cls+1], cls+1);
 	//	}
 
 	uiInfo.Q3F_classstats_oldvalues[0] = uiInfo.Q3F_classstats_currentvalues[0];

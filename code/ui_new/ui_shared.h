@@ -228,8 +228,7 @@ typedef struct rectDef_s {
 	float h; // height;
 } rectDef_t;
 
-// FIXME: do something to separate text vs window stuff
-typedef struct {
+typedef struct windowDef_s {
 	rectDef_t	rect;			// client coord rectangle
 	rectDef_t	rectClient;		// screen coord rectangle
 	const char *name;			//
@@ -241,38 +240,27 @@ typedef struct {
 	int			ownerDraw;		// ownerDraw style
 	int			ownerDrawFlags; // show flags for ownerdraw items
 	float		borderSize;		//
-	int			flags;			// visible, focus, mouseover, cursor
+	uint32_t	flags;			// visible, focus, mouseover, cursor
 	rectDef_t	rectEffects;	// for various effects
 	rectDef_t	rectEffects2;	// for various effects
 	int			offsetTime;		// time based value for various effects
 	int			nextTime;		// time next effect should cycle
 	vec4_t		foreColor;		// text color
-	vec4_t		backColor;		// border color
-	vec4_t		borderColor;	// border color
-	vec4_t		outlineColor;	// border color
-	qhandle_t	background;		// background asset
-	qhandle_t	primbackground; // 1st background asset
-	qhandle_t	altbackground;	// 2nd background asset
+	vec4_t		backColor;		// background color
+	// vec4_t backColorAlt;            // alt background color, for alternating listbox entry background colors
+	vec4_t	  borderColor;	  // border color
+	vec4_t	  outlineColor;	  // border color
+	qhandle_t background;	  // background asset
+	qhandle_t primbackground; // 1st background asset
+	qhandle_t altbackground;  // 2nd background asset
 } windowDef_t;
 
-typedef windowDef_t Window;
-
-typedef struct {
+typedef struct colorRangeDef_s {
 	vec4_t color;
 	float  low;
 	float  high;
 } colorRangeDef_t;
 
-// FIXME: combine flags into bitfields to save space
-// FIXME: consolidate all of the common stuff in one structure for menus and items
-// THINKABOUTME: is there any compelling reason not to have items contain items
-// and do away with a menu per say.. major issue is not being able to dynamically allocate
-// and destroy stuff.. Another point to consider is adding an alloc free call for vm's and have
-// the engine just allocate the pool for it based on a cvar
-// many of the vars are re-used for different item types, as such they are not always named appropriately
-// the benefits of c++ in DOOM will greatly help crap like this
-// FIXME: need to put a type ptr that points to specific type info per type
-//
 #define MAX_LB_COLUMNS 16
 
 typedef struct columnInfo_s {
@@ -317,13 +305,69 @@ typedef struct multiDef_s {
 	qboolean	strDef;
 } multiDef_t;
 
+typedef struct modelDef_s {
+	int	   angle;
+	vec3_t origin;
+	float  fov_x;
+	float  fov_y;
+	int	   rotationSpeed;
+
+	int animated;
+	int startframe;
+	int numframes;
+	int loopframes;
+	int fps;
+
+	int	  frame;
+	int	  oldframe;
+	float backlerp;
+	int	  frameTime;
+} modelDef_t;
+
+typedef struct comboDef_s {
+	// note: rect height is NOT the dropdown height, it's merely the height of
+	// the actual dropdown entry, comboData.height contains the dropdown height
+	rectDef_t rect;
+	int		  maxItems;
+	qboolean  bitflag;	// is this a bitflag selection dropdown?
+	qboolean  reversed; // should we draw this bottom to top?
+	int		  startPos;
+	qboolean  scrollbar;
+	float	  height; // height of the dropdown part of the menu
+} comboDef_t;
+
+typedef struct colorSliderDef_s {
+	const char *colorVar;
+	int			colorType; // HSV, RGB, Alpha
+} colorSliderDef_t;
+
+typedef struct textScroll_s {
+	// the item which we're currently bound to, used to reset the state when
+	// switching selection (e.g. selecting a new map to read briefing from)
+	int scrollItem;
+	// the text currently being scrolled, used to reset the state if
+	// text updates mid-scroll
+	char scrollText[MAX_TOKEN_CHARS];
+
+	int	  scrollStartTime;
+	int	  scrollEndTime;
+	float scrollDeltaTime; // for framerate independent scroll speed
+
+	float x;
+	float y;
+
+	int textOffset; // text index when scrolling horizontally off-screen
+
+	qboolean scrolling;
+} textScroll_t;
+
 #define CVAR_ENABLE	 0x00000001
 #define CVAR_DISABLE 0x00000002
 #define CVAR_SHOW	 0x00000004
 #define CVAR_HIDE	 0x00000008
 
 typedef struct itemDef_s {
-	Window			window;			// common positional, border, style, layout info
+	windowDef_t		window;			// common positional, border, style, layout info
 	rectDef_t		textRect;		// rectangle the text ( if any ) consumes
 	int				type;			// text, button, radiobutton, checkbox, textfield, listbox, combo
 	int				alignment;		// left center right
@@ -375,13 +419,13 @@ typedef struct fontStruct_s {
 
 #define MAX_KEY_SCRIPTS 20
 
-typedef struct {
+typedef struct keyScript_s {
 	int			key;
 	const char *script;
 } keyScript_t;
 
-typedef struct {
-	Window window;
+typedef struct menuDef_s {
+	windowDef_t window;
 	// const char *font;							// font
 	fontStruct_t font;
 	qboolean	 fullScreen; // covers entire screen
@@ -516,7 +560,14 @@ typedef struct {
 
 // djbob
 
-typedef struct {
+typedef struct cursorData_s {
+	qhandle_t shader;
+	int16_t	  virtX, virtY;
+	int16_t	  realX, realY;
+	qboolean  visible;
+} cursorData_t;
+
+typedef struct displayContext_s {
 	qhandle_t ( *registerShaderNoMip )( const char *p );
 	void ( *setColor )( const vec4_t v );
 	void ( *drawHandlePic )( float x, float y, float w, float h, qhandle_t asset );
@@ -564,6 +615,7 @@ typedef struct {
 	void ( *keynumToStringBuf )( int keynum, char *buf, int buflen );
 	void ( *getBindingBuf )( int keynum, char *buf, int buflen );
 	void ( *setBinding )( int keynum, const char *binding );
+	void ( *getKeysForBinding )( const char *binding, int *key1, int *key2 );
 	void ( *executeText )( int exec_when, const char *text );
 	void ( *Error )( int level, const char *error, ... );
 	void ( *Print )( const char *msg, ... );
@@ -584,21 +636,24 @@ typedef struct {
 	qboolean ( *keyIsDown )( int keynum );
 	void ( *adjustFrom640 )( float *x, float *y, float *w, float *h );
 
-	float	 yscale;
-	float	 xscale;
-	float	 bias;
-	int		 realTime;
-	int		 frameTime;
-	int		 cursorx;
-	int		 cursory;
+	float yscale;
+	float xscale;
+	float bias;
+	int	  screenWidth;
+	int	  screenHeight;
+	int	  realTime;
+	int	  frameTime;
+	// int				cursorx;
+	// int				cursory;
 	qboolean debug;
 
 	cachedAssets_t Assets;
 
 	glconfig_t glconfig;
 	qhandle_t  whiteShader;
-	qhandle_t  cursor;
-	float	   FPS;
+	qhandle_t  charmapShader;
+	// qhandle_t		cursor;
+	float FPS;
 
 	// slothy
 	int playerClass;
@@ -614,6 +669,8 @@ typedef struct {
 	const char *( *curWeapSource );
 	int curWeapInt;
 	int lastFeeder;
+
+	cursorData_t cursor;
 
 } displayContextDef_t;
 
@@ -707,5 +764,17 @@ extern qboolean KeyBinder_HandleKey( int key, qboolean down );
 void HUD_Setup_Menu( const char *init_tab );
 
 extern const char *esc_menu_tabs[8];
+
+// defined by cgame and ui
+extern vmCvar_t ui_menuSensitivity;
+void			UI_ComputeCursorPosition( int dx, int dy );
+void			UI_CursorMoveToCenter( void );
+void			UI_DrawCursor( void );
+
+#define ADJ_SCREEN_WIDTH	( DC->screenWidth )
+#define ADJ_SCREEN_HEIGHT	( DC->screenHeight )
+#define ADJ_SCREEN_OFFSET_X ( ( ADJ_SCREEN_WIDTH - 640 ) / 2.f )
+#define ADJ_SCREEN_CENTER_X ( ADJ_SCREEN_WIDTH / 2.f )
+#define ADJ_SCREEN_CENTER_Y ( ADJ_SCREEN_HEIGHT / 2.f )
 
 #endif

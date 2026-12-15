@@ -1366,8 +1366,10 @@ typedef struct {
 	int	 teamChatPos;
 	int	 teamLastChatPos;
 
-	int		  cursorX;
-	int		  cursorY;
+	int16_t	  cursorX;	   // virtual grid X coordinate
+	int16_t	  cursorY;	   // virtual grid Y coordinate
+	int16_t	  realCursorX; // real X coordinate as per resolution
+	int16_t	  realCursorY; // real Y coordinate as per resolution
 	int		  eventHandling;
 	qboolean  mouseCaptured;
 	qboolean  sizingHud;

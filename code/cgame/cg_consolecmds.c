@@ -1053,15 +1053,20 @@ static void CG_ResetHud_f( void ) {
 CG_EditHud_f
 ==================
 */
-/*static void CG_EditHud_f( void ) {
-	if (cgs.eventHandling == CGAME_EVENT_EDITHUD) {
-		CG_EventHandling(CGAME_EVENT_NONE, qfalse);
-		trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_CGAME);
-	} else if (cgs.eventHandling == CGAME_EVENT_NONE) {
-		CG_EventHandling(CGAME_EVENT_EDITHUD, qfalse);
-		trap_Key_SetCatcher(KEYCATCH_CGAME);
+static void CG_EditHud_f( void ) {
+	if ( !developer.integer ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "editHud requires developer + cheats temporarily.\n" );
+		return;
 	}
-}*/
+
+	if ( cgs.eventHandling == CGAME_EVENT_EDITHUD ) {
+		CG_EventHandling( CGAME_EVENT_NONE, qfalse );
+		trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_CGAME );
+	} else if ( cgs.eventHandling == CGAME_EVENT_NONE ) {
+		CG_EventHandling( CGAME_EVENT_EDITHUD, qfalse );
+		trap_Key_SetCatcher( KEYCATCH_CGAME );
+	}
+}
 
 static void CG_Q3F_MessageMode( int mode ) {
 	trap_SendConsoleCommand( "etf_starttalk\n" );
@@ -1475,7 +1480,7 @@ static const consoleCommand_t commands[] = {
 
 	{ "loadhud", CG_LoadHud_f },
 	{ "resethud", CG_ResetHud_f },
-	/*	{ "edithud",		CG_EditHud_f },		*/
+	{ "edithud", CG_EditHud_f },
 	{ "loadteamcolours", CG_LoadTeamColours_f },
 
 	{ "matchLog", CG_MatchLog_f },

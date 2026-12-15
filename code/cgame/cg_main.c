@@ -104,9 +104,11 @@ Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t ar
 			CG_KeyEvent( arg0, ( qboolean )arg1 );
 			return 0;
 		case CG_MOUSE_EVENT:
-			cgDC.cursorx = cgs.cursorX;
-			cgDC.cursory = cgs.cursorY;
-			CG_MouseEvent( arg0, arg1 );
+			cgDC.cursor.virtX = cgs.cursorX;
+			cgDC.cursor.virtY = cgs.cursorY;
+			cgDC.cursor.realX = cgs.realCursorX;
+			cgDC.cursor.realY = cgs.realCursorY;
+			CG_MouseEvent( ( int32_t )arg0, ( int32_t )arg1 );
 			return 0;
 		case CG_EVENT_HANDLING:
 			CG_EventHandling( arg0, qtrue );
@@ -2207,18 +2209,18 @@ void CG_LoadHudMenu( void ) {
 	cgDC.getCVarString		 = trap_Cvar_VariableStringBuffer;
 	cgDC.getCVarValue		 = CG_Cvar_Get;
 	cgDC.drawTextWithCursor	 = &CG_Text_PaintWithCursor;
-	// cgDC.setOverstrikeMode = &trap_Key_SetOverstrikeMode;
-	// cgDC.getOverstrikeMode = &trap_Key_GetOverstrikeMode;
-	cgDC.startLocalSound	= &CG_S_StartLocalSound;
-	cgDC.ownerDrawHandleKey = &CG_OwnerDrawHandleKey;
-	cgDC.feederCount		= &CG_FeederCount;
-	cgDC.feederItemImage	= &CG_FeederItemImage;
-	cgDC.feederItemText		= &CG_FeederItemText;
-	cgDC.feederSelection	= &CG_FeederSelection;
-	cgDC.feederPaintSpecial = &CG_FeederPaintSpecial;
-	// cgDC.setBinding = &trap_Key_SetBinding;
-	// cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
-	// cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
+	cgDC.setOverstrikeMode	 = &trap_Key_SetOverstrikeMode;
+	cgDC.getOverstrikeMode	 = &trap_Key_GetOverstrikeMode;
+	cgDC.startLocalSound	 = &CG_S_StartLocalSound;
+	cgDC.ownerDrawHandleKey	 = &CG_OwnerDrawHandleKey;
+	cgDC.feederCount		 = &CG_FeederCount;
+	cgDC.feederItemImage	 = &CG_FeederItemImage;
+	cgDC.feederItemText		 = &CG_FeederItemText;
+	cgDC.feederSelection	 = &CG_FeederSelection;
+	cgDC.feederPaintSpecial	 = &CG_FeederPaintSpecial;
+	cgDC.setBinding			 = &trap_Key_SetBinding;
+	cgDC.getBindingBuf		 = &trap_Key_GetBindingBuf;
+	cgDC.keynumToStringBuf	 = &trap_Key_KeynumToStringBuf;
 	// cgDC.executeText = &trap_Cmd_ExecuteText;
 	cgDC.Error			= &Com_Error;
 	cgDC.Print			= &Com_Printf;
@@ -2242,6 +2244,14 @@ void CG_LoadHudMenu( void ) {
 	cgDC.playerClass = 0;
 	cgDC.weapon		 = 0;
 
+	// cgame HUD/menu coordinates stay in the legacy 640x480 virtual space;
+	// the crosshair uses its own aspect-correct scale/bias computed at init.
+	cgDC.glconfig	  = cgs.glconfig;
+	cgDC.xscale		  = cgs.screenXScale;
+	cgDC.yscale		  = cgs.screenYScale;
+	cgDC.screenWidth  = 640;
+	cgDC.screenHeight = 480;
+
 	Init_Display( &cgDC );
 
 	Menu_Reset();
@@ -2264,6 +2274,7 @@ void CG_AssetCache( void ) {
 	cgDC.Assets.fxPic[5]			= trap_R_RegisterShaderNoMip( ART_FX_CYAN );
 	cgDC.Assets.fxPic[6]			= trap_R_RegisterShaderNoMip( ART_FX_WHITE );
 	cgDC.Assets.scrollBar			= trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR );
+	cgDC.Assets.scrollBar_hor		= trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_HOR );
 	cgDC.Assets.scrollBarArrowDown	= trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWDOWN );
 	cgDC.Assets.scrollBarArrowUp	= trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWUP );
 	cgDC.Assets.scrollBarArrowLeft	= trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWLEFT );
@@ -2271,8 +2282,13 @@ void CG_AssetCache( void ) {
 	cgDC.Assets.scrollBarThumb		= trap_R_RegisterShaderNoMip( ASSET_SCROLL_THUMB );
 	cgDC.Assets.sliderBar			= trap_R_RegisterShaderNoMip( ASSET_SLIDER_BAR );
 	cgDC.Assets.sliderThumb			= trap_R_RegisterShaderNoMip( ASSET_SLIDER_THUMB );
+	cgDC.Assets.sliderEndLeft		= trap_R_RegisterShaderNoMip( ASSET_SLIDER_END_L );
+	cgDC.Assets.sliderEndRight		= trap_R_RegisterShaderNoMip( ASSET_SLIDER_END_R );
 	cgDC.Assets.LEDoff				= trap_R_RegisterShaderNoMip( ASSET_LED_OFF );
 	cgDC.Assets.LEDon				= trap_R_RegisterShaderNoMip( ASSET_LED_ON );
+	cgDC.Assets.checkboxCheck		= trap_R_RegisterShaderNoMip( ASSET_CHECKBOX_CHECK );
+	cgDC.Assets.checkboxCheckNot	= trap_R_RegisterShaderNoMip( ASSET_CHECKBOX_CHECK_NOT );
+	cgDC.Assets.checkboxCheckNo		= trap_R_RegisterShaderNoMip( ASSET_CHECKBOX_CHECK_NO );
 
 	cgDC.Assets.xammo = trap_R_RegisterShaderNoMip( "ui/gfx/hud/x_ammo.tga" );
 

@@ -57,8 +57,10 @@ typedef struct scrollInfo_s {
 	int		   scrollKey;
 	float	   xStart;
 	float	   yStart;
+	float	   thumbStart;
 	itemDef_t *item;
 	qboolean   scrollDir;
+	qboolean   draggingThumb;
 } scrollInfo_t;
 
 static scrollInfo_t scrollInfo;
@@ -73,6 +75,13 @@ static tooltipInfo_t ttInfo;
 static void ( *captureFunc )( void *p ) = NULL;
 static void		 *captureData			= NULL;
 static itemDef_t *itemCapture			= NULL; // item that has the mouse captured ( if any )
+
+static void Item_ResetCapture( void ) {
+	itemCapture				 = NULL;
+	captureFunc				 = NULL;
+	captureData				 = NULL;
+	scrollInfo.draggingThumb = qfalse;
+}
 
 displayContextDef_t *DC = NULL;
 
@@ -93,6 +102,8 @@ qboolean debugMode = qfalse;
 #define DOUBLE_CLICK_DELAY 300
 static int lastListBoxClickTime = 0;
 
+void Item_MouseLeave( itemDef_t *item );
+void Item_SetMouseOver( itemDef_t *item, qboolean focus );
 void Item_RunScript( itemDef_t *item, const char *s );
 void Item_SetupKeywordHash( void );
 void Menu_SetupKeywordHash( void );
@@ -681,6 +692,8 @@ void Init_Display( displayContextDef_t *dc ) {
 	ttInfo.item = NULL;
 }
 
+void Shutdown_Display() { DC = NULL; }
+
 /*
 ==================
 Window_Init
@@ -689,7 +702,7 @@ Initializes a window structure ( windowDef_t ) with defaults
 
 ==================
 */
-void Window_Init( Window *w ) {
+void Window_Init( windowDef_t *w ) {
 	memset( w, 0, sizeof( windowDef_t ) );
 	w->borderSize	= 1;
 	w->foreColor[0] = w->foreColor[1] = w->foreColor[2] = w->foreColor[3] = 1.0;
@@ -702,7 +715,7 @@ void Fade( int *flags, float *f, float clamp, int *nextTime, int offsetTime, qbo
 			*nextTime = DC->realTime + offsetTime;
 			if ( *flags & WINDOW_FADINGOUT ) {
 				*f -= fadeAmount;
-				if ( bFlags && *f <= 0.0 ) {
+				if ( bFlags && *f <= 0.0f ) {
 					*flags &= ~( WINDOW_FADINGOUT | WINDOW_VISIBLE );
 				}
 			} else {
@@ -725,18 +738,24 @@ void GradientBar_Paint( rectDef_t *rect, vec4_t color ) {
 	DC->setColor( NULL );
 }
 
-void Window_Paint( Window *w, float fadeAmount, float fadeClamp, float fadeCycle ) {
-	vec4_t	  color	   = { 1.f, 1.f, 1.f, 1.f };
-	rectDef_t fillRect = w->rect;
+void Window_Paint( windowDef_t *w, float fadeAmount, float fadeClamp, float fadeCycle ) {
+	vec4_t	  color = { 1.f, 1.f, 1.f, 1.f };
+	rectDef_t fillRect;
 
-	/*	if (debugMode) {
-			color[0] = color[1] = color[2] = color[3] = 1;
-			DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, 1, color);
-		}*/
-
-	if ( !w || ( !w->style && !w->border ) ) {
+	if ( !w ) {
 		return;
 	}
+
+	if ( debugMode ) {
+		color[0] = color[1] = color[2] = color[3] = 1;
+		DC->drawRect( w->rect.x, w->rect.y, w->rect.w, w->rect.h, 1, color );
+	}
+
+	if ( !w->style && !w->border ) {
+		return;
+	}
+
+	fillRect = w->rect;
 
 	if ( w->border != 0 ) {
 		fillRect.x += w->borderSize;
@@ -877,7 +896,6 @@ void Tooltip_ComputePosition( itemDef_t *item ) {
 }
 
 void Item_SetScreenCoords( itemDef_t *item, float x, float y ) {
-
 	if ( item == NULL ) {
 		return;
 	}
@@ -891,6 +909,12 @@ void Item_SetScreenCoords( itemDef_t *item, float x, float y ) {
 	item->window.rect.y = y + item->window.rectClient.y;
 	item->window.rect.w = item->window.rectClient.w;
 	item->window.rect.h = item->window.rectClient.h;
+
+	// Fullscreen items fill the virtual canvas width instead of the 640 design width.
+	if ( item->window.rectClient.x == 0 && item->window.rectClient.y == 0 && item->window.rectClient.w == 640 &&
+		 item->window.rectClient.h == 480 ) {
+		item->window.rect.w = ADJ_SCREEN_WIDTH;
+	}
 
 	// Don't let tooltips draw off the screen.
 	if ( item->toolTipData ) {
@@ -935,28 +959,68 @@ void Item_UpdatePosition( itemDef_t *item ) {
 	Item_SetScreenCoords( item, x, y );
 }
 
+// LUT for matching window x and width to be centered
+/*static struct lut_coords {
+	int x, w;
+} center_window[] = {
+	{ 12, 614 },
+	{ 12, 624 },
+	{ 10, 624 },
+	{ 10, 626 },
+	{ 7, 626 },
+};
+
+static qboolean is_center_window(int x, int w) {
+	int i = 0;
+	for (i = 0; i < ARRAY_LEN(center_window); i++) {
+		if (center_window[i].x == x && center_window[i].w == w) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}*/
+
 // menus
 void Menu_UpdatePosition( menuDef_t *menu ) {
-	int	  i;
-	float x, y;
+	int		   i;
+	float	   x, y;
+	rectDef_t *r;
+	qboolean   fullscreenmenu;
 
 	if ( menu == NULL ) {
 		return;
 	}
 
-	x = menu->window.rect.x;
-	y = menu->window.rect.y;
+	r			   = &menu->window.rect;
+	fullscreenmenu = menu->fullScreen || ( r->x == 0.f && r->y == 0.f && r->w == 640.f && r->h == 480.f );
+
+	if ( !Q_stricmp( menu->window.name, "Connect" ) ) {
+		r->w = ADJ_SCREEN_WIDTH;
+	}
+
+	x = r->x;
+	y = r->y;
 	if ( menu->window.border != 0 ) {
 		x += menu->window.borderSize;
 		y += menu->window.borderSize;
 	}
 
 	for ( i = 0; i < menu->itemCount; i++ ) {
+		rectDef_t *itemRect = &menu->items[i]->window.rectClient;
+		qboolean   fullscreenitem =
+			( itemRect->x == 0.f && itemRect->y == 0.f && itemRect->w == 640.f && itemRect->h == 480.f ) ? qtrue
+																										 : qfalse;
+
 		if ( menu->items[i]->toolTipData != NULL ) {
 			Tooltip_ComputePosition( menu->items[i] );
 		}
 
-		Item_SetScreenCoords( menu->items[i], x, y );
+		// Fullscreen menus keep non-fullscreen items in a centered 640-wide column.
+		if ( fullscreenmenu && !fullscreenitem ) {
+			Item_SetScreenCoords( menu->items[i], x + ADJ_SCREEN_OFFSET_X, y );
+		} else {
+			Item_SetScreenCoords( menu->items[i], x, y );
+		}
 	}
 }
 
@@ -964,7 +1028,13 @@ void Menu_PostParse( menuDef_t *menu ) {
 	if ( !menu ) {
 		return;
 	}
-
+	if ( menu->fullScreen ) {
+		menu->window.rect.x = 0;
+		menu->window.rect.y = 0;
+		menu->window.rect.w = 640;
+		menu->window.rect.h = 480;
+		menu->realRect		= menu->window.rect;
+	}
 	Menu_UpdatePosition( menu );
 }
 
@@ -979,10 +1049,15 @@ itemDef_t *Menu_ClearFocus( menuDef_t *menu ) {
 	for ( i = 0; i < menu->itemCount; i++ ) {
 		if ( menu->items[i]->window.flags & WINDOW_HASFOCUS ) {
 			ret = menu->items[i];
+			menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
+			if ( menu->items[i]->leaveFocus ) {
+				Item_RunScript( menu->items[i], menu->items[i]->leaveFocus );
+			}
 		}
-		menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
-		if ( menu->items[i]->leaveFocus ) {
-			Item_RunScript( menu->items[i], menu->items[i]->leaveFocus );
+
+		if ( menu->items[i]->window.flags & WINDOW_MOUSEOVER ) {
+			Item_MouseLeave( menu->items[i] );
+			Item_SetMouseOver( menu->items[i], qfalse );
 		}
 	}
 
@@ -991,7 +1066,7 @@ itemDef_t *Menu_ClearFocus( menuDef_t *menu ) {
 
 qboolean IsVisible( int flags ) { return ( flags & WINDOW_VISIBLE && !( flags & WINDOW_FADINGOUT ) ); }
 
-qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y ) {
+static qboolean Rect_ContainsPoint( const rectDef_t *rect, float x, float y ) {
 	if ( rect ) {
 		if ( x > rect->x && x < rect->x + rect->w && y > rect->y && y < rect->y + rect->h ) {
 			return qtrue;
@@ -1001,36 +1076,72 @@ qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y ) {
 }
 
 int Menu_ItemsMatchingGroup( menuDef_t *menu, const char *name ) {
-	int i;
-	int count = 0;
+	int	  i;
+	int	  count = 0;
+	char *pdest;
+	int	  wildcard = -1; // if wildcard is set, it's value is the number of characters to compare
+
+	pdest = strstr(
+		name, "*" ); // allow wildcard strings (ex.  "hide nb_*" would translate to "hide nb_pg1; hide nb_extra" etc)
+	if ( pdest ) {
+		wildcard = pdest - name;
+	}
+
 	for ( i = 0; i < menu->itemCount; i++ ) {
-		if ( Q_stricmp( menu->items[i]->window.name, name ) == 0 ||
-			 ( menu->items[i]->window.group && Q_stricmp( menu->items[i]->window.group, name ) == 0 ) ) {
-			count++;
+		if ( wildcard != -1 ) {
+			if ( Q_strncmp( menu->items[i]->window.name, name, wildcard ) == 0 ||
+				 ( menu->items[i]->window.group && Q_strncmp( menu->items[i]->window.group, name, wildcard ) == 0 ) ) {
+				count++;
+			}
+		} else {
+			if ( Q_stricmp( menu->items[i]->window.name, name ) == 0 ||
+				 ( menu->items[i]->window.group && Q_stricmp( menu->items[i]->window.group, name ) == 0 ) ) {
+				count++;
+			}
 		}
 	}
+
 	return count;
 }
 
 itemDef_t *Menu_GetMatchingItemByNumber( menuDef_t *menu, int index, const char *name ) {
-	int i;
-	int count = 0;
+	int	  i;
+	int	  count = 0;
+	char *pdest;
+	int	  wildcard = -1; // if wildcard is set, it's value is the number of characters to compare
+
+	pdest = strstr(
+		name, "*" ); // allow wildcard strings (ex.  "hide nb_*" would translate to "hide nb_pg1; hide nb_extra" etc)
+	if ( pdest ) {
+		wildcard = pdest - name;
+	}
+
 	for ( i = 0; i < menu->itemCount; i++ ) {
-		if ( Q_stricmp( menu->items[i]->window.name, name ) == 0 ||
-			 ( menu->items[i]->window.group && Q_stricmp( menu->items[i]->window.group, name ) == 0 ) ) {
-			if ( count == index ) {
-				return menu->items[i];
+		if ( wildcard != -1 ) {
+			if ( Q_strncmp( menu->items[i]->window.name, name, wildcard ) == 0 ||
+				 ( menu->items[i]->window.group && Q_strncmp( menu->items[i]->window.group, name, wildcard ) == 0 ) ) {
+				if ( count == index ) {
+					return menu->items[i];
+				}
+				count++;
 			}
-			count++;
+		} else {
+			if ( Q_stricmp( menu->items[i]->window.name, name ) == 0 ||
+				 ( menu->items[i]->window.group && Q_stricmp( menu->items[i]->window.group, name ) == 0 ) ) {
+				if ( count == index ) {
+					return menu->items[i];
+				}
+				count++;
+			}
 		}
 	}
 	return NULL;
 }
 
 void Script_SetColor( itemDef_t *item, const char **args ) {
-	const char *name;
+	const char *name = NULL;
 	int			i;
-	float		f;
+	float		f = 0.0f;
 	vec4_t	   *out;
 	// expecting type of color to set and 4 args for the color
 	if ( String_Parse( args, &name ) ) {
@@ -1161,6 +1272,11 @@ void Menu_ShowItemByName( menuDef_t *menu, const char *p, qboolean bShow ) {
 			if ( bShow ) {
 				item->window.flags |= WINDOW_VISIBLE;
 			} else {
+				if ( item->window.flags & WINDOW_MOUSEOVER ) {
+					Item_MouseLeave( item );
+					Item_SetMouseOver( item, qfalse );
+				}
+
 				item->window.flags &= ~WINDOW_VISIBLE;
 				// stop cinematics playing in the window
 				if ( item->window.cinematic >= 0 ) {
@@ -1220,42 +1336,62 @@ static void Menu_RunCloseScript( menuDef_t *menu ) {
 void Menus_CloseByName( const char *p ) {
 	menuDef_t *menu = Menus_FindByName( p );
 	if ( menu != NULL && IsVisible( menu->window.flags ) ) {
+		int i;
+
+		// Gordon: make sure no edit fields are left hanging
+		for ( i = 0; i < menu->itemCount; i++ ) {
+			if ( g_editItem == menu->items[i] ) {
+				g_editingField = qfalse;
+				g_editItem	   = NULL;
+			}
+			if ( itemCapture == menu->items[i] ) {
+				Item_ResetCapture();
+			}
+		}
+
+		menu->cursorItem = -1;
+		Menu_ClearFocus( menu );
 		Menu_RunCloseScript( menu );
-		menu->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+		menu->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS | WINDOW_MOUSEOVER );
 	}
 }
 
 void Menus_CloseAll( void ) {
 	int i;
+	Item_ResetCapture();
+	g_editingField = qfalse;
+	g_editItem	   = NULL;
 	for ( i = 0; i < menuCount; i++ ) {
 		Menu_RunCloseScript( &Menus[i] );
-		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_VISIBLE );
+		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_VISIBLE | WINDOW_MOUSEOVER );
 	}
+
+	UI_CursorMoveToCenter();
 }
 
 void Script_Show( itemDef_t *item, const char **args ) {
-	const char *name;
+	const char *name = NULL;
 	if ( String_Parse( args, &name ) ) {
 		Menu_ShowItemByName( item->parent, name, qtrue );
 	}
 }
 
 void Script_Hide( itemDef_t *item, const char **args ) {
-	const char *name;
+	const char *name = NULL;
 	if ( String_Parse( args, &name ) ) {
 		Menu_ShowItemByName( item->parent, name, qfalse );
 	}
 }
 
 void Script_FadeIn( itemDef_t *item, const char **args ) {
-	const char *name;
+	const char *name = NULL;
 	if ( String_Parse( args, &name ) ) {
 		Menu_FadeItemByName( item->parent, name, qfalse );
 	}
 }
 
 void Script_FadeOut( itemDef_t *item, const char **args ) {
-	const char *name;
+	const char *name = NULL;
 	if ( String_Parse( args, &name ) ) {
 		Menu_FadeItemByName( item->parent, name, qtrue );
 	}
@@ -1428,6 +1564,19 @@ void Script_Close( itemDef_t *item, const char **args ) {
 	}
 }
 
+void Script_CloseAll( itemDef_t *item, const char **args ) { Menus_CloseAll(); }
+
+void Script_CloseAllOtherMenus( itemDef_t *item, const char **args ) {
+	int i;
+	for ( i = 0; i < menuCount; i++ ) {
+		if ( &Menus[i] == item->parent ) {
+			continue;
+		}
+		Menu_RunCloseScript( &Menus[i] );
+		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_VISIBLE | WINDOW_MOUSEOVER );
+	}
+}
+
 void Menu_TransitionItemByName( menuDef_t *menu, const char *p, rectDef_t rectFrom, rectDef_t rectTo, int time,
 								float amt ) {
 	itemDef_t *item;
@@ -1517,6 +1666,8 @@ void Script_SetFocus( itemDef_t *item, const char **args ) {
 	}
 }
 
+void Script_ClearFocus( itemDef_t *item, const char **args ) { Menu_ClearFocus( ( menuDef_t * )item->parent ); }
+
 // RR2DO2
 void Script_SetMenuFocus( itemDef_t *item, const char **args ) {
 	const char *name;
@@ -1557,11 +1708,37 @@ void Script_SetCvar( itemDef_t *item, const char **args ) {
 	}
 }
 
+void Script_ClearCvar( itemDef_t *item, const char **args ) {
+	const char *cvar;
+
+	if ( String_Parse( args, &cvar ) ) {
+		DC->setCVar( cvar, "" );
+	}
+}
+
+void Script_CopyCvar( itemDef_t *item, const char **args ) {
+	const char *cvar_src = NULL, *cvar_dst = NULL;
+
+	if ( String_Parse( args, &cvar_src ) && String_Parse( args, &cvar_dst ) ) {
+		char buff[256];
+
+		DC->getCVarString( cvar_src, buff, 256 );
+		DC->setCVar( cvar_dst, buff );
+	}
+}
+
 void Script_Exec( itemDef_t *item, const char **args ) {
-	const char *val;
+	const char *val = NULL;
 
 	if ( String_Parse( args, &val ) ) {
 		DC->executeText( EXEC_APPEND, va( "%s ; ", val ) );
+	}
+}
+
+void Script_ExecNOW( itemDef_t *item, const char **args ) {
+	const char *val = NULL;
+	if ( String_Parse( args, &val ) ) {
+		DC->executeText( EXEC_NOW, va( "%s ; ", val ) );
 	}
 }
 
@@ -1695,29 +1872,35 @@ void Script_SetEditFocus( itemDef_t *item, const char **args ) {
 }
 
 static const commandDef_t commandList[] = {
-	{ "fadein", &Script_FadeIn },				  // group/name
-	{ "fadeout", &Script_FadeOut },				  // group/name
-	{ "show", &Script_Show },					  // group/name
-	{ "hide", &Script_Hide },					  // group/name
-	{ "setcolor", &Script_SetColor },			  // works on this
-	{ "open", &Script_Open },					  // menu
-	{ "close", &Script_Close },					  // menu
-	{ "setbackground", &Script_SetBackground },	  // works on this
-	{ "setitemcolor", &Script_SetItemColor },	  // group/name
-	{ "setteamcolor", &Script_SetTeamColor },	  // sets this background color to team color
-	{ "setfocus", &Script_SetFocus },			  // focus item in this menu
+	{ "fadein", &Script_FadeIn },						  // group/name
+	{ "fadeout", &Script_FadeOut },						  // group/name
+	{ "show", &Script_Show },							  // group/name
+	{ "hide", &Script_Hide },							  // group/name
+	{ "setcolor", &Script_SetColor },					  // works on this
+	{ "open", &Script_Open },							  // menu
+	{ "close", &Script_Close },							  // menu
+	{ "closeall", &Script_CloseAll },					  // menu
+	{ "closeallothermenus", &Script_CloseAllOtherMenus }, // menu
+	{ "setbackground", &Script_SetBackground },			  // works on this
+	{ "setitemcolor", &Script_SetItemColor },			  // group/name
+	{ "setteamcolor", &Script_SetTeamColor },			  // sets this background color to team color
+	{ "setfocus", &Script_SetFocus },					  // focus item in this menu
+	{ "clearfocus", &Script_ClearFocus },
 	{ "setplayermodel", &Script_SetPlayerModel }, // sets this background color to team color
 	{ "setplayerhead", &Script_SetPlayerHead },	  // sets this background color to team color
 	{ "transition", &Script_Transition },		  // group/name
 	{ "setcvar", &Script_SetCvar },				  // group/name
-	{ "exec", &Script_Exec },					  // group/name
-	{ "play", &Script_Play },					  // group/name
-	{ "playlooped", &Script_playLooped },		  // group/name
-	{ "orbit", &Script_Orbit },					  // group/name
-												  // RR2DO2
-	{ "setmenufocus", &Script_SetMenuFocus },	  // focus menu
-												  // RR2DO2
-												  // djbob
+	{ "clearcvar", &Script_ClearCvar },
+	{ "copycvar", &Script_CopyCvar },
+	{ "exec", &Script_Exec },				  // group/name
+	{ "execnow", &Script_ExecNOW },			  // group/name
+	{ "play", &Script_Play },				  // group/name
+	{ "playlooped", &Script_playLooped },	  // group/name
+	{ "orbit", &Script_Orbit },				  // group/name
+											  // RR2DO2
+	{ "setmenufocus", &Script_SetMenuFocus }, // focus menu
+											  // RR2DO2
+											  // djbob
 	{ "setonkey", &Script_SetOnKey },
 	{ "resetFeederScroll", &Script_ResetFeederScroll },
 	{ "setitembackground", &Script_SetItemBackground }, // works on this
@@ -1729,7 +1912,7 @@ static const commandDef_t commandList[] = {
 	{ "conditionalscript", &Script_ConditionalScript }, // as conditonalopen, but then executes scripts
 	{ "fadeinmenu", &Script_FadeInMenu },				// menu
 	{ "fadeoutmenu", &Script_FadeOutMenu },				// menu
-	// end slothy
+														// end slothy
 };
 
 static const int scriptCommandCount = ( int )ARRAY_LEN( commandList );
@@ -1888,97 +2071,177 @@ qboolean Item_SetFocus( itemDef_t *item, float x, float y ) {
 }
 
 int Item_ListBox_MaxScroll( itemDef_t *item ) {
-	listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
-	int			  count	  = DC->feederCount( item->special, item );
+	listBoxDef_t *listPtr;
+	int			  count;
 	int			  max;
 
-	if ( count == 0 ) {
+	if ( !item ) {
+		return 0;
+	}
+	listPtr = ( listBoxDef_t * )item->typeData;
+	if ( !listPtr || listPtr->elementHeight <= 0.f || item->window.rect.h <= 0.f ) {
+		return 0;
+	}
+	count = DC->feederCount( item->special, item );
+	if ( count <= 0 ) {
 		return 0;
 	}
 
-	/*	if (item->window.flags & WINDOW_HORIZONTAL) {
-			max = count - (item->window.rect.w / listPtr->elementWidth) + 1;
-		}
-		else {*/
-	max = count - ( item->window.rect.h / listPtr->elementHeight ) + 1;
-	//	}
+	max = ( int )( count - ( item->window.rect.h / listPtr->elementHeight ) + 1 );
 	if ( max < 0 ) {
 		return 0;
 	}
 	return max;
 }
 
-int Item_ListBox_ThumbPosition( itemDef_t *item ) {
-	float		  max, pos, size;
-	listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+static int Item_ListBox_ViewRows( itemDef_t *item, listBoxDef_t *listPtr ) {
+	int rows;
+
+	if ( !item || !listPtr || listPtr->elementHeight <= 0.f || item->window.rect.h <= 2.f ) {
+		return 1;
+	}
+	// Match Item_ListBox_Paint(), which starts at rect.y + 1 and eats 2px of usable height.
+	rows = ( int )( ( item->window.rect.h - 2.f ) / listPtr->elementHeight );
+	return rows > 0 ? rows : 1;
+}
+
+static void Item_ListBox_ClampState( itemDef_t *item, int count ) {
+	listBoxDef_t *listPtr;
+	int			  max;
+
+	if ( !item || !( listPtr = ( listBoxDef_t * )item->typeData ) ) {
+		return;
+	}
+	if ( count < 0 ) {
+		count = 0;
+	}
+	if ( count == 0 ) {
+		listPtr->cursorPos = 0;
+		listPtr->startPos  = 0;
+		item->cursorPos	   = 0;
+		return;
+	}
+	if ( listPtr->cursorPos < 0 ) {
+		listPtr->cursorPos = 0;
+	} else if ( listPtr->cursorPos >= count ) {
+		listPtr->cursorPos = count - 1;
+	}
+	item->cursorPos = listPtr->cursorPos;
 
 	max = Item_ListBox_MaxScroll( item );
-	/*	if (item->window.flags & WINDOW_HORIZONTAL) {
-			size = item->window.rect.w - (SCROLLBAR_SIZE * 2) - 2;
-			if (max > 0) {
-				pos = (size-SCROLLBAR_SIZE) / (float) max;
-			} else {
-				pos = 0;
-			}
-			pos *= listPtr->startPos;
-			return item->window.rect.x + 1 + SCROLLBAR_SIZE + pos;
-		}
-		else {*/
+	if ( max < 0 ) {
+		max = 0;
+	}
+	if ( listPtr->startPos < 0 ) {
+		listPtr->startPos = 0;
+	} else if ( listPtr->startPos > max ) {
+		listPtr->startPos = max;
+	}
+}
+
+static void Item_ListBox_EnsureVisible( itemDef_t *item ) {
+	listBoxDef_t *listPtr;
+	int			  rows;
+	int			  max;
+
+	if ( !item || !( listPtr = ( listBoxDef_t * )item->typeData ) ) {
+		return;
+	}
+	rows = Item_ListBox_ViewRows( item, listPtr );
+	if ( listPtr->cursorPos < listPtr->startPos ) {
+		listPtr->startPos = listPtr->cursorPos;
+	} else if ( listPtr->cursorPos >= listPtr->startPos + rows ) {
+		listPtr->startPos = listPtr->cursorPos - rows + 1;
+	}
+	max = Item_ListBox_MaxScroll( item );
+	if ( max < 0 ) {
+		max = 0;
+	}
+	if ( listPtr->startPos < 0 ) {
+		listPtr->startPos = 0;
+	} else if ( listPtr->startPos > max ) {
+		listPtr->startPos = max;
+	}
+}
+
+static void Item_ListBox_Scroll( itemDef_t *item, int delta ) {
+	listBoxDef_t *listPtr;
+	int			  count;
+	int			  max;
+
+	if ( !item || !( listPtr = ( listBoxDef_t * )item->typeData ) ) {
+		return;
+	}
+	count = DC->feederCount( item->special, item );
+	Item_ListBox_ClampState( item, count );
+	max = Item_ListBox_MaxScroll( item );
+	if ( max < 0 ) {
+		max = 0;
+	}
+	listPtr->startPos += delta;
+	if ( listPtr->startPos < 0 ) {
+		listPtr->startPos = 0;
+	} else if ( listPtr->startPos > max ) {
+		listPtr->startPos = max;
+	}
+}
+
+int Item_ListBox_ThumbPosition( itemDef_t *item ) {
+	float		  max, pos, size;
+	listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+
+	if ( !listPtr ) {
+		return 0;
+	}
+	max = Item_ListBox_MaxScroll( item );
+	if ( max <= 0 ) {
+		return item->window.rect.y + 1 + SCROLLBAR_SIZE;
+	}
 	size = item->window.rect.h - ( SCROLLBAR_SIZE * 2 ) - 2;
-	if ( max > 0 ) {
-		pos = ( size - SCROLLBAR_SIZE ) / ( float )max;
-	} else {
+	if ( size <= SCROLLBAR_SIZE ) {
+		return item->window.rect.y + 1 + SCROLLBAR_SIZE;
+	}
+	pos = ( size - SCROLLBAR_SIZE ) / ( float )max;
+	if ( pos < 0 ) {
 		pos = 0;
 	}
 	pos *= listPtr->startPos;
 	return item->window.rect.y + 1 + SCROLLBAR_SIZE + pos;
-	//	}
 }
 
 int Item_ListBox_ThumbDrawPosition( itemDef_t *item ) {
 	int min, max;
 
-	if ( itemCapture == item ) {
-		/*		if (item->window.flags & WINDOW_HORIZONTAL) {
-					min = item->window.rect.x + SCROLLBAR_SIZE + 1;
-					max = item->window.rect.x + item->window.rect.w - 2*SCROLLBAR_SIZE - 1;
-					if (DC->cursorx >= min + SCROLLBAR_SIZE/2 && DC->cursorx <= max + SCROLLBAR_SIZE/2) {
-						return DC->cursorx - SCROLLBAR_SIZE/2;
-					}
-					else {
-						return Item_ListBox_ThumbPosition(item);
-					}
-				}
-				else {*/
+	if ( itemCapture == item && scrollInfo.draggingThumb ) {
 		min = item->window.rect.y + SCROLLBAR_SIZE + 1;
 		max = item->window.rect.y + item->window.rect.h - 2 * SCROLLBAR_SIZE - 1;
-		if ( DC->cursory >= min + SCROLLBAR_SIZE / 2 && DC->cursory <= max + SCROLLBAR_SIZE / 2 ) {
-			return DC->cursory - SCROLLBAR_SIZE / 2;
-		} else {
-			return Item_ListBox_ThumbPosition( item );
+		if ( max > min && DC->cursor.virtY >= min + SCROLLBAR_SIZE / 2 &&
+			 DC->cursor.virtY <= max + SCROLLBAR_SIZE / 2 ) {
+			return DC->cursor.virtY - SCROLLBAR_SIZE / 2;
 		}
-		//		}
-	} else {
-		return Item_ListBox_ThumbPosition( item );
 	}
+	return Item_ListBox_ThumbPosition( item );
 }
 
 float Item_Slider_ThumbPosition( itemDef_t *item, float scale ) {
 	float			value, range, x, myscale;
-	editFieldDef_t *editDef = item->typeData;
+	editFieldDef_t *editDef = item ? ( editFieldDef_t * )item->typeData : NULL;
 
+	if ( !item ) {
+		return 0;
+	}
 	if ( item->text ) {
 		x = item->textRect.x + item->textRect.w + 8;
 	} else {
 		x = item->window.rect.x;
 	}
 
-	if ( editDef == NULL && item->cvar ) {
-		return x;
+	if ( !editDef || !item->cvar ) {
+		return x + SLIDER_END_WIDTH;
 	}
 
-	myscale = scale;
-	if ( editDef->scale != 1 ) {
+	myscale = scale != 0.f ? scale : 1.f;
+	if ( editDef->scale != 1.f && editDef->scale != 0.f ) {
 		myscale = editDef->scale;
 	}
 	value = DC->getCVarValue( item->cvar ) * myscale;
@@ -1990,10 +2253,14 @@ float Item_Slider_ThumbPosition( itemDef_t *item, float scale ) {
 	}
 
 	range = editDef->maxVal - editDef->minVal;
-	value -= editDef->minVal;
-	value /= range;
-	value *= ( SLIDER_WIDTH );
-	x += value;
+	if ( range > 0.f ) {
+		value -= editDef->minVal;
+		value /= range;
+	} else {
+		value = 0.f;
+	}
+	value *= SLIDER_WIDTH;
+	x += SLIDER_END_WIDTH + value;
 
 	return ( int )x;
 }
@@ -2001,9 +2268,11 @@ float Item_Slider_ThumbPosition( itemDef_t *item, float scale ) {
 static int Item_Slider_OverSlider( itemDef_t *item, float x, float y ) {
 	rectDef_t r;
 
-	r.x = Item_Slider_ThumbPosition( item, 1 ); // - (SLIDER_THUMB_WIDTH / 2); //;
-	// Slothy r.y = item->window.rect.y - 2;
-	r.y = item->window.rect.y;
+	if ( !item ) {
+		return 0;
+	}
+	r.x = Item_Slider_ThumbPosition( item, 1 );
+	r.y = item->window.rect.y + 2;
 	r.w = SLIDER_THUMB_WIDTH;
 	r.h = SLIDER_THUMB_HEIGHT;
 
@@ -2015,44 +2284,14 @@ static int Item_Slider_OverSlider( itemDef_t *item, float x, float y ) {
 
 static int Item_ListBox_OverLB( itemDef_t *item, float x, float y ) {
 	rectDef_t r;
-	// listBoxDef_t *listPtr;
-	int thumbstart;
-	// int count;
+	int		  thumbstart;
 
-	// count = DC->feederCount(item->special, item);
-	// listPtr = (listBoxDef_t*)item->typeData;
-	/*	if (item->window.flags & WINDOW_HORIZONTAL) {
-			// check if on left arrow
-			r.x = item->window.rect.x;
-			r.y = item->window.rect.y + item->window.rect.h - SCROLLBAR_SIZE;
-			r.h = r.w = SCROLLBAR_SIZE;
-			if (Rect_ContainsPoint(&r, x, y)) {
-				return WINDOW_LB_LEFTARROW;
-			}
-			// check if on right arrow
-			r.x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE;
-			if (Rect_ContainsPoint(&r, x, y)) {
-				return WINDOW_LB_RIGHTARROW;
-			}
-			// check if on thumb
-			thumbstart = Item_ListBox_ThumbPosition(item);
-			r.x = thumbstart;
-			if (Rect_ContainsPoint(&r, x, y)) {
-				return WINDOW_LB_THUMB;
-			}
-			r.x = item->window.rect.x + SCROLLBAR_SIZE;
-			r.w = thumbstart - r.x;
-			if (Rect_ContainsPoint(&r, x, y)) {
-				return WINDOW_LB_PGUP;
-			}
-			r.x = thumbstart + SCROLLBAR_SIZE;
-			r.w = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE;
-			if (Rect_ContainsPoint(&r, x, y)) {
-				return WINDOW_LB_PGDN;
-			}
-		} else {*/
-	r.x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE;
-	r.y = item->window.rect.y;
+	if ( !item || !item->typeData || Item_ListBox_MaxScroll( item ) <= 0 ) {
+		return 0;
+	}
+
+	r.x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE - 1;
+	r.y = item->window.rect.y + 1;
 	r.h = r.w = SCROLLBAR_SIZE;
 	if ( Rect_ContainsPoint( &r, x, y ) ) {
 		return WINDOW_LB_LEFTARROW;
@@ -2068,57 +2307,54 @@ static int Item_ListBox_OverLB( itemDef_t *item, float x, float y ) {
 	}
 	r.y = item->window.rect.y + SCROLLBAR_SIZE;
 	r.h = thumbstart - r.y;
-	if ( Rect_ContainsPoint( &r, x, y ) ) {
+	if ( r.h > 0 && Rect_ContainsPoint( &r, x, y ) ) {
 		return WINDOW_LB_PGUP;
 	}
 	r.y = thumbstart + SCROLLBAR_SIZE;
-	r.h = item->window.rect.y + item->window.rect.h - SCROLLBAR_SIZE;
-	if ( Rect_ContainsPoint( &r, x, y ) ) {
+	r.h = ( item->window.rect.y + item->window.rect.h - SCROLLBAR_SIZE ) - r.y;
+	if ( r.h > 0 && Rect_ContainsPoint( &r, x, y ) ) {
 		return WINDOW_LB_PGDN;
 	}
-	//	}
 	return 0;
 }
 
 void Item_ListBox_MouseEnter( itemDef_t *item, float x, float y, qboolean click ) {
 	rectDef_t	  r;
-	listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
+	listBoxDef_t *listPtr;
+	int			  count;
+
+	if ( !item ) {
+		return;
+	}
+	listPtr = ( listBoxDef_t * )item->typeData;
 
 	item->window.flags &=
 		~( WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN );
+	if ( !listPtr || listPtr->elementHeight <= 0.f ) {
+		return;
+	}
 	item->window.flags |= Item_ListBox_OverLB( item, x, y );
 
 	if ( click ) {
-		/*		if (item->window.flags & WINDOW_HORIZONTAL) {
-					if (!(item->window.flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB |
-		   WINDOW_LB_PGUP | WINDOW_LB_PGDN))) {
-						// check for selection hit as we have exausted buttons and thumb
-						if (listPtr->elementStyle == LISTBOX_IMAGE) {
-							r.x = item->window.rect.x;
-							r.y = item->window.rect.y;
-							r.h = item->window.rect.h - SCROLLBAR_SIZE;
-							r.w = item->window.rect.w - listPtr->drawPadding;
-							if (Rect_ContainsPoint(&r, x, y)) {
-								listPtr->cursorPos =  (int)((x - r.x) / listPtr->elementWidth)  + listPtr->startPos;
-								if (listPtr->cursorPos >= listPtr->endPos) {
-									listPtr->cursorPos = listPtr->endPos;
-								}
-							}
-						} else {
-							// text hit..
-						}
-					}
-				} else*/
+		count = DC->feederCount( item->special, item );
+		if ( count <= 0 ) {
+			return;
+		}
 		if ( !( item->window.flags &
 				( WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN ) ) ) {
+			int rows = Item_ListBox_ViewRows( item, listPtr );
+
+			// Match the painted row geometry: rows start at rect.y + 1 and are only visually clipped by
+			// rect.h - 2. Legacy drawPadding-based hit testing cut off the bottom of the last visible row.
 			r.x = item->window.rect.x;
-			r.y = item->window.rect.y;
-			r.w = item->window.rect.w - SCROLLBAR_SIZE;
-			r.h = item->window.rect.h - listPtr->drawPadding;
+			r.y = item->window.rect.y + 1;
+			r.w = item->window.rect.w - ( Item_ListBox_MaxScroll( item ) > 0 ? SCROLLBAR_SIZE : 0 );
+			r.h = item->window.rect.h - 2;
 			if ( Rect_ContainsPoint( &r, x, y ) ) {
-				listPtr->cursorPos = ( int )( ( y - 2 - r.y ) / listPtr->elementHeight ) + listPtr->startPos;
-				if ( listPtr->cursorPos > listPtr->endPos ) {
-					listPtr->cursorPos = listPtr->endPos;
+				int row = ( int )( ( y - r.y ) / listPtr->elementHeight );
+				int pos = listPtr->startPos + row;
+				if ( row >= 0 && row < rows && pos >= 0 && pos < count ) {
+					listPtr->cursorPos = pos;
 				}
 			}
 		}
@@ -2177,7 +2413,8 @@ void Item_MouseLeave( itemDef_t *item ) {
 			item->window.flags &= ~WINDOW_MOUSEOVERTEXT;
 		}
 		Item_RunScript( item, item->mouseExit );
-		item->window.flags &= ~( WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW );
+		item->window.flags &=
+			~( WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN );
 	}
 }
 
@@ -2209,50 +2446,81 @@ qboolean Item_OwnerDraw_HandleKey( itemDef_t *item, int key ) {
 }
 
 qboolean Item_Slider_HandleKey( itemDef_t *item, int key, qboolean down, float scale ) {
-	// DC->Print("slider handle key\n");
-	if ( ( item->window.flags & WINDOW_HASFOCUS ) && item->cvar &&
-		 Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) ) {
+	const float		cursorX = ( float )DC->cursor.virtX;
+	const float		cursorY = ( float )DC->cursor.virtY;
+	editFieldDef_t *editDef;
+
+	if ( !item || !( item->window.flags & WINDOW_HASFOCUS ) || !item->cvar ||
+		 !( editDef = ( editFieldDef_t * )item->typeData ) ) {
+		return qfalse;
+	}
+
+	if ( key == K_LEFTARROW || key == K_KP_LEFTARROW || key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) {
+		float myscale = scale != 0.f ? scale : 1.f;
+		float range	  = editDef->maxVal - editDef->minVal;
+		float value;
+
+		if ( editDef->scale != 1.f && editDef->scale != 0.f ) {
+			myscale = editDef->scale;
+		}
+		if ( range <= 0.f ) {
+			return qtrue;
+		}
+		value = DC->getCVarValue( item->cvar ) * myscale;
+		if ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) {
+			value -= range / 20.f;
+		} else {
+			value += range / 20.f;
+		}
+		if ( value < editDef->minVal ) {
+			value = editDef->minVal;
+		} else if ( value > editDef->maxVal ) {
+			value = editDef->maxVal;
+		}
+		DC->setCVar( item->cvar, va( "%f", value / myscale ) );
+		return qtrue;
+	}
+
+	if ( Rect_ContainsPoint( &item->window.rect, cursorX, cursorY ) ) {
 		if ( key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 ) {
-			editFieldDef_t *editDef = item->typeData;
-			if ( editDef ) {
-				rectDef_t testRect;
-				float	  x, value;
-				if ( item->text ) {
-					x = item->textRect.x + item->textRect.w + 8;
-				} else {
-					x = item->window.rect.x;
+			rectDef_t testRect;
+			float	  x, value;
+			if ( item->text ) {
+				x = item->textRect.x + item->textRect.w + 8;
+			} else {
+				x = item->window.rect.x;
+			}
+
+			testRect.x = x;
+			x += SLIDER_END_WIDTH;
+			testRect.y = item->window.rect.y;
+			testRect.w = SLIDER_WIDTH + SLIDER_END_WIDTH + SLIDER_END_WIDTH;
+			testRect.h = item->window.rect.h;
+			if ( Rect_ContainsPoint( &testRect, cursorX, cursorY ) ) {
+				float myscale, work = cursorX - x;
+				value = work / SLIDER_WIDTH;
+				if ( value > 1.0f ) {
+					value = 1.0f;
+				}
+				if ( value < 0.0f ) {
+					value = 0.0f;
+				}
+				value *= ( editDef->maxVal - editDef->minVal );
+				value += editDef->minVal;
+
+				myscale = scale;
+				if ( editDef->scale != 1 && editDef->scale != 0 ) {
+					myscale = editDef->scale;
+				}
+				if ( myscale == 0.f ) {
+					myscale = 1.f;
 				}
 
-				x += SLIDER_END_WIDTH;
-				testRect = item->window.rect;
-				// testRect.x = ;
-				testRect.w = SLIDER_WIDTH + SLIDER_END_WIDTH + SLIDER_END_WIDTH;
-				// DC->Print("slider x: %f\n", testRect.x);
-				// DC->Print("slider w: %f\n", testRect.w);
-				if ( Rect_ContainsPoint( &testRect, DC->cursorx, DC->cursory ) ) {
-					float myscale, work = DC->cursorx - x;
-					value = work / SLIDER_WIDTH;
-					if ( value > 1.0f ) {
-						value = 1.0f;
-					}
-					if ( value < 0.0f ) {
-						value = 0.0f;
-					}
-					value *= ( editDef->maxVal - editDef->minVal );
-					value += editDef->minVal;
-
-					myscale = scale;
-					if ( editDef->scale != 1 ) {
-						myscale = editDef->scale;
-					}
-
-					DC->setCVar( item->cvar, va( "%f", value / myscale ) );
-					return qtrue;
-				}
+				DC->setCVar( item->cvar, va( "%f", value / myscale ) );
+				return qtrue;
 			}
 		}
 	}
-	//	DC->Print("slider handle key exit\n");
 	return qfalse;
 }
 
@@ -2317,6 +2585,140 @@ void UI_CycleFloatList( configData_t *configData ) {
 	}
 }
 
+typedef struct charmap_s {
+	int keynum;
+	int glyphindex;
+} charmap_t;
+
+static const charmap_t chargrid[] = {
+	{ K_TAB, 59 },
+	{ K_ENTER, 106 },
+	{ K_ESCAPE, 146 },
+	{ K_SPACE, 53 },
+	{ K_QUOTE, 67 },
+	{ K_PLUS, 91 },
+	{ K_COMMA, 160 },
+	{ K_MINUS, 100 },
+	{ K_DOT, 89 },
+	{ K_SLASH, 51 },
+	{ K_SEMICOLON, 75 },
+	{ K_EQUAL, 144 },
+	{ K_BACKSLASH, 49 },
+	{ K_UNDERSCORE, 100 },
+	{ K_BRACKET_OPEN, 180 },
+	{ K_BRACKET_CLOSE, 206 },
+	{ K_A, 229 },
+	{ K_B, 229 },
+	{ K_C, 229 },
+	{ K_D, 229 },
+	{ K_E, 229 },
+	{ K_F, 229 },
+	{ K_G, 229 },
+	{ K_H, 229 },
+	{ K_I, 229 },
+	{ K_J, 229 },
+	{ K_K, 229 },
+	{ K_L, 229 },
+	{ K_M, 229 },
+	{ K_N, 229 },
+	{ K_O, 229 },
+	{ K_P, 229 },
+	{ K_Q, 229 },
+	{ K_R, 229 },
+	{ K_S, 229 },
+	{ K_T, 229 },
+	{ K_U, 229 },
+	{ K_V, 229 },
+	{ K_W, 229 },
+	{ K_X, 229 },
+	{ K_Y, 229 },
+	{ K_Z, 229 },
+	{ K_BACKSPACE, 205 },
+	{ K_COMMAND, 162 },
+	{ K_CAPSLOCK, 184 },
+	{ K_POWER, -1 },
+	{ K_PAUSE, -1 },
+	{ K_UPARROW, 211 },
+	{ K_DOWNARROW, 237 },
+	{ K_LEFTARROW, 239 },
+	{ K_RIGHTARROW, 209 },
+	{ K_ALT, 231 },
+	{ K_CTRL, 164 },
+	{ K_SHIFT, 77 },
+	{ K_INS, 122 },
+	{ K_DEL, 168 },
+	{ K_PGDN, 85 },
+	{ K_PGUP, 87 },
+	{ K_HOME, 103 },
+	{ K_END, 172 },
+	{ K_F1, 152 },
+	{ K_F2, 128 },
+	{ K_F3, 130 },
+	{ K_F4, 132 },
+	{ K_F5, 134 },
+	{ K_F6, 136 },
+	{ K_F7, 138 },
+	{ K_F8, 140 },
+	{ K_F9, 142 },
+	{ K_F10, 154 },
+	{ K_F11, 156 },
+	{ K_F12, 158 },
+	{ K_F13, -1 },
+	{ K_F14, -1 },
+	{ K_F15, -1 },
+	{ K_KP_HOME, 103 },
+	{ K_KP_UPARROW, 211 },
+	{ K_KP_PGUP, 87 },
+	{ K_KP_LEFTARROW, 239 },
+	{ K_KP_5, 251 },
+	{ K_KP_RIGHTARROW, 209 },
+	{ K_KP_END, 172 },
+	{ K_KP_DOWNARROW, 237 },
+	{ K_KP_PGDN, 85 },
+	{ K_KP_ENTER, 106 },
+	{ K_KP_INS, 122 },
+	{ K_KP_DEL, 168 },
+	{ K_KP_SLASH, 51 },
+	{ K_KP_MINUS, 100 },
+	{ K_KP_PLUS, 108 },
+	{ K_KP_NUMLOCK, 104 },
+	{ K_KP_STAR, 196 },
+	{ K_KP_EQUALS, 144 },
+	{ K_MOUSE1, 19 },
+	{ K_MOUSE2, 23 },
+	{ K_MOUSE3, 25 },
+	{ K_MOUSE4, -1 },
+	{ K_MOUSE5, -1 },
+	{ K_MWHEELDOWN, 26 },
+	{ K_MWHEELUP, 29 },
+};
+
+int UI_GlyphForKey( int key ) {
+	int i;
+	for ( i = 0; i < ARRAY_LEN( chargrid ); i++ ) {
+		if ( chargrid[i].keynum == key ) {
+			return chargrid[i].glyphindex;
+		}
+	}
+	return -1;
+}
+
+void UI_DrawCharmapGlyph( float x, float y, float w, float h, int glyphIndex ) {
+	int	  cols = 16;			  // 1024 / 64
+	float size = 64.0f / 1024.0f; // 0.0625
+
+	int col = glyphIndex % cols;
+	int row = glyphIndex / cols;
+
+	float s1 = col * size;
+	float t1 = row * size;
+	float s2 = s1 + size;
+	float t2 = t1 + size;
+
+	DC->adjustFrom640( &x, &y, &w, &h );
+	DC->drawStretchPic( x, y, w, h, s1, t1, s2, t2, DC->charmapShader );
+}
+
 void UI_CycleTextList( configData_t *configData ) {
 	char	 buffer[1024];
 	char	*p, *pos[2];
@@ -2379,227 +2781,247 @@ void UI_CycleTextList( configData_t *configData ) {
 }
 
 qboolean Item_ListBox_HandleKey( itemDef_t *item, int key, qboolean down, qboolean force ) {
-	listBoxDef_t *listPtr = ( listBoxDef_t * )item->typeData;
-	int			  count	  = DC->feederCount( item->special, item );
+	listBoxDef_t *listPtr;
+	int			  count;
 	int			  max, viewmax;
+	qboolean	  mouseKey;
 
-	if ( force || ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) &&
-					item->window.flags & WINDOW_HASFOCUS ) ) {
-		max		= Item_ListBox_MaxScroll( item );
-		viewmax = ( item->window.rect.h / listPtr->elementHeight );
-		if ( key == K_UPARROW || key == K_KP_UPARROW ) {
-			if ( !listPtr->notselectable ) {
-				listPtr->cursorPos--;
-				if ( listPtr->cursorPos < 0 ) {
-					listPtr->cursorPos = 0;
-				}
-				if ( listPtr->cursorPos < listPtr->startPos ) {
-					listPtr->startPos = listPtr->cursorPos;
-				}
-				if ( listPtr->cursorPos >= listPtr->startPos + viewmax ) {
-					listPtr->startPos = listPtr->cursorPos - viewmax + 1;
-				}
-				item->cursorPos = listPtr->cursorPos;
-				DC->feederSelection( item->special, item->cursorPos );
-			} else {
-				listPtr->startPos--;
-				if ( listPtr->startPos < 0 ) {
-					listPtr->startPos = 0;
-				}
-			}
-			return qtrue;
+	if ( !item || !( listPtr = ( listBoxDef_t * )item->typeData ) ) {
+		return qfalse;
+	}
+
+	count = DC->feederCount( item->special, item );
+	if ( count <= 0 ) {
+		return qfalse;
+	}
+
+	mouseKey = ( key == K_MOUSE1 || key == K_MOUSE2 );
+	if ( !force ) {
+		if ( !( item->window.flags & WINDOW_HASFOCUS ) ) {
+			return qfalse;
 		}
-		if ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) {
-			if ( !listPtr->notselectable ) {
-				listPtr->cursorPos++;
-				if ( listPtr->cursorPos < listPtr->startPos ) {
-					listPtr->startPos = listPtr->cursorPos;
-				}
-				if ( listPtr->cursorPos >= count ) {
-					listPtr->cursorPos = count - 1;
-				}
-				if ( listPtr->cursorPos >= listPtr->startPos + viewmax ) {
-					listPtr->startPos = listPtr->cursorPos - viewmax + 1;
-				}
-				item->cursorPos = listPtr->cursorPos;
-				DC->feederSelection( item->special, item->cursorPos );
-			} else {
-				listPtr->startPos++;
-				if ( listPtr->startPos > max ) {
-					listPtr->startPos = max;
-				}
-			}
-			return qtrue;
+		// Keyboard input is valid whenever the item has focus; only mouse
+		// clicks need to be inside the listbox.
+		if ( mouseKey && !Rect_ContainsPoint( &item->window.rect, DC->cursor.virtX, DC->cursor.virtY ) ) {
+			return qfalse;
 		}
-		// mouse hit
-		if ( key == K_MOUSE1 || key == K_MOUSE2 ) {
-			Item_ListBox_MouseEnter( item, DC->cursorx, DC->cursory, qtrue );
-			if ( item->window.flags & WINDOW_LB_LEFTARROW ) {
-				listPtr->startPos--;
-				if ( listPtr->startPos < 0 ) {
-					listPtr->startPos = 0;
-				}
-			} else if ( item->window.flags & WINDOW_LB_RIGHTARROW ) {
-				// one down
-				listPtr->startPos++;
-				if ( listPtr->startPos > max ) {
-					listPtr->startPos = max;
-				}
-			} else if ( item->window.flags & WINDOW_LB_PGUP ) {
-				// page up
-				listPtr->startPos -= viewmax;
-				if ( listPtr->startPos < 0 ) {
-					listPtr->startPos = 0;
-				}
-			} else if ( item->window.flags & WINDOW_LB_PGDN ) {
-				// page down
-				listPtr->startPos += viewmax;
-				if ( listPtr->startPos > max ) {
-					listPtr->startPos = max;
-				}
-			} else if ( item->window.flags & WINDOW_LB_THUMB ) {
-				// Display_SetCaptureItem(item);
-			} else {
-				int i;
+	}
 
-				// Arnout: can't select something that doesn't exist
-				if ( listPtr->cursorPos >= count ) {
-					listPtr->cursorPos = count - 1;
-				}
+	Item_ListBox_ClampState( item, count );
+	max		= Item_ListBox_MaxScroll( item );
+	viewmax = Item_ListBox_ViewRows( item, listPtr );
 
-				// select an item
-				if ( item->cursorPos == listPtr->cursorPos && DC->realTime < lastListBoxClickTime &&
-					 listPtr->doubleClick ) {
-					Item_RunScript( item, listPtr->doubleClick );
-				}
-				lastListBoxClickTime = DC->realTime + DOUBLE_CLICK_DELAY;
+	if ( key == K_MWHEELUP || key == K_MWHEELDOWN ) {
+		int scroll = viewmax < 6 ? 1 : 3;
+		Item_ListBox_Scroll( item, ( key == K_MWHEELUP ) ? -scroll : scroll );
+		return qtrue;
+	}
 
-				if ( listPtr->elementStyle == LISTBOX_MULTI_CONTROLS ) {
-					configData_t *configData = DC->feederItemInfo( item->special, listPtr->cursorPos, item );
-					if ( configData ) {
+	if ( key == K_UPARROW || key == K_KP_UPARROW ) {
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos--;
+			if ( listPtr->cursorPos < 0 ) {
+				listPtr->cursorPos = 0;
+			}
+			item->cursorPos = listPtr->cursorPos;
+			Item_ListBox_EnsureVisible( item );
+			DC->feederSelection( item->special, item->cursorPos );
+		} else {
+			listPtr->startPos--;
+			if ( listPtr->startPos < 0 ) {
+				listPtr->startPos = 0;
+			}
+		}
+		return qtrue;
+	}
+	if ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) {
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos++;
+			if ( listPtr->cursorPos >= count ) {
+				listPtr->cursorPos = count - 1;
+			}
+			item->cursorPos = listPtr->cursorPos;
+			Item_ListBox_EnsureVisible( item );
+			DC->feederSelection( item->special, item->cursorPos );
+		} else {
+			listPtr->startPos++;
+			if ( listPtr->startPos > max ) {
+				listPtr->startPos = max;
+			}
+		}
+		return qtrue;
+	}
+	// mouse hit
+	if ( mouseKey ) {
+		Item_ListBox_MouseEnter( item, DC->cursor.virtX, DC->cursor.virtY, qtrue );
 
-						for ( i = 0; i < listPtr->numColumns; i++ ) {
-							int x1 = ( item->window.rect.x + listPtr->columnInfo[i].pos );
+		if ( item->window.flags & WINDOW_LB_LEFTARROW ) {
+			listPtr->startPos--;
+			if ( listPtr->startPos < 0 ) {
+				listPtr->startPos = 0;
+			}
+		} else if ( item->window.flags & WINDOW_LB_RIGHTARROW ) {
+			// one down
+			listPtr->startPos++;
+			if ( listPtr->startPos > max ) {
+				listPtr->startPos = max;
+			}
+		} else if ( item->window.flags & WINDOW_LB_PGUP ) {
+			// page up
+			listPtr->startPos -= viewmax;
+			if ( listPtr->startPos < 0 ) {
+				listPtr->startPos = 0;
+			}
+		} else if ( item->window.flags & WINDOW_LB_PGDN ) {
+			// page down
+			listPtr->startPos += viewmax;
+			if ( listPtr->startPos > max ) {
+				listPtr->startPos = max;
+			}
+		} else if ( item->window.flags & WINDOW_LB_THUMB ) {
+			// Display_SetCaptureItem(item);
+		} else {
+			int i;
 
-							if ( DC->cursorx > x1 && DC->cursorx <= ( x1 + listPtr->columnInfo[i].width ) ) {
+			// Arnout: can't select something that doesn't exist
+			if ( listPtr->cursorPos < 0 ) {
+				listPtr->cursorPos = 0;
+			} else if ( listPtr->cursorPos >= count ) {
+				listPtr->cursorPos = count - 1;
+			}
 
-								if ( configData->type == CONFIG_TYPE_SLIDER ) {
-									if ( i >= 1 ) {
-										itemDef_t	   slider;
-										editFieldDef_t range;
+			// select an item
+			if ( item->cursorPos == listPtr->cursorPos && DC->realTime < lastListBoxClickTime &&
+				 listPtr->doubleClick ) {
+				Item_RunScript( item, listPtr->doubleClick );
+			}
+			lastListBoxClickTime = DC->realTime + DOUBLE_CLICK_DELAY;
 
-										memset( &slider, 0, sizeof( itemDef_t ) );
+			if ( listPtr->elementStyle == LISTBOX_MULTI_CONTROLS ) {
+				configData_t *configData = DC->feederItemInfo( item->special, listPtr->cursorPos, item );
+				if ( configData ) {
 
-										slider.parent		= item->parent;
-										slider.cvar			= configData->command;
-										slider.window.flags = WINDOW_HASFOCUS;
+					for ( i = 0; i < listPtr->numColumns; i++ ) {
+						int x1 = ( item->window.rect.x + listPtr->columnInfo[i].pos );
 
-										slider.window.rect.x = item->window.rect.x + listPtr->columnInfo[1].pos + 8;
-										slider.window.rect.y =
-											item->window.rect.y + 4 +
-											( listPtr->cursorPos - listPtr->startPos ) * listPtr->elementHeight;
-										slider.window.rect.w = SLIDER_WIDTH + SLIDER_END_WIDTH + SLIDER_END_WIDTH;
-										slider.window.rect.h = listPtr->elementHeight;
+						if ( DC->cursor.virtX > x1 && DC->cursor.virtX <= ( x1 + listPtr->columnInfo[i].width ) ) {
 
-										range.minVal = configData->primary;
-										range.maxVal = configData->secondary;
-										range.scale	 = 1.0;
+							if ( configData->type == CONFIG_TYPE_SLIDER ) {
+								if ( i >= 1 ) {
+									itemDef_t	   slider;
+									editFieldDef_t range;
 
-										slider.typeData = ( void * )&range;
+									memset( &slider, 0, sizeof( itemDef_t ) );
 
-										Item_Slider_HandleKey( &slider, key, down, configData->scale );
+									slider.parent		= item->parent;
+									slider.cvar			= configData->command;
+									slider.window.flags = WINDOW_HASFOCUS;
 
-										configData->value = DC->getCVarValue( configData->command );
-									}
-								} else if ( configData->type == CONFIG_TYPE_YESNO ) {
-									if ( i == 1 ) {
-										configData->value = !configData->value;
-									}
-								} else if ( configData->type == CONFIG_TYPE_FLOATLIST ) {
-									if ( i == 1 ) {
-										UI_CycleFloatList( configData );
-									}
-								} else if ( configData->type == CONFIG_TYPE_TEXTLIST ) {
-									if ( i == 1 ) {
-										UI_CycleTextList( configData );
-									}
+									slider.window.rect.x = item->window.rect.x + listPtr->columnInfo[1].pos + 8;
+									slider.window.rect.y =
+										item->window.rect.y + 4 +
+										( listPtr->cursorPos - listPtr->startPos ) * listPtr->elementHeight;
+									slider.window.rect.w = SLIDER_WIDTH + SLIDER_END_WIDTH + SLIDER_END_WIDTH;
+									slider.window.rect.h = listPtr->elementHeight;
+
+									range.minVal = configData->primary;
+									range.maxVal = configData->secondary;
+									range.scale	 = 1.0;
+
+									slider.typeData = ( void * )&range;
+
+									Item_Slider_HandleKey( &slider, key, down, configData->scale );
+
+									configData->value = DC->getCVarValue( configData->command );
+								}
+							} else if ( configData->type == CONFIG_TYPE_YESNO ) {
+								if ( i == 1 ) {
+									configData->value = !configData->value;
+								}
+							} else if ( configData->type == CONFIG_TYPE_FLOATLIST ) {
+								if ( i == 1 ) {
+									UI_CycleFloatList( configData );
+								}
+							} else if ( configData->type == CONFIG_TYPE_TEXTLIST ) {
+								if ( i == 1 ) {
+									UI_CycleTextList( configData );
 								}
 							}
 						}
 					}
 				}
+			}
 
-				if ( item->cursorPos != listPtr->cursorPos ) {
-					item->cursorPos = listPtr->cursorPos;
-					DC->feederSelection( item->special, item->cursorPos );
-				}
-			}
-			return qtrue;
-		}
-		if ( key == K_HOME || key == K_KP_HOME ) {
-			// home
-			listPtr->startPos = 0;
-			return qtrue;
-		}
-		if ( key == K_END || key == K_KP_END ) {
-			// end
-			listPtr->startPos = max;
-			return qtrue;
-		}
-		if ( key == K_PGUP || key == K_KP_PGUP ) {
-			// page up
-			if ( !listPtr->notselectable ) {
-				listPtr->cursorPos -= viewmax;
-				if ( listPtr->cursorPos < 0 ) {
-					listPtr->cursorPos = 0;
-				}
-				if ( listPtr->cursorPos < listPtr->startPos ) {
-					listPtr->startPos = listPtr->cursorPos;
-				}
-				if ( listPtr->cursorPos >= listPtr->startPos + viewmax ) {
-					listPtr->startPos = listPtr->cursorPos - viewmax + 1;
-				}
+			if ( item->cursorPos != listPtr->cursorPos ) {
 				item->cursorPos = listPtr->cursorPos;
 				DC->feederSelection( item->special, item->cursorPos );
-			} else {
-				listPtr->startPos -= viewmax;
-				if ( listPtr->startPos < 0 ) {
-					listPtr->startPos = 0;
-				}
 			}
-			return qtrue;
 		}
-		if ( key == K_PGDN || key == K_KP_PGDN ) {
-			// page down
-			if ( !listPtr->notselectable ) {
-				listPtr->cursorPos += viewmax;
-				if ( listPtr->cursorPos < listPtr->startPos ) {
-					listPtr->startPos = listPtr->cursorPos;
-				}
-				if ( listPtr->cursorPos >= count ) {
-					listPtr->cursorPos = count - 1;
-				}
-				if ( listPtr->cursorPos >= listPtr->startPos + viewmax ) {
-					listPtr->startPos = listPtr->cursorPos - viewmax + 1;
-				}
-				item->cursorPos = listPtr->cursorPos;
-				DC->feederSelection( item->special, item->cursorPos );
-			} else {
-				listPtr->startPos += viewmax;
-				if ( listPtr->startPos > max ) {
-					listPtr->startPos = max;
-				}
+		return qtrue;
+	}
+	if ( key == K_HOME || key == K_KP_HOME ) {
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos = 0;
+			item->cursorPos	   = 0;
+			DC->feederSelection( item->special, item->cursorPos );
+		}
+		listPtr->startPos = 0;
+		return qtrue;
+	}
+	if ( key == K_END || key == K_KP_END ) {
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos = count - 1;
+			item->cursorPos	   = listPtr->cursorPos;
+			DC->feederSelection( item->special, item->cursorPos );
+		}
+		listPtr->startPos = max;
+		return qtrue;
+	}
+	if ( key == K_PGUP || key == K_KP_PGUP ) {
+		// page up
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos -= viewmax;
+			if ( listPtr->cursorPos < 0 ) {
+				listPtr->cursorPos = 0;
 			}
-			return qtrue;
+			item->cursorPos = listPtr->cursorPos;
+			Item_ListBox_EnsureVisible( item );
+			DC->feederSelection( item->special, item->cursorPos );
+		} else {
+			listPtr->startPos -= viewmax;
+			if ( listPtr->startPos < 0 ) {
+				listPtr->startPos = 0;
+			}
 		}
+		return qtrue;
+	}
+	if ( key == K_PGDN || key == K_KP_PGDN ) {
+		// page down
+		if ( !listPtr->notselectable ) {
+			listPtr->cursorPos += viewmax;
+			if ( listPtr->cursorPos >= count ) {
+				listPtr->cursorPos = count - 1;
+			}
+			item->cursorPos = listPtr->cursorPos;
+			Item_ListBox_EnsureVisible( item );
+			DC->feederSelection( item->special, item->cursorPos );
+		} else {
+			listPtr->startPos += viewmax;
+			if ( listPtr->startPos > max ) {
+				listPtr->startPos = max;
+			}
+		}
+		return qtrue;
 	}
 	return qfalse;
 }
 
 qboolean Item_CheckBox_HandleKey( itemDef_t *item, int key ) {
-	if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) &&
-		 ( item->window.flags & WINDOW_HASFOCUS ) && item->cvar ) {
-		if ( key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 ) {
+	qboolean mouseKey = ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 );
+
+	if ( ( item->window.flags & WINDOW_HASFOCUS ) && item->cvar &&
+		 ( !mouseKey || Rect_ContainsPoint( &item->window.rect, DC->cursor.virtX, DC->cursor.virtY ) ) ) {
+		if ( key == K_MOUSE1 || key == K_ENTER || key == K_SPACE || key == K_MOUSE2 || key == K_MOUSE3 ) {
 			// ATVI Wolfenstein Misc #462
 			// added the flag to toggle via action script only
 			//			if( !(item->cvarFlags & CVAR_NOTOGGLE) ) {
@@ -2620,9 +3042,11 @@ qboolean Item_CheckBox_HandleKey( itemDef_t *item, int key ) {
 }
 
 qboolean Item_YesNo_HandleKey( itemDef_t *item, int key ) {
-	if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) &&
-		 ( item->window.flags & WINDOW_HASFOCUS ) && item->cvar ) {
-		if ( key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 ) {
+	qboolean mouseKey = ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 );
+
+	if ( ( item->window.flags & WINDOW_HASFOCUS ) && item->cvar &&
+		 ( !mouseKey || Rect_ContainsPoint( &item->window.rect, DC->cursor.virtX, DC->cursor.virtY ) ) ) {
+		if ( key == K_MOUSE1 || key == K_ENTER || key == K_SPACE || key == K_MOUSE2 || key == K_MOUSE3 ) {
 			DC->setCVar( item->cvar, va( "%i", !DC->getCVarValue( item->cvar ) ) );
 			return qtrue;
 		}
@@ -2695,13 +3119,18 @@ const char *Item_Multi_Setting( itemDef_t *item ) {
 
 qboolean Item_Multi_HandleKey( itemDef_t *item, int key ) {
 	multiDef_t *multiPtr = ( multiDef_t * )item->typeData;
+	qboolean	mouseKey = ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 );
+
 	if ( multiPtr ) {
-		if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) &&
+		if ( ( !mouseKey || Rect_ContainsPoint( &item->window.rect, DC->cursor.virtX, DC->cursor.virtY ) ) &&
 			 item->window.flags & WINDOW_HASFOCUS && item->cvar ) {
-			if ( key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3 ) { // step forward
+			if ( key == K_MOUSE1 || key == K_ENTER || key == K_SPACE || key == K_MOUSE2 || key == K_MOUSE3 ) {
 				int current = Item_Multi_FindCvarByValue( item );
 				int max		= Item_Multi_CountSettings( item );
 
+				if ( max <= 0 ) {
+					return qfalse;
+				}
 				if ( key == K_MOUSE2 || key == K_MOUSE3 ) {
 					current--; // step back
 				} else {
@@ -2762,15 +3191,28 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 	char			buff[1024];
 	int				len;
 	itemDef_t	   *newItem = NULL;
-	editFieldDef_t *editPtr = ( editFieldDef_t * )item->typeData;
+	editFieldDef_t *editPtr;
+
+	if ( !item ) {
+		return qfalse;
+	}
+	editPtr = ( editFieldDef_t * )item->typeData;
+	if ( !editPtr ) {
+		return qfalse;
+	}
 
 	if ( item->cvar ) {
 
 		memset( buff, 0, sizeof( buff ) );
 		DC->getCVarString( item->cvar, buff, sizeof( buff ) );
 		len = strlen( buff );
-		if ( editPtr->maxChars && len > editPtr->maxChars ) {
-			len = editPtr->maxChars;
+		if ( len > MAX_EDITFIELD - 1 ) {
+			len		  = MAX_EDITFIELD - 1;
+			buff[len] = '\0';
+		}
+		if ( editPtr->maxChars > 0 && len > editPtr->maxChars ) {
+			len		  = editPtr->maxChars;
+			buff[len] = '\0';
 		}
 
 		// Gordon: make sure our cursorpos doesn't go oob, windows doesn't like negative memory copy operations :)
@@ -2817,17 +3259,22 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			}
 
 			if ( DC->getOverstrikeMode && !DC->getOverstrikeMode() ) {
-				if ( ( len == MAX_EDITFIELD - 1 ) || ( editPtr->maxChars && len >= editPtr->maxChars ) ) {
+				if ( ( len >= MAX_EDITFIELD - 1 ) || ( editPtr->maxChars > 0 && len >= editPtr->maxChars ) ) {
 					return qtrue;
 				}
 				memmove( &buff[item->cursorPos + 1], &buff[item->cursorPos], len + 1 - item->cursorPos );
 			} else {
-				if ( editPtr->maxChars && item->cursorPos >= editPtr->maxChars ) {
+				if ( ( len >= MAX_EDITFIELD - 1 && item->cursorPos >= len ) ||
+					 ( editPtr->maxChars > 0 && item->cursorPos >= editPtr->maxChars ) ) {
 					return qtrue;
 				}
 			}
 
 			buff[item->cursorPos] = key;
+			if ( item->cursorPos >= len ) {
+				buff[item->cursorPos + 1] = '\0';
+			}
+			buff[MAX_EDITFIELD - 1] = '\0';
 
 			DC->setCVar( item->cvar, buff );
 
@@ -2900,6 +3347,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			newItem = Menu_SetNextCursorItem( item->parent );
 			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
 				g_editItem = newItem;
+			} else {
+				g_editingField = qfalse;
+				g_editItem	   = NULL;
 			}
 		}
 
@@ -2907,6 +3357,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			newItem = Menu_SetPrevCursorItem( item->parent );
 			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
 				g_editItem = newItem;
+			} else {
+				g_editingField = qfalse;
+				g_editItem	   = NULL;
 			}
 		}
 
@@ -2926,11 +3379,23 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 
 static void Scroll_ListBox_AutoFunc( void *p ) {
 	scrollInfo_t *si = ( scrollInfo_t * )p;
+	listBoxDef_t *listPtr;
+
+	if ( !si || !si->item || !( listPtr = ( listBoxDef_t * )si->item->typeData ) ) {
+		return;
+	}
 	if ( DC->realTime > si->nextScrollTime ) {
-		// need to scroll which is done by simulating a click to the item
-		// this is done a bit sideways as the autoscroll "knows" that the item is a listbox
-		// so it calls it directly
-		Item_ListBox_HandleKey( si->item, si->scrollKey, qtrue, qfalse );
+		int max = Item_ListBox_MaxScroll( si->item );
+		if ( max < 0 ) {
+			max = 0;
+		}
+		if ( si->scrollDir ) {
+			if ( listPtr->startPos > 0 ) {
+				listPtr->startPos--;
+			}
+		} else if ( listPtr->startPos < max ) {
+			listPtr->startPos++;
+		}
 		si->nextScrollTime = DC->realTime + si->adjustValue;
 	}
 
@@ -2947,68 +3412,40 @@ static void Scroll_ListBox_ThumbFunc( void *p ) {
 	rectDef_t	  r;
 	int			  pos, max;
 
+	if ( !si || !si->item ) {
+		return;
+	}
 	listBoxDef_t *listPtr = ( listBoxDef_t * )si->item->typeData;
-	/*	if (si->item->window.flags & WINDOW_HORIZONTAL) {
-			if (DC->cursorx == si->xStart) {
-				return;
-			}
-			r.x = si->item->window.rect.x + SCROLLBAR_SIZE + 1;
-			r.y = si->item->window.rect.y + si->item->window.rect.h - SCROLLBAR_SIZE - 1;
-			r.h = SCROLLBAR_SIZE;
-			r.w = si->item->window.rect.w - (SCROLLBAR_SIZE*2) - 2;
-			max = Item_ListBox_MaxScroll(si->item);
-			//
-			pos = (DC->cursorx - r.x - SCROLLBAR_SIZE/2) * max / (r.w - SCROLLBAR_SIZE);
-			if (pos < 0) {
-				pos = 0;
-			}
-			else if (pos > max) {
-				pos = max;
-			}
-			listPtr->startPos = pos;
-			si->xStart = DC->cursorx;
-		}
-		else */
-	if ( DC->cursory != si->yStart ) {
+	if ( !listPtr || DC->cursor.virtY == si->yStart ) {
+		return;
+	}
 
-		r.x = si->item->window.rect.x + si->item->window.rect.w - SCROLLBAR_SIZE - 1;
-		r.y = si->item->window.rect.y + SCROLLBAR_SIZE + 1;
-		r.h = si->item->window.rect.h - ( SCROLLBAR_SIZE * 2 ) - 2;
-		r.w = SCROLLBAR_SIZE;
-		max = Item_ListBox_MaxScroll( si->item );
-		//
-		pos = ( DC->cursory - r.y - SCROLLBAR_SIZE / 2 ) * max / ( r.h - SCROLLBAR_SIZE );
+	r.x = si->item->window.rect.x + si->item->window.rect.w - SCROLLBAR_SIZE - 1;
+	r.y = si->item->window.rect.y + SCROLLBAR_SIZE + 1;
+	r.h = si->item->window.rect.h - ( SCROLLBAR_SIZE * 2 ) - 2;
+	r.w = SCROLLBAR_SIZE;
+	max = Item_ListBox_MaxScroll( si->item );
+	if ( max > 0 && r.h > SCROLLBAR_SIZE ) {
+		float denom = ( float )( r.h - SCROLLBAR_SIZE );
+		pos			= ( int )( ( DC->cursor.virtY - r.y - SCROLLBAR_SIZE / 2 ) * max / denom );
 		if ( pos < 0 ) {
 			pos = 0;
 		} else if ( pos > max ) {
 			pos = max;
 		}
 		listPtr->startPos = pos;
-		si->yStart		  = DC->cursory;
 	}
-
-	if ( DC->realTime > si->nextScrollTime ) {
-		// need to scroll which is done by simulating a click to the item
-		// this is done a bit sideways as the autoscroll "knows" that the item is a listbox
-		// so it calls it directly
-		// Arnout: clear doubleclicktime though!
-		lastListBoxClickTime = 0;
-		Item_ListBox_HandleKey( si->item, si->scrollKey, qtrue, qfalse );
-		si->nextScrollTime = DC->realTime + si->adjustValue;
-	}
-
-	if ( DC->realTime > si->nextAdjustTime ) {
-		si->nextAdjustTime = DC->realTime + SCROLL_TIME_ADJUST;
-		if ( si->adjustValue > SCROLL_TIME_FLOOR ) {
-			si->adjustValue -= SCROLL_TIME_ADJUSTOFFSET;
-		}
-	}
+	si->yStart = DC->cursor.virtY;
 }
 
 static void Scroll_Slider_ThumbFunc( void *p ) {
 	float			x, value, cursorx, myscale;
-	scrollInfo_t   *si		= ( scrollInfo_t * )p;
-	editFieldDef_t *editDef = si->item->typeData;
+	scrollInfo_t   *si = ( scrollInfo_t * )p;
+	editFieldDef_t *editDef;
+
+	if ( !si || !si->item || !si->item->cvar || !( editDef = ( editFieldDef_t * )si->item->typeData ) ) {
+		return;
+	}
 
 	if ( si->item->text ) {
 		x = si->item->textRect.x + si->item->textRect.w + 8;
@@ -3018,7 +3455,7 @@ static void Scroll_Slider_ThumbFunc( void *p ) {
 
 	x += SLIDER_END_WIDTH;
 
-	cursorx = DC->cursorx;
+	cursorx = ( float )DC->cursor.virtX;
 
 	if ( cursorx < x ) {
 		cursorx = x;
@@ -3027,7 +3464,7 @@ static void Scroll_Slider_ThumbFunc( void *p ) {
 	}
 
 	myscale = 1.0;
-	if ( editDef->scale != 1 ) {
+	if ( editDef->scale != 1 && editDef->scale != 0 ) {
 		myscale = editDef->scale;
 	}
 
@@ -3036,46 +3473,19 @@ static void Scroll_Slider_ThumbFunc( void *p ) {
 	value *= ( editDef->maxVal - editDef->minVal );
 	value += editDef->minVal;
 	DC->setCVar( si->item->cvar, va( "%f", value / myscale ) );
-
-	/*
-					rectDef_t testRect;
-					width = SLIDER_WIDTH;
-					if (item->text) {
-						x = item->textRect.x + item->textRect.w + 8;
-					} else {
-						x = item->window.rect.x;
-					}
-
-					x += SLIDER_END_WIDTH;
-					testRect = item->window.rect;
-	//				testRect.x = x + SLIDER_END_WIDTH;
-	//				testRect.w = SLIDER_WIDTH;
-					//DC->Print("slider x: %f\n", testRect.x);
-					//DC->Print("slider w: %f\n", testRect.w);
-					if (Rect_ContainsPoint(&testRect, DC->cursorx, DC->cursory)) {
-						work = DC->cursorx - x;
-						value = work / width;
-						if(value > 1.0f)
-							value = 1.0f;
-						if(value < 0.0f)
-							value = 0.0f;
-						value *= (editDef->maxVal - editDef->minVal);
-						value += editDef->minVal;
-						DC->setCVar(item->cvar, va("%f", value / scale));
-						DC->Print("Setting slider val to %f\n", value);
-						return qtrue;
-					}
-	*/
 }
 
 void Item_StartCapture( itemDef_t *item, int key ) {
-	int flags;
-	switch ( item->type ) {
-		case ITEM_TYPE_EDITFIELD:
-		case ITEM_TYPE_NUMERICFIELD:
+	int			flags;
+	const float cursorX = ( float )DC->cursor.virtX;
+	const float cursorY = ( float )DC->cursor.virtY;
 
+	if ( !item ) {
+		return;
+	}
+	switch ( item->type ) {
 		case ITEM_TYPE_LISTBOX: {
-			flags = Item_ListBox_OverLB( item, DC->cursorx, DC->cursory );
+			flags = Item_ListBox_OverLB( item, cursorX, cursorY );
 			if ( flags & ( WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW ) ) {
 				scrollInfo.nextScrollTime = DC->realTime + SCROLL_TIME_START;
 				scrollInfo.nextAdjustTime = DC->realTime + SCROLL_TIME_ADJUST;
@@ -3083,30 +3493,35 @@ void Item_StartCapture( itemDef_t *item, int key ) {
 				scrollInfo.scrollKey	  = key;
 				scrollInfo.scrollDir	  = ( flags & WINDOW_LB_LEFTARROW ) ? qtrue : qfalse;
 				scrollInfo.item			  = item;
+				scrollInfo.draggingThumb  = qfalse;
 				captureData				  = &scrollInfo;
 				captureFunc				  = &Scroll_ListBox_AutoFunc;
 				itemCapture				  = item;
 			} else if ( flags & WINDOW_LB_THUMB ) {
-				scrollInfo.scrollKey = key;
-				scrollInfo.item		 = item;
-				scrollInfo.xStart	 = DC->cursorx;
-				scrollInfo.yStart	 = DC->cursory;
-				captureData			 = &scrollInfo;
-				captureFunc			 = &Scroll_ListBox_ThumbFunc;
-				itemCapture			 = item;
+				// Arnout: clear doubleclicktime though!
+				lastListBoxClickTime	 = 0;
+				scrollInfo.scrollKey	 = key;
+				scrollInfo.item			 = item;
+				scrollInfo.xStart		 = cursorX;
+				scrollInfo.yStart		 = cursorY;
+				scrollInfo.draggingThumb = qtrue;
+				captureData				 = &scrollInfo;
+				captureFunc				 = &Scroll_ListBox_ThumbFunc;
+				itemCapture				 = item;
 			}
 			break;
 		}
 		case ITEM_TYPE_SLIDER: {
-			flags = Item_Slider_OverSlider( item, DC->cursorx, DC->cursory );
+			flags = Item_Slider_OverSlider( item, cursorX, cursorY );
 			if ( flags & WINDOW_LB_THUMB ) {
-				scrollInfo.scrollKey = key;
-				scrollInfo.item		 = item;
-				scrollInfo.xStart	 = DC->cursorx;
-				scrollInfo.yStart	 = DC->cursory;
-				captureData			 = &scrollInfo;
-				captureFunc			 = &Scroll_Slider_ThumbFunc;
-				itemCapture			 = item;
+				scrollInfo.scrollKey	 = key;
+				scrollInfo.item			 = item;
+				scrollInfo.xStart		 = cursorX;
+				scrollInfo.yStart		 = cursorY;
+				scrollInfo.draggingThumb = qfalse;
+				captureData				 = &scrollInfo;
+				captureFunc				 = &Scroll_Slider_ThumbFunc;
+				itemCapture				 = item;
 			}
 			break;
 		}
@@ -3119,9 +3534,7 @@ qboolean Item_HandleKey( itemDef_t *item, int key, qboolean down ) {
 
 	if ( itemCapture ) {
 		Item_StopCapture( itemCapture );
-		itemCapture = NULL;
-		captureFunc = NULL;
-		captureData = NULL;
+		Item_ResetCapture();
 	} else {
 		if ( down && ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) ) {
 			Item_StartCapture( item, key );
@@ -3129,6 +3542,9 @@ qboolean Item_HandleKey( itemDef_t *item, int key, qboolean down ) {
 	}
 
 	if ( !down ) {
+		return qfalse;
+	}
+	if ( !item ) {
 		return qfalse;
 	}
 
@@ -3189,17 +3605,18 @@ itemDef_t *Menu_SetPrevCursorItem( menuDef_t *menu ) {
 	while ( menu->cursorItem > -1 ) {
 
 		menu->cursorItem--;
-		if ( menu->cursorItem < 0 ) {
-			// djbob
-			if ( wrapped ) {
-				break; // 1 item menu would break before....
-			}
-
+		if ( menu->cursorItem < 0 && !wrapped ) {
 			wrapped			 = qtrue;
 			menu->cursorItem = menu->itemCount - 1;
 		}
+		// NERVE - SMF
+		if ( menu->cursorItem < 0 ) {
+			menu->cursorItem = oldCursor;
+			return NULL;
+		}
+		// -NERVE - SMF
 
-		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursorx, DC->cursory ) ) {
+		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursor.virtX, DC->cursor.virtY ) ) {
 			Menu_HandleMouseMove( menu, menu->items[menu->cursorItem]->window.rect.x + 1,
 								  menu->items[menu->cursorItem]->window.rect.y + 1 );
 			return menu->items[menu->cursorItem];
@@ -3231,7 +3648,7 @@ itemDef_t *Menu_SetNextCursorItem( menuDef_t *menu ) {
 			menu->cursorItem = 0;
 		}
 
-		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursorx, DC->cursory ) ) {
+		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursor.virtX, DC->cursor.virtY ) ) {
 			Menu_HandleMouseMove( menu, menu->items[menu->cursorItem]->window.rect.x + 1,
 								  menu->items[menu->cursorItem]->window.rect.y + 1 );
 			return menu->items[menu->cursorItem];
@@ -3273,7 +3690,7 @@ void Menus_Activate( menuDef_t *menu ) {
 	int i;
 	int vis;
 	for ( i = 0; i < menuCount; i++ ) {
-		Menus[i].window.flags &= ~WINDOW_HASFOCUS;
+		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_MOUSEOVER );
 	}
 
 	vis = menu->window.flags & WINDOW_VISIBLE;
@@ -3313,14 +3730,14 @@ void Menus_HandleOOBClick( menuDef_t *menu, int key, qboolean down ) {
 			itemDef_t it;
 
 			Menu_RunCloseScript( menu );
-			menu->window.flags &= ~( WINDOW_HASFOCUS | WINDOW_VISIBLE );
+			menu->window.flags &= ~( WINDOW_HASFOCUS | WINDOW_VISIBLE | WINDOW_MOUSEOVER );
 
 			it.parent = menu;
 			Item_RunScript( &it, menu->onOOBClick );
 		}
 
 		for ( i = 0; i < menuCount; i++ ) {
-			if ( Menu_OverActiveItem( &Menus[i], DC->cursorx, DC->cursory ) ) {
+			if ( Menu_OverActiveItem( &Menus[i], DC->cursor.virtX, DC->cursor.virtY ) ) {
 				// RR2DO2: don't close windows that marked as keep open on focus lost
 				if ( !( menu->window.flags & WINDOW_KEEPOPENONFOCUSLOST ) ) {
 					Menu_RunCloseScript( menu );
@@ -3328,7 +3745,7 @@ void Menus_HandleOOBClick( menuDef_t *menu, int key, qboolean down ) {
 				}
 				menu->window.flags &= ~WINDOW_HASFOCUS;
 				Menus_Activate( &Menus[i] );
-				Menu_HandleMouseMove( &Menus[i], DC->cursorx, DC->cursory );
+				Menu_HandleMouseMove( &Menus[i], DC->cursor.virtX, DC->cursor.virtY );
 				Menu_HandleKey( &Menus[i], key, down );
 				return;
 			}
@@ -3356,13 +3773,14 @@ static rectDef_t *Item_CorrectedTextRect( itemDef_t *item ) {
 }
 
 void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
-	int		   i;
-	itemDef_t *item		 = NULL;
-	itemDef_t *wheelitem = NULL;
-	qboolean   inHandler = qfalse;
+	int				i;
+	itemDef_t	   *item	  = NULL;
+	itemDef_t	   *wheelitem = NULL;
+	static qboolean inHandler = qfalse;
+	const float		cursorX	  = DC->cursor.virtX;
+	const float		cursorY	  = DC->cursor.virtY;
 
-	Menu_HandleMouseMove( menu, DC->cursorx,
-						  DC->cursory ); // NERVE - SMF - fix for focus not resetting on unhidden buttons
+	Menu_HandleMouseMove( menu, cursorX, cursorY ); // NERVE - SMF - fix for focus not resetting on unhidden buttons
 
 	if ( inHandler ) {
 		return;
@@ -3389,8 +3807,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 		} else if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) {
 			g_editingField = qfalse;
 			g_editItem	   = NULL;
-			Display_MouseMove( NULL, DC->cursorx, DC->cursory );
+			Display_MouseMove( NULL, DC->cursor.virtX, DC->cursor.virtY );
 		} else if ( key == K_TAB || key == K_UPARROW || key == K_DOWNARROW ) {
+			inHandler = qfalse;
 			return;
 		}
 	}
@@ -3402,7 +3821,7 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 
 	// see if the mouse is within the window bounds and if so is this a mouse click
 	if ( down && !( menu->window.flags & WINDOW_POPUP ) &&
-		 !Rect_ContainsPoint( &menu->window.rect, DC->cursorx, DC->cursory ) ) {
+		 !Rect_ContainsPoint( &menu->window.rect, cursorX, cursorY ) ) {
 		static qboolean inHandleKey = qfalse;
 		if ( !inHandleKey && ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) ) {
 			inHandleKey = qtrue;
@@ -3478,11 +3897,11 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 		case K_MOUSE2:
 			if ( item && down ) {
 				if ( item->type == ITEM_TYPE_TEXT ) {
-					if ( Rect_ContainsPoint( Item_CorrectedTextRect( item ), DC->cursorx, DC->cursory ) ) {
+					if ( Rect_ContainsPoint( Item_CorrectedTextRect( item ), cursorX, cursorY ) ) {
 						Item_Action( item );
 					}
 				} else if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ) {
-					if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) ) {
+					if ( Rect_ContainsPoint( &item->window.rect, cursorX, cursorY ) ) {
 						item->cursorPos = 0;
 						g_editingField	= qtrue;
 						g_editItem		= item;
@@ -3490,7 +3909,7 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 						//%	DC->setOverstrikeMode(qtrue);
 					}
 				} else {
-					if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) ) {
+					if ( Rect_ContainsPoint( &item->window.rect, cursorX, cursorY ) ) {
 						Item_Action( item );
 					}
 				}
@@ -3537,10 +3956,10 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 			menuDef_t *wheelmenu = NULL;
 			;
 
-			if ( !Rect_ContainsPoint( &menu->window.rect, DC->cursorx, DC->cursory ) ) {
+			if ( !Rect_ContainsPoint( &menu->window.rect, cursorX, cursorY ) ) {
 				// find the menu this key was over
 				for ( i = 0; i < menuCount; i++ ) {
-					if ( Menu_OverActiveItem( &Menus[i], DC->cursorx, DC->cursory ) ) {
+					if ( Menu_OverActiveItem( &Menus[i], cursorX, cursorY ) ) {
 						wheelmenu = &Menus[i];
 						break;
 					}
@@ -3554,31 +3973,16 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 			}
 
 			for ( i = 0; i < wheelmenu->itemCount; i++ ) {
-				if ( Rect_ContainsPoint( &wheelmenu->items[i]->window.rect, DC->cursorx, DC->cursory ) ) {
-					wheelitem = wheelmenu->items[i];
+				itemDef_t *wi = wheelmenu->items[i];
+				if ( !( wi->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) || !IsVisible( wi->window.flags ) ) {
+					continue;
+				}
+				if ( Rect_ContainsPoint( &wi->window.rect, cursorX, cursorY ) ) {
+					wheelitem = wi;
 					if ( wheelitem && wheelitem->type == ITEM_TYPE_LISTBOX ) {
-						listBoxDef_t *listPtr;
-						int			  max = Item_ListBox_MaxScroll( wheelitem );
-						int			  viewmax;
-
-						listPtr = ( listBoxDef_t * )wheelitem->typeData;
-
-						viewmax = ( wheelitem->window.rect.h / listPtr->elementHeight );
-
-						if ( key == K_MWHEELUP ) {
-							int scroll = viewmax < 6 ? 1 : 3;
-							listPtr->startPos -= scroll;
-							if ( listPtr->startPos < 0 ) {
-								listPtr->startPos = 0;
-							}
-						} else {
-							int scroll = viewmax < 6 ? 1 : 3;
-							listPtr->startPos += scroll;
-							if ( listPtr->startPos > max ) {
-								listPtr->startPos = max;
-							}
-						}
-
+						int viewmax = Item_ListBox_ViewRows( wheelitem, ( listBoxDef_t * )wheelitem->typeData );
+						int scroll	= viewmax < 6 ? 1 : 3;
+						Item_ListBox_Scroll( wheelitem, key == K_MWHEELUP ? -scroll : scroll );
 						break;
 					}
 				}
@@ -3958,6 +4362,10 @@ void Item_TextField_Paint( itemDef_t *item ) {
 
 	Item_Text_Paint( item );
 
+	if ( !editPtr ) {
+		return;
+	}
+
 	buff[0] = '\0';
 
 	if ( item->cvar ) {
@@ -3976,11 +4384,14 @@ void Item_TextField_Paint( itemDef_t *item ) {
 		memcpy( &newColor, &item->window.foreColor, sizeof( vec4_t ) );
 	}
 
-	if ( item->textStyle == ITEM_TEXTSTYLE_PAD && editPtr->maxChars ) {
+	if ( item->textStyle == ITEM_TEXTSTYLE_PAD && editPtr->maxChars > 0 ) {
 		int i;
 		int end	  = strlen( buff );
 		int extra = editPtr->maxChars - end;
 
+		if ( extra > ( int )sizeof( buff ) - 1 - end ) {
+			extra = ( int )sizeof( buff ) - 1 - end;
+		}
 		for ( i = 0; i < extra; i++ ) {
 			buff[end++] = '_';
 		}
@@ -4198,7 +4609,7 @@ void Item_Slider_Paint( itemDef_t *item, float scale ) {
 
 	DC->drawHandlePic( x, y, SLIDER_END_WIDTH, SLIDER_HEIGHT, DC->Assets.sliderEndLeft );
 	DC->drawHandlePic( x + SLIDER_END_WIDTH, y, SLIDER_WIDTH, SLIDER_HEIGHT, DC->Assets.sliderBar );
-	DC->drawHandlePic( x + SLIDER_WIDTH /*+ SLIDER_END_WIDTH*/, y, SLIDER_END_WIDTH, SLIDER_HEIGHT,
+	DC->drawHandlePic( x + SLIDER_END_WIDTH + SLIDER_WIDTH, y, SLIDER_END_WIDTH, SLIDER_HEIGHT,
 					   DC->Assets.sliderEndRight );
 
 	x = Item_Slider_ThumbPosition( item, scale );
@@ -4440,7 +4851,16 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 	// elements are enumerated from the DC and either text or image handles are acquired from the DC as well
 	// textscale is used to size the text, textalignx and textaligny are used to size image elements
 	// there is no clipping available so only the last completely visible item is painted
+	if ( !listPtr ) {
+		return;
+	}
 	count = DC->feederCount( item->special, item );
+	if ( count < 0 ) {
+		count = 0;
+	}
+	Item_ListBox_ClampState( item, ( int )count );
+	listPtr->endPos		 = listPtr->startPos;
+	listPtr->drawPadding = 0;
 	// default is vertical if horizontal flag is not here
 
 	/*  Slothy - consider putting a border around usermenu
@@ -4461,15 +4881,14 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 	}
 	*/
 
-	if ( Item_ListBox_MaxScroll( item ) ) {
+	if ( Item_ListBox_MaxScroll( item ) > 0 && item->window.rect.h > SCROLLBAR_SIZE * 2 ) {
 		// draw scrollbar to right side of the window
 		x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE - 1;
 		y = item->window.rect.y + 1;
 		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowUp );
 		y += SCROLLBAR_SIZE - 1;
 
-		listPtr->endPos = listPtr->startPos;
-		size			= item->window.rect.h - ( SCROLLBAR_SIZE * 2 );
+		size = item->window.rect.h - ( SCROLLBAR_SIZE * 2 );
 		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, size + 1, DC->Assets.scrollBar );
 		y += size - 1;
 		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowDown );
@@ -4531,6 +4950,17 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 			int			  j;
 			configData_t *configData = DC->feederItemInfo( item->special, i, item );
 
+			if ( !configData ) {
+				size -= listPtr->elementHeight;
+				if ( size < listPtr->elementHeight ) {
+					listPtr->drawPadding = listPtr->elementHeight - size;
+					break;
+				}
+				listPtr->endPos++;
+				y += listPtr->elementHeight;
+				continue;
+			}
+
 			if ( i == item->cursorPos ) {
 				DC->fillRect( x + 2, y + 2, item->window.rect.w - SCROLLBAR_SIZE - 4, listPtr->elementHeight,
 							  item->window.outlineColor );
@@ -4545,14 +4975,30 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 				editFieldDef_t range;
 
 				switch ( configData->type ) {
-					case CONFIG_TYPE_BIND:
+					case CONFIG_TYPE_BIND: {
 						text = Item_Listbox_FeederTextForControl_Bind( j, configData );
-						DC->drawText( x + 4 + listPtr->columnInfo[j].pos + item->textalignx,
-									  y + listPtr->elementHeight + item->textaligny, item->textscale,
-									  item->window.foreColor, text, 0, listPtr->columnInfo[j].maxChars, item->textStyle,
-									  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
-									  item->textalignment );
-						break;
+						if ( j == 1 || j == 2 ) {
+							int glyph = UI_GlyphForKey( j == 1 ? configData->primary : configData->secondary );
+
+							if ( glyph >= 0 ) {
+								UI_DrawCharmapGlyph( x + 4 + listPtr->columnInfo[j].pos, y, 16, 16, glyph );
+							} else {
+								DC->drawText( x + 4 + listPtr->columnInfo[j].pos + item->textalignx,
+											  y + listPtr->elementHeight + item->textaligny, item->textscale,
+											  item->window.foreColor, text, 0, listPtr->columnInfo[j].maxChars,
+											  item->textStyle,
+											  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+											  item->textalignment );
+							}
+						} else {
+							DC->drawText( x + 4 + listPtr->columnInfo[j].pos + item->textalignx,
+										  y + listPtr->elementHeight + item->textaligny, item->textscale,
+										  item->window.foreColor, text, 0, listPtr->columnInfo[j].maxChars,
+										  item->textStyle,
+										  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+										  item->textalignment );
+						}
+					} break;
 					case CONFIG_TYPE_YESNO:
 						text = Item_Listbox_FeederTextForControl_YesNo( j, configData );
 						DC->drawText( x + 4 + listPtr->columnInfo[j].pos + item->textalignx,
@@ -4953,13 +5399,13 @@ void Item_Paint( itemDef_t *item ) {
 	// paint the rect first..
 	Window_Paint( &item->window, parent->fadeAmount, parent->fadeClamp, parent->fadeCycle );
 
-	/*	if (debugMode) {
-			vec4_t color;
-			rectDef_t *r = Item_CorrectedTextRect(item);
-			color[1] = color[3] = 1;
-			color[0] = color[2] = 0;
-			DC->drawRect(r->x, r->y, r->w, r->h, 1, color);
-		}*/
+	if ( debugMode ) {
+		vec4_t	   color;
+		rectDef_t *r = Item_CorrectedTextRect( item );
+		color[1] = color[3] = 1;
+		color[0] = color[2] = 0;
+		DC->drawRect( r->x, r->y, r->w, r->h, 1, color );
+	}
 
 	// DC->drawRect(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, 1, red);
 
@@ -5078,6 +5524,30 @@ int Menu_GetFeederSelection( menuDef_t *menu, int feeder, const char *name ) {
 	return -1;
 }
 
+static void Item_ListBox_SetSelection( itemDef_t *item, int index ) {
+	listBoxDef_t *listPtr;
+	int			  count;
+
+	if ( !item || !( listPtr = ( listBoxDef_t * )item->typeData ) ) {
+		return;
+	}
+	count = DC->feederCount( item->special, item );
+	if ( count <= 0 ) {
+		listPtr->cursorPos = 0;
+		listPtr->startPos  = 0;
+		item->cursorPos	   = 0;
+		return;
+	}
+	if ( index < 0 ) {
+		index = 0;
+	} else if ( index >= count ) {
+		index = count - 1;
+	}
+	listPtr->cursorPos = index;
+	item->cursorPos	   = index;
+	Item_ListBox_EnsureVisible( item );
+}
+
 void Menu_SetFeederSelection( menuDef_t *menu, int feeder, int index, const char *name ) {
 	if ( menu == NULL ) {
 		if ( name == NULL ) {
@@ -5092,12 +5562,7 @@ void Menu_SetFeederSelection( menuDef_t *menu, int feeder, int index, const char
 
 		for ( i = 0; i < menu->itemCount; i++ ) {
 			if ( menu->items[i]->special == feeder && menu->items[i]->type == ITEM_TYPE_LISTBOX ) {
-				if ( index == 0 ) {
-					listBoxDef_t *listPtr = ( listBoxDef_t * )menu->items[i]->typeData;
-					listPtr->cursorPos	  = 0;
-					listPtr->startPos	  = 0;
-				}
-				menu->items[i]->cursorPos = index;
+				Item_ListBox_SetSelection( menu->items[i], index );
 				DC->feederSelection( menu->items[i]->special, menu->items[i]->cursorPos );
 				return;
 			}
@@ -5111,7 +5576,7 @@ void Menus_SetFeederSelection( int feeder, int index ) {
 	for ( i = 0; i < menuCount; i++ ) {
 		for ( j = 0; j < Menus[i].itemCount; j++ ) {
 			if ( Menus[i].items[j]->type == ITEM_TYPE_LISTBOX && Menus[i].items[j]->special == feeder ) {
-				Menus[i].items[j]->cursorPos = index;
+				Item_ListBox_SetSelection( Menus[i].items[j], index );
 				return;
 			}
 		}
@@ -5142,9 +5607,9 @@ menuDef_t *Menus_ActivateByName( const char *p ) {
 			if ( openMenuCount < MAX_OPEN_MENUS && focus != NULL ) {
 				menuStack[openMenuCount++] = focus;
 			}
-		} else {
-			Menus[i].window.flags &= ~WINDOW_HASFOCUS;
+			break;
 		}
+		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_MOUSEOVER );
 	}
 	Display_CloseCinematics();
 
@@ -5159,10 +5624,10 @@ void Item_Init( itemDef_t *item ) {
 }
 
 void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) {
-	int		 i, pass;
-	qboolean focusSet = qfalse;
+	int		   i;
+	qboolean   focusSet = qfalse;
+	itemDef_t *item;
 
-	itemDef_t *overItem;
 	if ( menu == NULL ) {
 		return;
 	}
@@ -5180,54 +5645,47 @@ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) {
 		return;
 	}
 
-	// FIXME: this is the whole issue of focus vs. mouse over..
-	// need a better overall solution as i don't like going through everything twice
-	for ( pass = 0; pass < 2; pass++ ) {
-		for ( i = 0; i < menu->itemCount; i++ ) {
-			// turn off focus each item
-			// menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
 
-			if ( !( menu->items[i]->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) ) {
-				continue;
+		if ( !( item->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) || !IsVisible( item->window.flags ) ) {
+			if ( item->window.flags & WINDOW_MOUSEOVER ) {
+				Item_MouseLeave( item );
+				Item_SetMouseOver( item, qfalse );
 			}
+			continue;
+		}
 
-			// items can be enabled and disabled based on cvars
-			if ( menu->items[i]->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) &&
-				 !Item_EnableShowViaCvar( menu->items[i], CVAR_ENABLE ) ) {
-				continue;
+		// items can be enabled and disabled based on cvars
+		if ( item->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) && !Item_EnableShowViaCvar( item, CVAR_ENABLE ) ) {
+			if ( item->window.flags & WINDOW_MOUSEOVER ) {
+				Item_MouseLeave( item );
+				Item_SetMouseOver( item, qfalse );
 			}
+			continue;
+		}
 
-			if ( menu->items[i]->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) &&
-				 !Item_EnableShowViaCvar( menu->items[i], CVAR_SHOW ) ) {
-				continue;
+		if ( item->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( item, CVAR_SHOW ) ) {
+			if ( item->window.flags & WINDOW_MOUSEOVER ) {
+				Item_MouseLeave( item );
+				Item_SetMouseOver( item, qfalse );
 			}
+			continue;
+		}
 
-			if ( Rect_ContainsPoint( &menu->items[i]->window.rect, x, y ) ) {
-				if ( pass == 1 ) {
-					overItem = menu->items[i];
+		if ( Rect_ContainsPoint( &item->window.rect, x, y ) &&
+			 ( item->type != ITEM_TYPE_TEXT || !item->text ||
+			   Rect_ContainsPoint( Item_CorrectedTextRect( item ), x, y ) ) ) {
+			Item_MouseEnter( item, x, y );
 
-					if ( overItem->type == ITEM_TYPE_TEXT && overItem->text ) {
-						if ( !Rect_ContainsPoint( Item_CorrectedTextRect( overItem ), x, y ) ) {
-							continue;
-						}
-					}
-
-					// if we are over an item
-					if ( IsVisible( overItem->window.flags ) ) {
-						// different one
-						Item_MouseEnter( overItem, x, y );
-						// Item_SetMouseOver(overItem, qtrue);
-
-						// if item is not a decoration see if it can take focus
-						if ( !focusSet ) {
-							focusSet = Item_SetFocus( overItem, x, y );
-						}
-					}
-				}
-			} else if ( menu->items[i]->window.flags & WINDOW_MOUSEOVER ) {
-				Item_MouseLeave( menu->items[i] );
-				Item_SetMouseOver( menu->items[i], qfalse );
+			// if item is not a decoration see if it can take focus; keep looking
+			// past decorations so overlapping buttons are still focusable.
+			if ( !focusSet ) {
+				focusSet = Item_SetFocus( item, x, y );
 			}
+		} else if ( item->window.flags & WINDOW_MOUSEOVER ) {
+			Item_MouseLeave( item );
+			Item_SetMouseOver( item, qfalse );
 		}
 	}
 }
@@ -5352,11 +5810,11 @@ void Menu_Paint( menuDef_t *menu, qboolean forcePaint ) {
 					} else {
 						if ( DC->realTime > ttInfo.showtime ) {
 							rectDef_t *r = &item->toolTipData->window.rect;
-							r->x		 = DC->cursorx + 16;
-							if ( ( r->x + r->w ) > 635 ) {
-								r->x = 635 - r->w;
+							r->x		 = DC->cursor.virtX + 16;
+							if ( ( r->x + r->w ) > 635.f ) {
+								r->x = 635.f - r->w;
 							}
-							r->y = DC->cursory + 16;
+							r->y = DC->cursor.virtY + 16;
 							Item_Paint( item->toolTipData );
 						}
 					}
@@ -5373,12 +5831,12 @@ void Menu_Paint( menuDef_t *menu, qboolean forcePaint ) {
 		*item->toolTipData->text ) Item_Paint( item->toolTipData );
 	*/
 
-	/*	if (debugMode) {
-			vec4_t color;
-			color[0] = color[2] = color[3] = 1;
-			color[1] = 0;
-			DC->drawRect(menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h, 1, color);
-		}*/
+	if ( debugMode ) {
+		vec4_t color;
+		color[0] = color[2] = color[3] = 1;
+		color[1]					   = 0;
+		DC->drawRect( menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h, 1, color );
+	}
 }
 
 /*
@@ -5386,27 +5844,55 @@ void Menu_Paint( menuDef_t *menu, qboolean forcePaint ) {
 Item_ValidateTypeData
 ===============
 */
+static listBoxDef_t *Item_ValidateListBoxData( itemDef_t *item ) {
+	if ( !item->typeData ) {
+		item->typeData = UI_Alloc( sizeof( listBoxDef_t ) );
+		if ( item->typeData ) {
+			memset( item->typeData, 0, sizeof( listBoxDef_t ) );
+		}
+	}
+	return ( listBoxDef_t * )item->typeData;
+}
+
+static editFieldDef_t *Item_ValidateEditFieldData( itemDef_t *item ) {
+	if ( !item->typeData ) {
+		item->typeData = UI_Alloc( sizeof( editFieldDef_t ) );
+		if ( item->typeData ) {
+			editFieldDef_t *editPtr = ( editFieldDef_t * )item->typeData;
+
+			memset( editPtr, 0, sizeof( editFieldDef_t ) );
+			editPtr->minVal		   = -1;
+			editPtr->maxVal		   = -1;
+			editPtr->defVal		   = -1;
+			editPtr->maxPaintChars = MAX_EDITFIELD;
+			editPtr->scale		   = 1.0f;
+		}
+	}
+	return ( editFieldDef_t * )item->typeData;
+}
+
+static multiDef_t *Item_ValidateMultiData( itemDef_t *item ) {
+	if ( !item->typeData ) {
+		item->typeData = UI_Alloc( sizeof( multiDef_t ) );
+		if ( item->typeData ) {
+			memset( item->typeData, 0, sizeof( multiDef_t ) );
+		}
+	}
+	return ( multiDef_t * )item->typeData;
+}
+
 void Item_ValidateTypeData( itemDef_t *item ) {
 	if ( item->typeData ) {
 		return;
 	}
 
 	if ( item->type == ITEM_TYPE_LISTBOX ) {
-		item->typeData = UI_Alloc( sizeof( listBoxDef_t ) );
-		memset( item->typeData, 0, sizeof( listBoxDef_t ) );
+		Item_ValidateListBoxData( item );
 	} else if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ||
 				item->type == ITEM_TYPE_YESNO || item->type == ITEM_TYPE_SLIDER || item->type == ITEM_TYPE_TEXT ) {
-		item->typeData = UI_Alloc( sizeof( editFieldDef_t ) );
-		memset( item->typeData, 0, sizeof( editFieldDef_t ) );
-		if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ) {
-			if ( !( ( editFieldDef_t * )item->typeData )->maxPaintChars ) {
-				( ( editFieldDef_t * )item->typeData )->maxPaintChars = MAX_EDITFIELD;
-			}
-		} else if ( item->type == ITEM_TYPE_SLIDER ) { // slothy - init slider scale
-			( ( editFieldDef_t * )item->typeData )->scale = 1.0;
-		}
+		Item_ValidateEditFieldData( item );
 	} else if ( item->type == ITEM_TYPE_MULTI ) {
-		item->typeData = UI_Alloc( sizeof( multiDef_t ) );
+		Item_ValidateMultiData( item );
 	}
 }
 
@@ -5576,10 +6062,9 @@ qboolean ItemParse_textasfloat( itemDef_t *item, int handle ) {
 
 // notselectable
 qboolean ItemParse_notselectable( itemDef_t *item, int handle ) {
-	listBoxDef_t *listPtr;
-	Item_ValidateTypeData( item );
-	listPtr = ( listBoxDef_t * )item->typeData;
-	if ( item->type == ITEM_TYPE_LISTBOX && listPtr ) {
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
+
+	if ( listPtr ) {
 		listPtr->notselectable = qtrue;
 	}
 	return qtrue;
@@ -5615,11 +6100,9 @@ qboolean ItemParse_type( itemDef_t *item, int handle ) {
 // elementwidth, used for listbox image elements
 // uses textalignx for storage
 qboolean ItemParse_elementwidth( itemDef_t *item, int handle ) {
-	listBoxDef_t *listPtr;
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
 
-	Item_ValidateTypeData( item );
-	listPtr = ( listBoxDef_t * )item->typeData;
-	if ( !PC_Float_Parse( handle, &listPtr->elementWidth ) ) {
+	if ( !listPtr || !PC_Float_Parse( handle, &listPtr->elementWidth ) ) {
 		return qfalse;
 	}
 	return qtrue;
@@ -5628,11 +6111,9 @@ qboolean ItemParse_elementwidth( itemDef_t *item, int handle ) {
 // elementheight, used for listbox image elements
 // uses textaligny for storage
 qboolean ItemParse_elementheight( itemDef_t *item, int handle ) {
-	listBoxDef_t *listPtr;
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
 
-	Item_ValidateTypeData( item );
-	listPtr = ( listBoxDef_t * )item->typeData;
-	if ( !PC_Float_Parse( handle, &listPtr->elementHeight ) ) {
+	if ( !listPtr || !PC_Float_Parse( handle, &listPtr->elementHeight ) ) {
 		return qfalse;
 	}
 	return qtrue;
@@ -5654,14 +6135,9 @@ qboolean ItemParse_flipped( itemDef_t *item, int handle ) {
 // elementtype, used to specify what type of elements a listbox contains
 // uses textstyle for storage
 qboolean ItemParse_elementtype( itemDef_t *item, int handle ) {
-	listBoxDef_t *listPtr;
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
-		return qfalse;
-	}
-	listPtr = ( listBoxDef_t * )item->typeData;
-	if ( !PC_Int_Parse( handle, &listPtr->elementStyle ) ) {
+	if ( !listPtr || !PC_Int_Parse( handle, &listPtr->elementStyle ) ) {
 		return qfalse;
 	}
 	return qtrue;
@@ -5670,14 +6146,15 @@ qboolean ItemParse_elementtype( itemDef_t *item, int handle ) {
 // columns sets a number of columns and an x pos and width per..
 qboolean ItemParse_columns( itemDef_t *item, int handle ) {
 	int			  num, i;
-	listBoxDef_t *listPtr;
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !listPtr ) {
 		return qfalse;
 	}
-	listPtr = ( listBoxDef_t * )item->typeData;
 	if ( PC_Int_Parse( handle, &num ) ) {
+		if ( num < 0 ) {
+			num = 0;
+		}
 		if ( num > MAX_LB_COLUMNS ) {
 			num = MAX_LB_COLUMNS;
 		}
@@ -5850,16 +6327,9 @@ qboolean ItemParse_cinematic( itemDef_t *item, int handle ) {
 }
 
 qboolean ItemParse_doubleClick( itemDef_t *item, int handle ) {
-	listBoxDef_t *listPtr;
+	listBoxDef_t *listPtr = Item_ValidateListBoxData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
-		return qfalse;
-	}
-
-	listPtr = ( listBoxDef_t * )item->typeData;
-
-	if ( !PC_Script_Parse( handle, &listPtr->doubleClick ) ) {
+	if ( !listPtr || !PC_Script_Parse( handle, &listPtr->doubleClick ) ) {
 		return qfalse;
 	}
 	return qtrue;
@@ -5929,63 +6399,50 @@ qboolean ItemParse_cvarTest( itemDef_t *item, int handle ) {
 }
 
 qboolean ItemParse_cvar( itemDef_t *item, int handle ) {
-	editFieldDef_t *editPtr;
-
-	Item_ValidateTypeData( item );
 	if ( !PC_String_Parse( handle, &item->cvar ) ) {
 		return qfalse;
-	}
-	if ( item->typeData ) {
-		editPtr			= ( editFieldDef_t * )item->typeData;
-		editPtr->minVal = -1;
-		editPtr->maxVal = -1;
-		editPtr->defVal = -1;
 	}
 	return qtrue;
 }
 
 qboolean ItemParse_maxChars( itemDef_t *item, int handle ) {
-	editFieldDef_t *editPtr;
+	editFieldDef_t *editPtr = Item_ValidateEditFieldData( item );
 	int				maxChars;
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !editPtr || !PC_Int_Parse( handle, &maxChars ) ) {
 		return qfalse;
 	}
-
-	if ( !PC_Int_Parse( handle, &maxChars ) ) {
-		return qfalse;
+	if ( maxChars < 0 ) {
+		maxChars = 0;
+	} else if ( maxChars > MAX_EDITFIELD - 1 ) {
+		maxChars = MAX_EDITFIELD - 1;
 	}
-	editPtr			  = ( editFieldDef_t * )item->typeData;
 	editPtr->maxChars = maxChars;
 	return qtrue;
 }
 
 qboolean ItemParse_maxPaintChars( itemDef_t *item, int handle ) {
-	editFieldDef_t *editPtr;
+	editFieldDef_t *editPtr = Item_ValidateEditFieldData( item );
 	int				maxChars;
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !editPtr || !PC_Int_Parse( handle, &maxChars ) ) {
 		return qfalse;
 	}
-
-	if ( !PC_Int_Parse( handle, &maxChars ) ) {
-		return qfalse;
+	if ( maxChars < 0 ) {
+		maxChars = 0;
+	} else if ( maxChars > MAX_EDITFIELD - 1 ) {
+		maxChars = MAX_EDITFIELD - 1;
 	}
-	editPtr				   = ( editFieldDef_t * )item->typeData;
 	editPtr->maxPaintChars = maxChars;
 	return qtrue;
 }
 
 qboolean ItemParse_cvarFloat( itemDef_t *item, int handle ) {
-	editFieldDef_t *editPtr;
+	editFieldDef_t *editPtr = Item_ValidateEditFieldData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !editPtr ) {
 		return qfalse;
 	}
-	editPtr = ( editFieldDef_t * )item->typeData;
 	if ( PC_String_Parse( handle, &item->cvar ) && PC_Float_Parse( handle, &editPtr->defVal ) &&
 		 PC_Float_Parse( handle, &editPtr->minVal ) && PC_Float_Parse( handle, &editPtr->maxVal ) ) {
 		return qtrue;
@@ -5995,14 +6452,12 @@ qboolean ItemParse_cvarFloat( itemDef_t *item, int handle ) {
 
 qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
 	pc_token_t	token;
-	multiDef_t *multiPtr;
+	multiDef_t *multiPtr = Item_ValidateMultiData( item );
 	int			pass;
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !multiPtr ) {
 		return qfalse;
 	}
-	multiPtr		 = ( multiDef_t * )item->typeData;
 	multiPtr->count	 = 0;
 	multiPtr->strDef = qtrue;
 
@@ -6046,13 +6501,11 @@ qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
 
 qboolean ItemParse_cvarFloatList( itemDef_t *item, int handle ) {
 	pc_token_t	token;
-	multiDef_t *multiPtr;
+	multiDef_t *multiPtr = Item_ValidateMultiData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !multiPtr ) {
 		return qfalse;
 	}
-	multiPtr		 = ( multiDef_t * )item->typeData;
 	multiPtr->count	 = 0;
 	multiPtr->strDef = qfalse;
 
@@ -6188,13 +6641,11 @@ qboolean ItemParse_tooltipaligny( itemDef_t *item, int handle ) {
 }
 
 qboolean ItemParse_scale( itemDef_t *item, int handle ) {
-	editFieldDef_t *editDef;
+	editFieldDef_t *editDef = Item_ValidateEditFieldData( item );
 
-	Item_ValidateTypeData( item );
-	if ( !item->typeData ) {
+	if ( !editDef ) {
 		return qfalse;
 	}
-	editDef = item->typeData;
 
 	return PC_Float_Parse( handle, &editDef->scale );
 }
@@ -6606,23 +7057,23 @@ qboolean MenuParse_onOpen( itemDef_t *item, int handle ) {
 	}
 
 	// RR2DO2: warning, no "open" in "onOpen"
-	if ( strstr( menu->onOpen, "open" ) ) {
+	/*if( strstr( menu->onOpen, "open" ) ) {
 		// we have an "open" string, now see if it's a token
 		// this is only a valid token if it's one of the following cases:
 		// a) it's the first token
 		// b) it's the first token after an ;
 		const char *token;
-		const char *buff				  = menu->onOpen;
-		qboolean	lasttokenwassemicolon = qtrue;
+		const char *buff = menu->onOpen;
+		qboolean lasttokenwassemicolon = qtrue;
 
-		while ( 1 ) {
+		while( 1 ) {
 			token = COM_Parse( &buff );
 			if ( !token[0] ) {
 				break;
 			}
 
 			if ( !strcmp( token, "open" ) && lasttokenwassemicolon ) {
-				DC->Print( S_COLOR_YELLOW "WARNING: Menu \'%s\' has \"open\" in \"onOpen\"!\n", menu->window.name );
+				DC->Print(S_COLOR_YELLOW"WARNING: Menu \'%s\' has \"open\" in \"onOpen\"!\n", menu->window.name);
 				break;
 			} else if ( !strcmp( token, ";" ) ) {
 				lasttokenwassemicolon = qtrue;
@@ -6630,7 +7081,7 @@ qboolean MenuParse_onOpen( itemDef_t *item, int handle ) {
 				lasttokenwassemicolon = qfalse;
 			}
 		}
-	}
+	}*/
 
 	return qtrue;
 }
@@ -7120,23 +7571,27 @@ void Menu_PaintAll( void ) {
 	// RR2DO2
 
 	if ( debugMode ) {
-		const char *fps = va( "fps: %i", ( int )DC->FPS );
-		vec4_t		v	= { 1, 1, 1, 1 };
-		DC->drawText( 640, 35, .38f, v, fps, 0, 0, 0, NULL, ITEM_ALIGN_RIGHT );
-		//		Com_Printf(va("%s\n", fps));
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 2, .38f, colorWhite, va( "fps: %i", ( int )DC->FPS ), 0, 0, 0, NULL,
+					  ITEM_ALIGN_RIGHT );
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 19, .38f, colorWhite,
+					  va( "mouse (virt): %i %i", DC->cursor.virtX, DC->cursor.virtY ), 0, 0, 0, NULL,
+					  ITEM_ALIGN_RIGHT );
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 36, .38f, colorWhite,
+					  va( "mouse (real): %i %i", DC->cursor.realX, DC->cursor.realY ), 0, 0, 0, NULL,
+					  ITEM_ALIGN_RIGHT );
 	}
 }
 
-void Menu_Reset( void ) { menuCount = 0; }
+void Menu_Reset( void ) {
+	menuCount = 0;
+	Item_ResetCapture();
+}
 
 // RR2DO2
 menuDef_t *Menu_Get( int menu_num ) { return &Menus[menu_num]; }
 // RR2DO2
 
 displayContextDef_t *Display_GetContext( void ) { return DC; }
-
-// static float captureX;
-// static float captureY;
 
 void *Display_CaptureItem( int x, int y ) {
 	int i;
@@ -7149,6 +7604,63 @@ void *Display_CaptureItem( int x, int y ) {
 		}
 	}
 	return NULL;
+}
+
+void UI_ScaleMenuSensitivity( int x, int y, float *mdx, float *mdy ) {
+	static float mouseMenuBuffer[2] = { 0.0f, 0.0f };
+
+	mouseMenuBuffer[0] += ui_menuSensitivity.value * x;
+	mouseMenuBuffer[1] += ui_menuSensitivity.value * y;
+	mouseMenuBuffer[0] = modff( mouseMenuBuffer[0], mdx );
+	mouseMenuBuffer[1] = modff( mouseMenuBuffer[1], mdy );
+}
+
+#define U16CLAMP( val, min, max ) ( ( val ) < ( min ) ? ( min ) : ( ( val ) > ( max ) ? ( max ) : ( val ) ) )
+
+void UI_ComputeCursorPosition( int dx, int dy ) {
+	float mdx;
+	float mdy;
+
+	if ( !DC || !DC->glconfig.vidWidth || !DC->glconfig.vidHeight || !DC->screenWidth || !DC->screenHeight ) {
+		return;
+	}
+
+	UI_ScaleMenuSensitivity( dx, dy, &mdx, &mdy );
+	dx = ( int )mdx;
+	dy = ( int )mdy;
+
+	DC->cursor.realX += ( int16_t )dx;
+	DC->cursor.realX = ( int16_t )U16CLAMP( DC->cursor.realX, INT16_C( 0 ), DC->glconfig.vidWidth );
+
+	DC->cursor.realY += ( int16_t )dy;
+	DC->cursor.realY = ( int16_t )U16CLAMP( DC->cursor.realY, INT16_C( 0 ), DC->glconfig.vidHeight );
+
+	{
+		const float sx = ( float )DC->screenWidth / ( float )DC->glconfig.vidWidth;
+		const float sy = ( float )DC->screenHeight / ( float )DC->glconfig.vidHeight;
+		const float cx = ( float )( DC->cursor.realX ) * sx;
+		const float cy = ( float )( DC->cursor.realY ) * sy;
+
+		DC->cursor.virtX = ( int16_t )U16CLAMP( cx, INT16_C( 0 ), DC->screenWidth );
+		DC->cursor.virtY = ( int16_t )U16CLAMP( cy, INT16_C( 0 ), DC->screenHeight );
+	}
+}
+
+void UI_CursorMoveToCenter( void ) {
+	DC->cursor.virtX = ( int16_t )( ADJ_SCREEN_CENTER_X );
+	DC->cursor.virtY = ( int16_t )( ADJ_SCREEN_CENTER_Y );
+	DC->cursor.realX = ( int16_t )( DC->glconfig.vidWidth / 2 );
+	DC->cursor.realY = ( int16_t )( DC->glconfig.vidHeight / 2 );
+}
+
+void UI_DrawCursor( void ) {
+	// ui/gfx/3_cursor2.tga (etf_pak6) has its arrow tip/hotspot at (1, 1) inside the 32x32 image.
+	if ( !DC->cursor.visible ) {
+		return;
+	}
+
+	DC->drawHandlePic( ( float )DC->cursor.virtX - 1.f, ( float )DC->cursor.virtY - 1.f, 32.f, 32.f,
+					   DC->cursor.shader );
 }
 
 qboolean Display_MouseMove( void *p, int x, int y ) {

@@ -174,6 +174,7 @@ UI_CVAR( ui_serverStatusTimeOut, "ui_serverStatusTimeOut", "7000", CVAR_ARCHIVE 
 UI_CVAR( ui_smallFont, "ui_smallFont", "0.19", CVAR_ARCHIVE )
 UI_CVAR( ui_specifyPort, "ui_specifyPort", "27960", CVAR_ARCHIVE )
 UI_CVAR( ui_specifyServer, "ui_specifyServer", "", CVAR_ARCHIVE )
+UI_CVAR( ui_menuSensitivity, "ui_menuSensitivity", "1.0", CVAR_ARCHIVE )
 
 #undef UI_NULLCVAR
 #undef UI_NULLEXTCVAR
