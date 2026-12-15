@@ -82,7 +82,6 @@ void G_Q3F_CommandPointThink( gentity_t *ent ) {
 	if ( !ent->mapdata->ownerteam ) {
 		return; // Bad pulse?
 	}
-	G_Q3F_PrematchJournalRecord( ent );
 	if ( ent->mapdata->state == Q3F_STATE_DISABLED || ent->mapdata->state == Q3F_STATE_INVISIBLE ) {
 		ent->nextthink = level.time + ent->wait + ent->random * ETF_crandom();
 		return; // Can't pulse, we've been disabled
@@ -156,7 +155,6 @@ void G_Q3F_CommandPointThink( gentity_t *ent ) {
 				targetarray = targkp->value.d.arraydata;
 				for ( targindex = -1; ( targdata = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
 					target = targdata->d.entitydata;
-					G_Q3F_PrematchJournalRecord( target );
 					if ( target->mapdata ) {
 						target->mapdata->team = 0;
 					}
@@ -174,7 +172,6 @@ void G_Q3F_CommandPointThink( gentity_t *ent ) {
 				targetarray = targkp->value.d.arraydata;
 				for ( targindex = -1; ( targdata = G_Q3F_ArrayTraverse( targetarray, &targindex ) ); ) {
 					target = targdata->d.entitydata;
-					G_Q3F_PrematchJournalRecord( target );
 					if ( target->mapdata ) {
 						target->mapdata->team = 0;
 					}
@@ -186,7 +183,6 @@ void G_Q3F_CommandPointThink( gentity_t *ent ) {
 		}
 
 		// Restore the initial 'allowteams' variable if there was one
-		G_Q3F_PrematchJournalRecord( ent );
 		kp				   = G_Q3F_KeyPairArrayFind( ent->mapdata->other, G_Q3F_GetString( "initialallowteams" ) );
 		ent->mapdata->team = kp ? kp->value.d.intdata : 0; // We can be triggered again, too.
 
@@ -235,7 +231,6 @@ void G_Q3F_CommandPointTouch( gentity_t *ent, gentity_t *other, trace_t *trace )
 				if ( !target->mapdata ) {
 					target->mapdata = G_Alloc( sizeof( q3f_mapent_t ) );
 				}
-				G_Q3F_PrematchJournalRecord( target );
 				target->mapdata->team = teammask;
 				if ( target->s.eType == ET_Q3F_HUD ) {
 					G_Q3F_UpdateHUD( target );
@@ -255,7 +250,6 @@ void G_Q3F_CommandPointTouch( gentity_t *ent, gentity_t *other, trace_t *trace )
 				if ( !target->mapdata ) {
 					target->mapdata = G_Alloc( sizeof( q3f_mapent_t ) );
 				}
-				G_Q3F_PrematchJournalRecord( target );
 				target->mapdata->team = ~teammask;
 				if ( target->s.eType == ET_Q3F_HUD ) {
 					G_Q3F_UpdateHUD( target );
@@ -3760,7 +3754,6 @@ void G_Q3F_MiscMatchtimerThink( gentity_t *ent ) {
 		return;
 	}
 
-	G_Q3F_PrematchJournalRecord( ent );
 	ent->count += ent->soundPos1;
 
 	// G_Printf( "misc_matchtimer thinking: state %d: count: %d\n", ent->mapdata->state, ent->count );

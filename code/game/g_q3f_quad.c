@@ -43,6 +43,8 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **	defending team's flag and HUD icons are active.
 **	The team pair is detected from usable spawn points for the current
 **	map/gameindex; quad mode disables itself unless exactly two teams exist.
+**	During ready-up, warmup, prepare and halftime players are spawned but
+**	frozen: no combat, building, item pickup, or map interaction.
 **	At halftime the attack and defence roles swap (no player team changes),
 **	the flag being attacked switches to the other team and scores carry over.
 **	Round 2 can end early once the new attackers have beaten the first half
@@ -83,8 +85,8 @@ static int G_Q3F_QuadEffectiveType( const gentity_t *ent ) {
 ================
 G_Q3F_MatchInPrematch
 
-Ready-up / warmup / prepare states. Players are spawned but the map must not
-be changed by objectives, buttons or player damage.
+Ready-up / warmup / prepare states. Players are spawned but frozen; the map
+must not change during the break.
 ================
 */
 qboolean G_Q3F_MatchInPrematch( void ) {
@@ -95,270 +97,6 @@ qboolean G_Q3F_MatchInPrematch( void ) {
 
 qboolean G_Q3F_MatchInBreak( void ) {
 	return ( G_Q3F_MatchInPrematch() || ( g_quadMode.integer && level.quadHalftime ) ) ? qtrue : qfalse;
-}
-
-typedef struct prematchSnapshot_s {
-	gentity_t	 *ent;
-	int			  spawnIndex;
-	entityState_t s;
-	vec3_t		  currentOrigin, currentAngles;
-	vec3_t		  mins, maxs;
-	int			  contents, svFlags, ownerNum, singleClient;
-	int			  moverState, nextThink;
-	void ( *think )( gentity_t * );
-	gentity_t *activator, *parent;
-	intptr_t   health;
-	qboolean   takeDamage;
-	intptr_t   count;
-	int		   soundLoop;
-	int		   hudTimerEnd;
-	qboolean   hudTimerActive;
-
-	qboolean   hadMapData;
-	int		   mapState, mapWait, mapOrigType, mapTeam, mapOwnerTeam;
-	int		   mapStateChangeTime, mapStateChangeCount;
-	gentity_t *mapLastTriggerer;
-
-	q3f_keypairarray_t		  *spawnVars; // only filled if the entity is freed
-	qboolean				   freed;
-	qboolean				   freedQuadHidden;
-	int						   freedQuadOwnerTeam;
-	struct prematchSnapshot_s *next;
-} prematchSnapshot_t;
-
-static qboolean G_Q3F_PrematchJournalActive( void ) {
-	return ( G_Q3F_MatchInBreak() && !level.prematchRestoring && !level.spawning ) ? qtrue : qfalse;
-}
-
-static qboolean G_Q3F_PrematchJournalable( gentity_t *ent ) {
-	if ( !ent || !ent->inuse || ent->client || ent->spawnIndex <= 0 ) {
-		return qfalse;
-	}
-
-	switch ( G_Q3F_QuadEffectiveType( ent ) ) {
-		case ET_MISSILE:
-		case ET_Q3F_GRENADE:
-		case ET_Q3F_SENTRY:
-		case ET_Q3F_SUPPLYSTATION:
-		case ET_Q3F_CORPSE:
-		case ET_Q3F_AGENTDATA:
-		case ET_Q3F_SCANNERDATA:
-		case ET_Q3F_TELEPORTTRANSITION:
-			return qfalse;
-		default:
-			return qtrue;
-	}
-}
-
-/*
-================
-G_Q3F_PrematchJournalRecord
-
-Capture a map entity's baseline before prematch/halftime play changes it.
-================
-*/
-void G_Q3F_PrematchJournalRecord( gentity_t *ent ) {
-	prematchSnapshot_t *snap;
-
-	if ( !G_Q3F_PrematchJournalActive() || !G_Q3F_PrematchJournalable( ent ) ) {
-		return;
-	}
-
-	for ( snap = ( prematchSnapshot_t * )level.prematchJournal; snap; snap = snap->next ) {
-		if ( snap->ent == ent ) {
-			return;
-		}
-	}
-
-	snap = G_Alloc( sizeof( *snap ) );
-	memset( snap, 0, sizeof( *snap ) );
-
-	snap->ent		 = ent;
-	snap->spawnIndex = ent->spawnIndex;
-	snap->s			 = ent->s;
-
-	VectorCopy( ent->r.currentOrigin, snap->currentOrigin );
-	VectorCopy( ent->r.currentAngles, snap->currentAngles );
-	VectorCopy( ent->r.mins, snap->mins );
-	VectorCopy( ent->r.maxs, snap->maxs );
-	snap->contents	   = ent->r.contents;
-	snap->svFlags	   = ent->r.svFlags;
-	snap->ownerNum	   = ent->r.ownerNum;
-	snap->singleClient = ent->r.singleClient;
-
-	snap->activator		 = ent->activator;
-	snap->parent		 = ent->parent;
-	snap->health		 = ent->health;
-	snap->takeDamage	 = ent->takedamage;
-	snap->moverState	 = ent->moverState;
-	snap->nextThink		 = ent->nextthink;
-	snap->think			 = ent->think;
-	snap->soundLoop		 = ent->soundLoop;
-	snap->count			 = ent->count;
-	snap->hudTimerEnd	 = ent->hudTimerEnd;
-	snap->hudTimerActive = ent->hudTimerActive;
-
-	if ( ent->mapdata ) {
-		snap->hadMapData		  = qtrue;
-		snap->mapState			  = ent->mapdata->state;
-		snap->mapWait			  = ent->mapdata->waittime;
-		snap->mapOrigType		  = ent->mapdata->origetype;
-		snap->mapTeam			  = ent->mapdata->team;
-		snap->mapOwnerTeam		  = ent->mapdata->ownerteam;
-		snap->mapStateChangeTime  = ent->mapdata->statechangetime;
-		snap->mapStateChangeCount = ent->mapdata->statechangecount;
-		snap->mapLastTriggerer	  = ent->mapdata->lastTriggerer;
-	}
-
-	snap->next			  = ( prematchSnapshot_t * )level.prematchJournal;
-	level.prematchJournal = snap;
-}
-
-/*
-================
-G_Q3F_PrematchJournalFree
-
-Remember spawn vars when a map entity is destroyed so it can be recreated.
-================
-*/
-void G_Q3F_PrematchJournalFree( gentity_t *ent ) {
-	prematchSnapshot_t *snap;
-
-	if ( !G_Q3F_PrematchJournalActive() || !G_Q3F_PrematchJournalable( ent ) ) {
-		return;
-	}
-
-	G_Q3F_PrematchJournalRecord( ent );
-
-	for ( snap = ( prematchSnapshot_t * )level.prematchJournal; snap; snap = snap->next ) {
-		if ( snap->ent != ent ) {
-			continue;
-		}
-		if ( snap->freed ) {
-			return;
-		}
-		snap->freed = qtrue;
-		if ( ent->mapdata ) {
-			snap->freedQuadHidden	 = ent->mapdata->quadHidden;
-			snap->freedQuadOwnerTeam = ent->mapdata->quadOwnerTeam;
-			if ( ent->mapdata->spawVars ) {
-				snap->spawnVars = G_Q3F_KeyPairArrayCopy( ent->mapdata->spawVars );
-			}
-		}
-		return;
-	}
-}
-
-static void G_Q3F_PrematchApplySnapshot( const prematchSnapshot_t *snap ) {
-	gentity_t *ent = snap->ent;
-
-	ent->s = snap->s;
-	VectorCopy( snap->currentOrigin, ent->r.currentOrigin );
-	VectorCopy( snap->currentAngles, ent->r.currentAngles );
-	VectorCopy( snap->mins, ent->r.mins );
-	VectorCopy( snap->maxs, ent->r.maxs );
-	ent->r.contents		= snap->contents;
-	ent->r.svFlags		= snap->svFlags;
-	ent->r.ownerNum		= snap->ownerNum;
-	ent->r.singleClient = snap->singleClient;
-
-	ent->activator		= snap->activator;
-	ent->parent			= snap->parent;
-	ent->health			= snap->health;
-	ent->takedamage		= snap->takeDamage;
-	ent->moverState		= snap->moverState;
-	ent->nextthink		= snap->nextThink;
-	ent->think			= snap->think;
-	ent->soundLoop		= snap->soundLoop;
-	ent->count			= snap->count;
-	ent->hudTimerEnd	= snap->hudTimerEnd;
-	ent->hudTimerActive = snap->hudTimerActive;
-
-	if ( ent->mapdata && snap->hadMapData ) {
-		ent->mapdata->state			   = snap->mapState;
-		ent->mapdata->waittime		   = snap->mapWait;
-		ent->mapdata->origetype		   = snap->mapOrigType;
-		ent->mapdata->team			   = snap->mapTeam;
-		ent->mapdata->ownerteam		   = snap->mapOwnerTeam;
-		ent->mapdata->statechangetime  = snap->mapStateChangeTime;
-		ent->mapdata->statechangecount = snap->mapStateChangeCount;
-		ent->mapdata->lastTriggerer	   = snap->mapLastTriggerer;
-	}
-
-	if ( G_Q3F_QuadEffectiveType( ent ) == ET_Q3F_HUD ) {
-		G_Q3F_UpdateHUD( ent );
-	}
-	trap_LinkEntity( ent );
-}
-
-/*
-================
-G_Q3F_PrematchJournalRestore
-
-Restore every changed map entity to its captured baseline. Runtime entities
-are intentionally not part of this list; they are swept separately.
-================
-*/
-qboolean G_Q3F_PrematchJournalRestore( void ) {
-	prematchSnapshot_t *snap, *next;
-	qboolean			clean = qtrue;
-
-	for ( snap = ( prematchSnapshot_t * )level.prematchJournal; snap; snap = next ) {
-		gentity_t *ent = snap->ent;
-
-		next = snap->next;
-
-		if ( ent->inuse && ent->spawnIndex == snap->spawnIndex ) {
-			G_Q3F_PrematchApplySnapshot( snap );
-		} else if ( snap->freed ) {
-			if ( !snap->spawnVars || !G_Q3F_PrematchRecreateFromSpawnVars( ent, snap->spawnVars, snap->spawnIndex ) ) {
-				clean = qfalse;
-			} else {
-				if ( ent->mapdata ) {
-					ent->mapdata->quadHidden	= snap->freedQuadHidden;
-					ent->mapdata->quadOwnerTeam = snap->freedQuadOwnerTeam;
-				}
-				G_Q3F_PrematchApplySnapshot( snap );
-			}
-		} else {
-			clean = qfalse;
-		}
-
-		if ( snap->spawnVars ) {
-			G_Q3F_KeyPairArrayDestroy( snap->spawnVars );
-		}
-		G_Free( snap );
-	}
-
-	level.prematchJournal = NULL;
-	G_Q3F_HUDTimersLinkAll( qfalse );
-	return clean;
-}
-
-/*
-================
-G_Q3F_PrematchTriggerAllowed
-
-Allow all map interactions during prematch/halftime except carryable flags and
-target_command (map/nextmap/intermission/ceasefire). Scoring is blocked by the
-match-state guards; changed map entities are restored by the prematch journal.
-================
-*/
-qboolean G_Q3F_PrematchTriggerAllowed( gentity_t *ent ) {
-	if ( !ent ) {
-		return qfalse;
-	}
-
-	if ( ent->mapdata && ( ent->mapdata->flags & Q3F_FLAG_CARRYABLE ) ) {
-		return qfalse;
-	}
-
-	// The only entity that can bypass the round system with global commands.
-	if ( ent->classname && !Q_stricmp( ent->classname, "target_command" ) ) {
-		return qfalse;
-	}
-
-	return qtrue;
 }
 
 /*
@@ -1060,9 +798,9 @@ static void G_Q3F_QuadFreeRuntimeEntity( gentity_t *ent ) {
 ================
 G_Q3F_QuadCleanupRuntime
 
-Runtime entities are never journaled. Remove leftover prematch projectiles,
-grenades, buildables and dropped items so the round starts clean. Map-placed
-entities have spawnIndex > 0 and are skipped.
+Remove leftover prematch/intermission projectiles, grenades, buildables and
+dropped items so the round starts clean. Map-placed entities have spawnIndex > 0
+and are skipped.
 ================
 */
 static void G_Q3F_QuadCleanupRuntime( void ) {
@@ -1106,12 +844,7 @@ static void G_Q3F_QuadSetRound( int round ) {
 	int previousAttacker;
 	int requested;
 
-	level.quadStarting		= qtrue;
-	level.prematchRestoring = qtrue;
-
-	if ( !G_Q3F_PrematchJournalRestore() ) {
-		G_Printf( "Quad mode: prematch journal could not fully restore the map; continuing best-effort.\n" );
-	}
+	level.quadStarting = qtrue;
 
 	if ( round == 1 ) {
 		requested = G_Q3F_QuadRequestedAttacker();
@@ -1147,8 +880,8 @@ static void G_Q3F_QuadSetRound( int round ) {
 		level.quadSecondHalfStartScore = level.teamScores[level.quadAttacker];
 	}
 
-	// Prematch cleanup happens before switching the state to PLAYING so the
-	// prematch damage guard covers any cleanup explosions.
+	// Round cleanup happens before switching the state to PLAYING so the
+	// break damage guard covers any cleanup explosions.
 	G_Q3F_QuadCleanupClients();
 
 	if ( round == 1 ) {
@@ -1196,9 +929,6 @@ static void G_Q3F_QuadSetRound( int round ) {
 
 	G_Q3F_QuadApplyObjectives( level.quadAttacker, level.quadDefender );
 
-	level.quadStarting		= qfalse;
-	level.prematchRestoring = qfalse;
-
 	trap_SendServerCommand( -1,
 							va( "cp \"Quad round %i\n%s^7 attacks %s^7\n\"", round,
 								g_q3f_teamlist[level.quadAttacker].name, g_q3f_teamlist[level.quadDefender].name ) );
@@ -1214,17 +944,49 @@ void G_Q3F_QuadStartMatch( void ) {
 	// Validate first; if this map has no usable two-team setup, fall through
 	// to a normal match instead of trying to run rounds.
 	if ( !G_Q3F_QuadValidate() ) {
-		level.prematchRestoring = qtrue;
-		if ( !G_Q3F_PrematchJournalRestore() ) {
-			G_Printf( "Quad mode: prematch journal could not fully restore the map; continuing best-effort.\n" );
-		}
-		level.prematchRestoring = qfalse;
 		G_SetMatchState( MATCH_STATE_PLAYING );
 		G_Q3F_RestartMap();
 		return;
 	}
 
 	G_Q3F_QuadSetRound( 1 );
+}
+
+/*
+================
+G_Q3F_QuadFreezeClients
+
+Apply the frozen prematch/halftime state immediately instead of waiting for
+ClientTimerActions at the end of the frame. Dead players are respawned first
+so everyone is in the world and frozen for the break.
+================
+*/
+static void G_Q3F_QuadFreezeClients( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t *ent = &g_entities[i];
+
+		if ( !ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		if ( Q3F_IsSpectator( ent->client ) ) {
+			continue;
+		}
+
+		if ( ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
+			// Do not carry a round-1 spawn delay into the break.
+			ent->client->respawnTime   = level.time;
+			ent->client->killDelayTime = 0;
+			respawn( ent );
+			if ( ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
+				continue;
+			}
+		}
+
+		ent->client->ps.pm_type = PM_FREEZE;
+		VectorClear( ent->client->ps.velocity );
+	}
 }
 
 void G_Q3F_QuadHalftime( void ) {
@@ -1238,21 +1000,18 @@ void G_Q3F_QuadHalftime( void ) {
 
 	G_SetMatchState( MATCH_STATE_HALFTIME );
 
-	// No intermission state: players stay spawned and can move/class-change
-	// during the break. Clean up round-1 buildables/flag carries, then let
-	// the journal handle any map state they touch.
+	// No intermission state: players stay spawned but frozen during the
+	// break and can still change class. Clean up round-1 buildables/flag
+	// carries; the round reset handles the map entities.
 	level.intermissiontime	 = 0;
 	level.intermissionQueued = 0;
 	level.readyToExit		 = qfalse;
 	trap_SetConfigstring( CS_INTERMISSION, "0" );
 	trap_SetConfigstring( CS_WARMUP, va( "%i", level.quadHalftimeEnd ) );
 
-	// End-of-round cleanup is part of the transition, not break play: do not
-	// journal its map side effects as if players had caused them during the break.
-	level.prematchRestoring = qtrue;
 	G_Q3F_QuadCleanupClients();
 	G_Q3F_QuadCleanupRuntime();
-	level.prematchRestoring = qfalse;
+	G_Q3F_QuadFreezeClients();
 
 	trap_SendServerCommand( -1, va( "cp \"HALFTIME\n%s^7 %i - %i %s^7\nRound 2 in %i seconds\n\"",
 									g_q3f_teamlist[level.quadAttacker].name, level.teamScores[level.quadAttacker],

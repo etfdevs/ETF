@@ -3912,11 +3912,15 @@ void ClientCommand( int clientNum ) {
 		return;
 	}
 
-	// Prematch/halftime: only block flag interaction. Everything else is
-	// allowed; round setup cleans up builds/projectiles/dropped items and the
-	// prematch journal restores map state.
+	// Frozen prematch/halftime: block gameplay commands. Team and class
+	// selection stay available so players can set up for the round.
 	if ( G_Q3F_MatchInBreak() ) {
-		if ( !Q_stricmp( cmd, "dropflag" ) || !Q_stricmp( cmd, "useflag" ) ) {
+		if ( !Q_stricmp( cmd, "dropflag" ) || !Q_stricmp( cmd, "useflag" ) || !Q_stricmp( cmd, "build" ) ||
+			 !Q_stricmp( cmd, "destroy" ) || !Q_stricmp( cmd, "supply" ) || !Q_stricmp( cmd, "dropammo" ) ||
+			 !Q_stricmp( cmd, "dropammoto" ) || !Q_stricmp( cmd, "saveme" ) || !Q_stricmp( cmd, "armorme" ) ||
+			 !Q_stricmp( cmd, "invisible" ) || !Q_stricmp( cmd, "discard_etf" ) || !Q_stricmp( cmd, "special" ) ||
+			 !Q_stricmp( cmd, "det" ) || !Q_stricmp( cmd, "detpipe" ) || !Q_stricmp( cmd, "scanner" ) ||
+			 !Q_stricmp( cmd, "disguise" ) || !Q_stricmp( cmd, "kill" ) ) {
 			return;
 		}
 	}

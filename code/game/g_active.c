@@ -45,6 +45,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_team.h"
 #include "bg_q3f_util.h"
 #include "g_q3f_admin.h"
+#include "g_q3f_quad.h"
 
 #include "g_bot_interface.h"
 /*
@@ -231,6 +232,11 @@ static void ClientImpacts( gentity_t *ent, pmove_t *pm ) {
 	trace_t	   trace;
 	gentity_t *other;
 
+	// Frozen prematch/halftime: do not process the touch list.
+	if ( G_Q3F_MatchInBreak() ) {
+		return;
+	}
+
 	memset( &trace, 0, sizeof( trace ) );
 	for ( i = 0; i < pm->numtouch; i++ ) {
 		for ( j = 0; j < i; j++ ) {
@@ -277,6 +283,12 @@ void G_TouchTriggers( gentity_t *ent ) {
 
 	// dead clients don't activate triggers!
 	if ( ent->client->ps.stats[STAT_HEALTH] <= 0 ) {
+		return;
+	}
+
+	// Frozen prematch/halftime: players must not trigger map entities.
+	// Spectators keep their own teleporter/fly-by behavior.
+	if ( G_Q3F_MatchInBreak() && !Q3F_IsSpectator( ent->client ) ) {
 		return;
 	}
 
@@ -578,6 +590,9 @@ void ClientTimerActions( gentity_t *ent ) {
 		client->ps.pm_type = PM_NOCLIP;
 	} else if ( client->ps.stats[STAT_HEALTH] <= 0 ) {
 		client->ps.pm_type = PM_DEAD;
+	} else if ( G_Q3F_MatchInBreak() ) {
+		// Frozen prematch/halftime: no movement, firing, or map interaction.
+		client->ps.pm_type = PM_FREEZE;
 	} else {
 		client->ps.pm_type = PM_NORMAL;
 	}
@@ -1031,7 +1046,9 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 				break;
 
 			case EV_FIRE_WEAPON:
-				FireWeapon( ent );
+				if ( !G_Q3F_MatchInBreak() ) {
+					FireWeapon( ent );
+				}
 				break;
 
 			case EV_CHANGE_WEAPON:
@@ -1040,6 +1057,9 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 				break;
 
 			case EV_USE_ITEM1: // teleporter
+				if ( G_Q3F_MatchInBreak() ) {
+					break;
+				}
 				G_Q3F_DropAllFlags( ent, qfalse, qtrue );
 
 				SelectSpawnPoint( ent->client->ps.origin, origin, angles, ent );
@@ -1177,7 +1197,11 @@ void ClientThink_real( gentity_t *ent ) {
 	// instead of waiting for ClientTimerActions at the end of the frame.
 	if ( client->noclip ) {
 		client->ps.pm_type = PM_NOCLIP;
-	} else if ( client->ps.pm_type == PM_NOCLIP ) {
+	} else if ( G_Q3F_MatchInBreak() && client->ps.stats[STAT_HEALTH] > 0 ) {
+		// Frozen prematch/halftime: no movement, firing, or map interaction.
+		client->ps.pm_type = PM_FREEZE;
+	} else if ( client->ps.pm_type == PM_NOCLIP ||
+				( client->ps.pm_type == PM_FREEZE && client->ps.stats[STAT_HEALTH] > 0 ) ) {
 		client->ps.pm_type = PM_NORMAL;
 	}
 
@@ -1302,7 +1326,9 @@ void ClientThink_real( gentity_t *ent ) {
 	// use the snapped origin for linking so it matches client predicted versions
 	VectorCopy( ent->s.pos.trBase, ent->r.currentOrigin );
 
-	if ( ( pm.retflags & PMRF_PMOVE_PARTIAL ) == 0 ) {
+	// PM_FREEZE returns before PM_CheckDuck(), so keep the last valid bounds
+	// instead of copying the zeroed pmove mins/maxs.
+	if ( ( pm.retflags & PMRF_PMOVE_PARTIAL ) == 0 && client->ps.pm_type != PM_FREEZE ) {
 		VectorCopy( pm.mins, ent->r.mins );
 		VectorCopy( pm.maxs, ent->r.maxs );
 
@@ -1342,6 +1368,13 @@ void ClientThink_real( gentity_t *ent ) {
 
 	// check for respawning
 	if ( client->ps.stats[STAT_HEALTH] <= 0 ) {
+		// Frozen prematch/halftime: put dead players back in the world so
+		// they are ready for the next round, then freeze them on spawn.
+		if ( G_Q3F_MatchInBreak() && level.time >= client->respawnTime && level.time >= client->killDelayTime ) {
+			respawn( ent );
+			return;
+		}
+
 		// wait for the attack button to be pressed
 		if ( level.time > client->respawnTime ) {
 			// forcerespawn is to prevent users from waiting out powerups
@@ -1399,7 +1432,7 @@ void ClientThink_real( gentity_t *ent ) {
 	// RR2DO2
 
 	// Canabis, check for special commands
-	if ( ( client->cmdflags & UCMDF_SPECIAL ) && !( client->oldcmdflags & UCMDF_SPECIAL ) ) {
+	if ( !G_Q3F_MatchInBreak() && ( client->cmdflags & UCMDF_SPECIAL ) && !( client->oldcmdflags & UCMDF_SPECIAL ) ) {
 		switch ( ent->client->ps.persistant[PERS_CURRCLASS] ) {
 			case Q3F_CLASS_RECON: {
 				if ( !level.ceaseFire && !ent->client->ps.powerups[PW_Q3F_CEASEFIRE] &&
@@ -1582,7 +1615,7 @@ void ClientEndFrame( gentity_t *ent ) {
 					 ent->client->pers.netname, ent->client->pers.etf_version, ent->client->pers.etf_compat,
 					 ent->client->pers.etf_build );
 		G_Q3F_DropClient( ent, va( "Client is not compatible with this server "
-									 "(server: %s compat %s; client: %s compat %s build %s)",
+								   "(server: %s compat %s; client: %s compat %s build %s)",
 								   FORTS_VERSION, FORTS_SHORTVERSION,
 								   ent->client->pers.etf_version[0] ? ent->client->pers.etf_version : "unknown",
 								   ent->client->pers.etf_compat[0] ? ent->client->pers.etf_compat : "unknown",

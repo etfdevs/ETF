@@ -42,6 +42,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "g_q3f_team.h"
 #include "g_q3f_flag.h"
 #include "g_q3f_eventlog.h"
+#include "g_q3f_quad.h"
 
 #include "g_bot_interface.h"
 #ifdef BUILD_LUA
@@ -1800,8 +1801,9 @@ qboolean ClientSpawn( gentity_t *ent ) {
 	if ( level.intermissiontime ) {
 		MoveClientToIntermission( ent );
 	}
-	// Golliwog: Trigger spawn point if required.
-	else if ( spawnPoint && !Q3F_IsSpectator( client ) ) {
+	// Golliwog: Trigger spawn point if required. Frozen prematch/halftime
+	// spawns (including class changes) must not activate map triggers.
+	else if ( spawnPoint && !Q3F_IsSpectator( client ) && !G_Q3F_MatchInBreak() ) {
 		G_Q3F_TriggerEntity( spawnPoint, ent, Q3F_STATE_ACTIVE, NULL, qfalse );
 	}
 

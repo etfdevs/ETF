@@ -636,18 +636,9 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		return;
 	}
 
-	// No combat damage while round setup/cleanup is running.
-	if ( level.prematchRestoring ) {
-		return;
-	}
-
-	// Prematch/halftime: player-vs-player combat is allowed for fun, but
-	// world/hazard damage and damage to map entities stays disabled. Scoring
-	// is already blocked by the match-state guards.
+	// Prematch/halftime: players are frozen, so nothing can take damage.
 	if ( G_Q3F_MatchInBreak() ) {
-		if ( !targ->client || !attacker || !attacker->client ) {
-			return;
-		}
+		return;
 	}
 
 	if ( targ->s.eType == ET_INVISIBLE ) {

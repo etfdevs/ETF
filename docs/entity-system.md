@@ -149,7 +149,7 @@ Fields:
 | `quadHidden` | Set while quad mode has hidden this flag or HUD icon for the current round; HUD updates and flag info respect it. |
 | `quadOwnerTeam` | Cached owner team of a quad objective or HUD icon, derived once from group names/model or the inverted picker team during validation. |
 
-Quad mode (`g_q3f_quad.c`) also keeps a server-only prematch journal for entities touched during warmup or halftime. It records the baseline entity state, mover state, HUD timer state and map-entity runtime fields, and recreates map entities destroyed during the break from their captured spawn vars when the round starts. Map entities whose state changes outside the normal map-entity entry points must call `G_Q3F_PrematchJournalRecord` so the break can be rolled back.
+Quad mode (`g_q3f_quad.c`) freezes players during warmup and halftime and blocks client-driven map interaction, so break play cannot mutate the map. Round start resets flags, objectives, doors/buttons and resetable breakables from their captured spawn vars; there is no prematch rollback journal.
 
 ### 3.3 Arrays, key/pair arrays and interned strings
 

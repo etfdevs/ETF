@@ -38,7 +38,6 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "g_local.h"
 #include "g_q3f_mapents.h"
-#include "g_q3f_quad.h"
 
 #ifdef BUILD_BOTS
 void Bot_Queue_EntityCreated( gentity_t *pEnt );
@@ -482,8 +481,6 @@ void G_FreeEntity( gentity_t *ed ) {
 #ifdef BUILD_BOTS
 	Bot_Event_EntityDeleted( ed );
 #endif
-
-	G_Q3F_PrematchJournalFree( ed );
 
 	if ( ed->free ) {
 		ed->free( ed );

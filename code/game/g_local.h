@@ -592,29 +592,27 @@ typedef struct {
 	int lastSpawnClass[Q3F_TEAM_NUM_TEAMS]; // Class of the last player to spawn on each team.
 
 	// Quad mode (round-based attack/defend)
-	int						   quadRound;	  // 0 = inactive, 1 = first half, 2 = second half
-	int						   quadAttacker;  // Q3F_TEAM_* currently attacking
-	int						   quadDefender;  // Q3F_TEAM_* currently defending
-	int						   quadTeams[2];  // the two teams enabled by the map/gameindex
-	qboolean				   quadValidated; // team/objective caches below are valid for this map
-	int						   quadFlagCount;
-	gentity_t				 **quadFlags;
-	int						   quadHudCount;
-	gentity_t				 **quadHuds;
-	int						   quadGoalCount;
-	gentity_t				 **quadGoals; // non-carryable goalinfos reset by state, not recreation
-	int						   quadResetCount;
-	gentity_t				 **quadResetEnts;			 // doors/buttons/breakables snapshotted for round reset
-	int						   quadHalftimeEnd;			 // level.time when round 2 starts
-	int						   quadFirstHalfScore;		 // first half attacker's score when round 1 ended
-	int						   quadSecondHalfStartScore; // new attacker's score when round 2 started
-	qboolean				   quadHalftime;			 // halftime intermission is running
-	qboolean				   quadStarting;			 // round setup is running (prematch rules still apply)
-	qboolean				   quadDisabled;			 // map does not have exactly two teams
-	qboolean				   quadMatchOver;			 // match result has been decided
-	qboolean				   prematchRestoring;		 // journal rollback/round setup is running
-	struct prematchSnapshot_s *prematchJournal;
-	int						   lastTeamLocationTime; // last time of client team location update
+	int			quadRound;	   // 0 = inactive, 1 = first half, 2 = second half
+	int			quadAttacker;  // Q3F_TEAM_* currently attacking
+	int			quadDefender;  // Q3F_TEAM_* currently defending
+	int			quadTeams[2];  // the two teams enabled by the map/gameindex
+	qboolean	quadValidated; // team/objective caches below are valid for this map
+	int			quadFlagCount;
+	gentity_t **quadFlags;
+	int			quadHudCount;
+	gentity_t **quadHuds;
+	int			quadGoalCount;
+	gentity_t **quadGoals; // non-carryable goalinfos reset by state, not recreation
+	int			quadResetCount;
+	gentity_t **quadResetEnts;			  // doors/buttons/breakables snapshotted for round reset
+	int			quadHalftimeEnd;		  // level.time when round 2 starts
+	int			quadFirstHalfScore;		  // first half attacker's score when round 1 ended
+	int			quadSecondHalfStartScore; // new attacker's score when round 2 started
+	qboolean	quadHalftime;			  // halftime intermission is running
+	qboolean	quadStarting;			  // round setup is running (break rules still apply)
+	qboolean	quadDisabled;			  // map does not have exactly two teams
+	qboolean	quadMatchOver;			  // match result has been decided
+	int			lastTeamLocationTime;	  // last time of client team location update
 
 	qboolean newSession; // don't use any old session data, because
 						 // we changed gametype

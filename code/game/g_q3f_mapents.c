@@ -764,11 +764,11 @@ qboolean G_Q3F_UseEntity( gentity_t *ent, gentity_t *other, gentity_t *attacker 
 		return ( qfalse ); // Dead players can't use triggers.
 	}
 
-	if ( G_Q3F_MatchInBreak() && !G_Q3F_PrematchTriggerAllowed( ent ) ) {
+	// Frozen prematch/halftime: no player use. Round setup target chains are
+	// allowed through so the reset can finish.
+	if ( G_Q3F_MatchInBreak() && !level.quadStarting ) {
 		return ( qfalse );
 	}
-
-	G_Q3F_PrematchJournalRecord( ent );
 
 	// Entities without mapdata just check for ceasefire and else will run their use function
 	if ( !ent->mapdata ) {
@@ -831,11 +831,9 @@ qboolean G_Q3F_TouchEntity( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 		}
 	}
 
-	if ( G_Q3F_MatchInBreak() && !G_Q3F_PrematchTriggerAllowed( other ) ) {
+	if ( G_Q3F_MatchInBreak() ) {
 		return ( qfalse );
 	}
-
-	G_Q3F_PrematchJournalRecord( other );
 
 	mapdata = other->mapdata;
 	if ( mapdata ) {
@@ -964,7 +962,9 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 		actname	  = "ENTITYNUM_NONE";
 	}
 
-	if ( G_Q3F_MatchInBreak() && !force && activator->client && !G_Q3F_PrematchTriggerAllowed( ent ) ) {
+	// Frozen prematch/halftime: block player-driven triggers, but let round
+	// setup and move resets (which run through the same code) complete.
+	if ( G_Q3F_MatchInBreak() && !force && activator->client && !level.quadStarting ) {
 		return ( qfalse );
 	}
 
@@ -1083,8 +1083,6 @@ qboolean G_Q3F_TriggerEntity( gentity_t *ent, gentity_t *activator, int state, t
 	}
 
 	oldstate = mapdata->state;
-
-	G_Q3F_PrematchJournalRecord( ent );
 
 	if ( mapdata->statethink ) {
 		// We run custom "state" processing here.
