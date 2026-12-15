@@ -7,9 +7,8 @@ ETF (Enemy Territory Fortress) is a **game mod for Wolfenstein: Enemy Territory*
 - `code/game/` — `qagame`: server game logic. Also contains the `bg_*` code shared with cgame/ui.
 - `code/game/lua/` — server-side Lua scripting support, under active development. It is compiled into `qagame` when present; don't assume it is complete or portable yet.
 - `code/cgame/` — `cgame`: client prediction, rendering, HUD.
-- `code/ui_new/` — `ui`: menus (target name is still `ui`).
+- `code/ui_new/` — `ui`: menus (target name is still `ui`), including `menudef.h` with the shared menu/item enum definitions.
 - `code/api/et/`, `code/api/shared/` — engine↔module ABI headers and `trap_*` syscall stubs. These mirror the ET engine, not app code.
-- `assets/` — only UI menus/gfx (`assets/CMakeLists.txt` is disabled).
 - `code/unix/Conscript-*` — legacy pre-CMake build scripts; do not use.
 
 ## Build
@@ -21,7 +20,7 @@ cmake --build build --config Release --parallel
 
 - Outputs: `build/etf/cgame_mp_x64.dll`, `ui_mp_x64.dll`, `qagame_mp_x64.dll`, `version.json`, and `zetf_client.pk3` (canonical client pak; build output is overwritten in place).
 - Build one module: `cmake --build build --config Release --target cgame` (also `ui`, `qagame`).
-- `mod_pk3` is part of `ALL` and packs **only** cgame+ui; `qagame` ships loose. It also embeds the generated `version.json`. The old `make mod_release` path is stale — that target is inside `if(FALSE)` in `assets/CMakeLists.txt`.
+- `mod_pk3` is part of `ALL` and packs **only** cgame+ui; `qagame` ships loose. It also embeds the generated `version.json`.
 - CI: PR/master builds upload per-platform module artifacts. Every master push publishes a rolling `dev` **pre-release** with a build-specific bundle plus `manifest.json`/`SHA256SUMS`; annotated `v*` tags publish an immutable stable release. Never publish a branch build as a stable/`latest` release. `ci/package.py` emits one portable bundle (`etf/zetf_client.pk3` with cgame+ui for every platform, every available `qagame` module, `etf/version.json`, and the pinned `etf/etf_pak6.pk3`). `ci/pak6.lock.json` pins release/url/sha256; see `ci/pak6.lock.json.example`.
 - Options: `-DUSE_BOTS=ON` (Omni-Bot bridge; bot DLL is `dlopen`ed/LoadLibrary'd at runtime), `-DETF_BUILD_TESTS=ON` (optional standalone pmove/weapon tests), `-DUSE_SANITIZERS` / `-DUSE_ASAN|LSAN|UBSAN` (unsupported on MSVC).
 - VS debugger: pass `-DET_PATH=<ET install>` and `-DET_EXE_NAME=ET.exe`; it runs with `fs_game etf`.

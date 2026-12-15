@@ -114,14 +114,6 @@ create_compiler_opts(cxx_compiler_opts WARN 3 DEFINE
 )
 create_compiler_opts(cxx_compiler_opts_w0 WARN 0)
 
-# need to re-set these again for git_version.h since it can't read compiler opts
-# we still need to set compiler opts for the stuff in bg_public.h though
-set(GAME_NAME "${CMAKE_PROJECT_NAME}")
-set(GAME_URL "${CMAKE_PROJECT_HOMEPAGE_URL}")
-
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/git_version.h.in"
-		"${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/git_version.h" @ONLY)
-
 add_subdirectory(deps/cJSON)
 
 target_link_libraries(cJSON PRIVATE cxx_compiler_opts_w0)
@@ -139,7 +131,6 @@ set_target_properties(cJSON
 add_subdirectory(code/cgame)
 add_subdirectory(code/game)
 add_subdirectory(code/ui_new)
-#add_subdirectory(assets)
 
 if(ETF_BUILD_TESTS)
 	enable_testing()

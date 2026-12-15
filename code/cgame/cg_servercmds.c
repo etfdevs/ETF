@@ -44,7 +44,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "cg_q3f_mapselect.h"
 #include "cg_q3f_grenades.h"
 #include "../game/bg_q3f_weapon.h"
-#include "../../assets/ui/menudef.h"
+#include "../ui_new/menudef.h"
 
 void CG_IntermissionScoreDump( void );
 

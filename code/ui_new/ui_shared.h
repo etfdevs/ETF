@@ -41,7 +41,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #include "../api/et/tr_types.h"
 #include "../api/et/keycodes.h"
 
-#include "../../assets/ui/menudef.h"
+#include "menudef.h"
 
 #define BLINK_DIVISOR 200
 #define PULSE_DIVISOR 75

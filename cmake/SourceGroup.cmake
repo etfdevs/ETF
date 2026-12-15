@@ -23,12 +23,4 @@ if(MSVC OR XCODE)
 			source_group("Header Files/${FILE_FOLDER}" FILES ${SRCFILE})
 		endif()
 	endforeach()
-
-	set(ASSETS_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets")
-	file(GLOB_RECURSE ASSETS "${ASSETS_PATH}/*.*")	
-	list(REMOVE_ITEM ASSETS "${ASSETS_PATH}/CMakeLists.txt")
-
-	# dummy target under which the assets are places
-	add_custom_target(assets SOURCES ${ASSETS})
-	source_group(TREE "${ASSETS_PATH}" FILES ${ASSETS})
 endif()

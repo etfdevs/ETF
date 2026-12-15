@@ -4,4 +4,4 @@ repos:
     hooks:
       - id: clang-format
         types_or: [c, c++]
-        exclude: ^(deps/|assets/)
+        exclude: ^(deps/|code/ui_new/menudef\.h$)
