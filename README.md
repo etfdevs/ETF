@@ -6,66 +6,33 @@
 
 [![build](https://github.com/etfdevs/ETF/actions/workflows/build.yml/badge.svg)](https://github.com/etfdevs/ETF/actions/workflows/build.yml) * <a href="https://discord.com/channels/253600486219972608/401475882897899523"><img src="https://img.shields.io/discord/253600486219972608?color=7289da&logo=discord&logoColor=white" alt="Discord server" /></a>
 
-This is an early upload of the ETF mod post 1.6 release with some experimental code added that was not part of any original release but was my testing purposes.
+Enemy Territory Fortress (ETF) is a team-based class shooter mod for Wolfenstein: Enemy Territory, continuing the Q3F/ETF lineage with classes, buildables, and fast objective play.
 
-Notes:
+## Requirements
 
-* Requires additional assets from [etf-pak6](https://github.com/etfdevs/etf-pak6/releases/tag/latest) as well as full 1.6 release
-* 64-bit (x86_64) is fully supported
-* macOS (x86_64 + arm64) is now supported in compilation but nobody has tested it
-* Compilation uses CMake. Mostly tested with modern MSVC now.
-* Some features I added are WIP and need removing
-* Code is released under GPLv3 terms same as original ET per Splash Damage's request.
+* Wolfenstein: Enemy Territory 2.60b (macOS classic uses 2.60d), available free from Steam, GOG, or Splash Damage.
+* Enemy Territory Fortress 1.6 base release.
+* The matching [etf-pak6](https://github.com/etfdevs/etf-pak6/releases) asset pack when building from source. Published ETF bundles include the pinned `etf_pak6.pk3`; the expected release is tracked in `ci/pak6.lock.json`.
+* Optional (recommended): [ETe 2.60e](https://github.com/etfdevs/ETe/) (version compatibility is not finalized yet).
 
-## Changes over 1.6:
-* Fixed weapon description menu crash due to utf8 files used in text description files
-* Upgrade, Repair, Refill floating icons over engineer buildings
-* Supply stations now have upgrades to level 2 and 3
-    * Level 2 - More health and refills faster
-    * Level 3 - Same health as level 3 sentry, refills faster, and fills 1 grenade (maximum storage 2) every minute. Counter starts at 0 when first at level 3
-* Supply stations now show crosshair stats and level when pointed at by friendly engineers similar to autosentries (with color)
-* Fixed supply station ammo overflow if player had used /give cheats to get 999 ammo and then attempted a supply ammo
-* Fixed rare case where recons could attempt to disarm a charge while it was still being planted
-* Fixed ally hitsound playing when detonating pipes on a HE charge
-* Autosentry shell and rocket ammo on crosshair now shows orange and red color respectively
-* Sniper rifle leg shot affects movement speed again. Obtaining health fixes them or being healed by a paramedic.
-* Melee weapon sounds play correctly for all clients not just client 0
-* Quad colors are matched based on the client owner of missile and client shader now, not just client 0
-* Bugfixes for certain map entities and ceasefire toggle (such as doors)
-* Bugfixes for certain map entities with wait times not handled properly (such as shootable buttons)
-* Forcefields properly allow civilians through and prediction is fixed for civilians too
-* Napalm grenades affect func_damage now
-* Maps can now give or remove disease effect such as curing all effects on capture
-* New map entities: func_noannoyances, func_visibility + improved target_blackhole
-* HE Charge timer on HUD support
-* Flags should no longer stick in certain facing walls
-* Tons of other small misc. bugfixes across the codebase, still compiling list from over the years
-* Ladder speeds now same as normal run speed
-* Cured messages no longer show up on capture if you didn't have that ailment active
-* Servers can now set g_spawnFullStats to spawn with full stats except for gren2s
-* Paramedic syringe stab kills now register with their own means of death separate from disease and failed operation
-* Alternative obits improved (could use more with icons in future)
-* Re-enabled flares and sunflares from Q3F2 in some maps, including support for adding them with a .flr file
-* Fixed agent disguise as civilian showing the backpack
-* Improve precaching for all class assets and sounds so there is fewer hitches during gameplay when new assets are used
-* Voice comms are precached for less disk hits/hitching during gameplay
-* Fixed team allies not showing classes on scoreboard for the other teams which are also your allies
-* Fixed forcefield spirit effects rendering black color on invalid forcefield surface entities
-* Fixed nailbomb explosion rendering twice and in wrong position
-* Fixed nailbomb nails quad state rendering
-* Fixed flamethrower and minigun playing fire windup effects when disguised and attacking to remove disguise
-* Fixed callvote exploits common to Q3 engine in game code
-* Added ignore commands from ETmain
-* Added mute commands for admin and rcon
-* Fixed some commands showing up during intermission in chat box or when using menus after chat text
-* Add worldspawn/mapinfo overrides for "nofallingdmg" and "noselfdmg". Useful for fun/trick/jump maps
-* Flags now remember their original angles when returning to base from drop or capture
-* New chat tokens: $1, $2 - shows string of grenade type in gren1 and gren2 slots respectively for your current class
-* New chat tokens: $z, $x, $v - shows location of sentry, supplystation and HE charge respectively
-* Callvote timelimit with + or - adds or subtracts minutes from current server timelimit
-* Callvote capturelimit with + or - adds or subtracts captures from current server capturelimit
-* Fixed weapon icons in weapon select box showing smaller size when out of ammo
-* Godmode cheat is retained across target_respawn respawns
-* cg_simpleItems 1 works for more flag models and pickup objects by default
-* Carried flags use more up to date position for dynamic light glow, should be less out of sync with players now in online games with ping
-* Gas burn explosion is now considered a burn to death event for burn scream sounds instead of normal death sounds
+## Releases
+
+* [Development builds](https://github.com/etfdevs/ETF/releases/tag/dev) are rolling `2.0.0-dev` prereleases from `master`.
+* Stable releases are published from annotated `v*` tags on the [releases page](https://github.com/etfdevs/ETF/releases).
+
+## What's new
+
+See [Enemy Territory Fortress: What's New](docs/whats-new-2025-2026.md) for the full player-facing roundup of changes since the April 2025 2.0/XT baseline. Older notes from the pre-2.0 README are preserved in [Changes over ETF 1.6](docs/changes-over-1.6.md). Technical and mapping documentation lives in [`docs/`](docs/).
+
+## Building from source
+
+```powershell
+cmake -B build -G "Visual Studio 18 2026" -A x64
+cmake --build build --config Release --parallel
+```
+
+See [AGENTS.md](AGENTS.md) for module outputs, build options, and cross-platform notes.
+
+## License
+
+ETF is free software released under the GPLv3 with id Software's additional terms; see [license.txt](license.txt).

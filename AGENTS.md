@@ -1,6 +1,6 @@
 # AGENTS.md
 
-ETF (Enemy Territory Fortress) is a **game mod for Wolfenstein: Enemy Territory**, not an engine. This repo builds three engine-loaded shared libraries; there is no executable or asset pack here. Runtime assets come from the separate `etf-pak6` release plus a full ET 1.6 install. Optional standalone pmove/weapon tests live in `tests/`.
+ETF (Enemy Territory Fortress) is a **game mod for Wolfenstein: Enemy Territory**, not an engine. This repo builds three engine-loaded shared libraries; there is no executable or asset pack here. Runtime assets come from the separate `etf-pak6` release plus a full ETF 1.6 install and Wolfenstein: Enemy Territory 2.60b/d. Optional standalone pmove/weapon tests live in `tests/`.
 
 ## Layout
 
