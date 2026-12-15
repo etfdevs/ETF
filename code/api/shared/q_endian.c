@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -40,25 +44,23 @@ If you have questions concerning this license or the applicable additional terms
 ============================================================================
 */
 
-#if defined(__clang__)
+#if defined( __clang__ )
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
 #endif
-#if defined (__GNUC__)
+#if defined( __GNUC__ )
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #endif
 
-void CopyShortSwap(void *dest, void *src)
-{
+void CopyShortSwap( void *dest, void *src ) {
 	byte *to = dest, *from = src;
 
 	to[0] = from[1];
 	to[1] = from[0];
 }
 
-void CopyLongSwap(void *dest, void *src)
-{
+void CopyLongSwap( void *dest, void *src ) {
 	byte *to = dest, *from = src;
 
 	to[0] = from[3];
@@ -67,19 +69,18 @@ void CopyLongSwap(void *dest, void *src)
 	to[3] = from[0];
 }
 
-float FloatSwap(float f)
-{
+float FloatSwap( float f ) {
 	byteAlias_t out;
 
-	out.f = f;
-	out.ui = LongSwap(out.ui);
+	out.f  = f;
+	out.ui = LongSwap( out.ui );
 
 	return out.f;
 }
 
-#if defined(__clang__)
+#if defined( __clang__ )
 #pragma clang diagnostic pop
 #endif
-#if defined (__GNUC__)
+#if defined( __GNUC__ )
 #pragma GCC diagnostic pop
 #endif

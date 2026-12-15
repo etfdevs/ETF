@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -35,9 +39,9 @@ If you have questions concerning this license or the applicable additional terms
 
 qboolean CheckEveryoneReady( void ) {
 	int i;
-	int	numReady = 0;
+	int numReady = 0;
 
-	for( i = 0; i < MAX_CLIENTS; i++ ) {
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 
 		// only connected clients ready up
 		if ( level.clients[i].pers.connected < CON_CONNECTED ) {
@@ -51,16 +55,18 @@ qboolean CheckEveryoneReady( void ) {
 
 		// bots are always ready
 		if( !level.clients[i].pers.isReady /*&&
-			!(g_entities[i].r.svFlags & SVF_BOT)*/ )
-			return( qfalse );
-		else
+			!(g_entities[i].r.svFlags & SVF_BOT)*/ ){
+			return ( qfalse );
+		} else {
 			numReady++;
+		}
 	}
 
-	if( numReady )
-		return( qtrue );
-	else
-		return( qfalse );	// don't start the match if nobody is playing
+	if ( numReady ) {
+		return ( qtrue );
+	} else {
+		return ( qfalse ); // don't start the match if nobody is playing
+	}
 }
 
 void NotReadyNames( char *names, size_t size ) {
@@ -69,7 +75,7 @@ void NotReadyNames( char *names, size_t size ) {
 
 	memset( names, 0, size );
 
-	for( i = 0; i < MAX_CLIENTS; i++ ) {
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 
 		// only connected clients ready up
 		if ( level.clients[i].pers.connected < CON_CONNECTED ) {
@@ -86,9 +92,10 @@ void NotReadyNames( char *names, size_t size ) {
 			continue;
 		}*/
 
-		if( !level.clients[i].pers.isReady ) {
-			if( numNotReady )
+		if ( !level.clients[i].pers.isReady ) {
+			if ( numNotReady ) {
 				Q_strcat( names, size, ", " );
+			}
 
 			Q_strcat( names, size, level.clients[i].pers.netname );
 			Q_strcat( names, size, "^7" );
@@ -100,7 +107,7 @@ void NotReadyNames( char *names, size_t size ) {
 void WarnNotReadyClients( void ) {
 	int i;
 
-	for( i = 0; i < MAX_CLIENTS; i++ ) {
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 
 		// only connected clients ready up
 		if ( level.clients[i].pers.connected < CON_CONNECTED ) {
@@ -117,7 +124,7 @@ void WarnNotReadyClients( void ) {
 			continue;
 		}*/
 
-		if( !level.clients[i].pers.isReady ) {
+		if ( !level.clients[i].pers.isReady ) {
 			trap_SendServerCommand( i, "menu ready" );
 			trap_SendServerCommand( i, va( "cp \"%s^7, please ready up...\n\"", level.clients[i].pers.netname ) );
 		}
@@ -130,17 +137,17 @@ void Cmd_Ready_f( gentity_t *ent ) {
 	}
 
 	if ( !g_matchState.integer ) {
-		trap_SendServerCommand( ent-g_entities, "print \"Not in prematch, can't ready up.\n\"" );
-		return;	
+		trap_SendServerCommand( ent - g_entities, "print \"Not in prematch, can't ready up.\n\"" );
+		return;
 	}
 
-	if( ent->client->pers.isReady ) {
-		trap_SendServerCommand( ent-g_entities, "print \"You are already ready.\n\"" );
+	if ( ent->client->pers.isReady ) {
+		trap_SendServerCommand( ent - g_entities, "print \"You are already ready.\n\"" );
 		return;
 	}
 
 	ent->client->pers.isReady = qtrue;
-	trap_SendServerCommand( ent-g_entities, "print \"You are ready.\n\"" );
+	trap_SendServerCommand( ent - g_entities, "print \"You are ready.\n\"" );
 }
 
 void Cmd_UnReady_f( gentity_t *ent ) {
@@ -149,15 +156,15 @@ void Cmd_UnReady_f( gentity_t *ent ) {
 	}
 
 	if ( !g_matchState.integer ) {
-		trap_SendServerCommand( ent-g_entities, "print \"Not in prematch, can't ready up.\n\"" );
-		return;	
+		trap_SendServerCommand( ent - g_entities, "print \"Not in prematch, can't ready up.\n\"" );
+		return;
 	}
 
-	if( !ent->client->pers.isReady ) {
-		trap_SendServerCommand( ent-g_entities, "print \"You are already not ready.\n\"" );
+	if ( !ent->client->pers.isReady ) {
+		trap_SendServerCommand( ent - g_entities, "print \"You are already not ready.\n\"" );
 		return;
 	}
 
 	ent->client->pers.isReady = qfalse;
-	trap_SendServerCommand( ent-g_entities, "print \"You are no longer ready.\n\"" );
+	trap_SendServerCommand( ent - g_entities, "print \"You are no longer ready.\n\"" );
 }

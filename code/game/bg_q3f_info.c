@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -40,57 +44,58 @@ If you have questions concerning this license or the applicable additional terms
 #include "../ui_new/ui_shared.h"
 #endif
 
-const char *String_Alloc(const char *p);
+const char *String_Alloc( const char *p );
 
-typedef struct mapInfoKeyHandler_s
-{
+typedef struct mapInfoKeyHandler_s {
 	const char *keyname;
-	qboolean (*func)(mapInfo_t* info, const char* value, const char** buf);
+	qboolean ( *func )( mapInfo_t *info, const char *value, const char **buf );
 } mapInfoKeyHandler_t;
 
-static qboolean MapInfo_KeyHandlerMap(mapInfo_t* info, const char* value, const char** buf) {
-	info->mapName = String_Alloc(value);
-	info->imageName = String_Alloc(va("levelshots/%s", value));
+static qboolean MapInfo_KeyHandlerMap( mapInfo_t *info, const char *value, const char **buf ) {
+	info->mapName	= String_Alloc( value );
+	info->imageName = String_Alloc( va( "levelshots/%s", value ) );
 	info->levelShot = -1;
 	info->cinematic = -1;
 	return qtrue;
 }
 
-static qboolean MapInfo_KeyHandlerLongName(mapInfo_t* info, const char* value, const char** buf) {
-	info->mapName = String_Alloc(value);
+static qboolean MapInfo_KeyHandlerLongName( mapInfo_t *info, const char *value, const char **buf ) {
+	info->mapName = String_Alloc( value );
 	return qtrue;
 }
 
-static qboolean MapInfo_KeyHandlerGameIndicies(mapInfo_t* info, const char* value, const char** buf) {
-	info->gameIndicies = String_Alloc(value);
+static qboolean MapInfo_KeyHandlerGameIndicies( mapInfo_t *info, const char *value, const char **buf ) {
+	info->gameIndicies = String_Alloc( value );
 	return qtrue;
 }
 
-static qboolean MapInfo_KeyHandlerType(mapInfo_t* info, const char* value, const char** buf) {
-	if( strstr( value, MAPINFO_TYPE ) ) {
+static qboolean MapInfo_KeyHandlerType( mapInfo_t *info, const char *value, const char **buf ) {
+	if ( strstr( value, MAPINFO_TYPE ) ) {
 		return qtrue;
 	}
 	return qfalse;
 }
 
-static qboolean GameInDex_KeyHandlerLongName(gameIndexInfo_t* info, const char* value, const char** buf) {
-	Q_strncpyz(info->name, va("%d: %s", info->number, value), 256);
+static qboolean GameInDex_KeyHandlerLongName( gameIndexInfo_t *info, const char *value, const char **buf ) {
+	Q_strncpyz( info->name, va( "%d: %s", info->number, value ), 256 );
 
 	return qtrue;
 }
 
-static qboolean GameInDex_KeyHandlerMapinfo(gameIndexInfo_t* info, const char* value, const char** buf) {
-	char buff[1024];
-	int i;
+static qboolean GameInDex_KeyHandlerMapinfo( gameIndexInfo_t *info, const char *value, const char **buf ) {
+	char		buff[1024];
+	int			i;
 	const char *p;
-	
-	for(i = 0, p = value; *p && i < (int)ARRAY_LEN(buff)-1; p++, i++) {
-		if( *p == '\\') {
+
+	for ( i = 0, p = value; *p && i < ( int )ARRAY_LEN( buff ) - 1; p++, i++ ) {
+		if ( *p == '\\' ) {
 			p++;
-			switch(*p) {
-				case '\\': buff[i] = '\\'; 
+			switch ( *p ) {
+				case '\\':
+					buff[i] = '\\';
 					break;
-				case 'n': buff[i] = '\n';
+				case 'n':
+					buff[i] = '\n';
 					break;
 				default:
 					i--;
@@ -101,29 +106,25 @@ static qboolean GameInDex_KeyHandlerMapinfo(gameIndexInfo_t* info, const char* v
 	}
 	buff[i] = '\0';
 
-	info->description = String_Alloc(buff);
+	info->description = String_Alloc( buff );
 
 	return qtrue;
 }
 
-typedef struct gameIndexKeyHandler_s
-{
+typedef struct gameIndexKeyHandler_s {
 	const char *keyname;
-	qboolean (*func)(gameIndexInfo_t* info, const char* value, const char** buf);
+	qboolean ( *func )( gameIndexInfo_t *info, const char *value, const char **buf );
 } gameIndexKeyHandler_t;
 
 static const gameIndexKeyHandler_t gameIndexDefKeyHandlers[] = {
-	{"longname",		GameInDex_KeyHandlerLongName},
-	{"mapinfo",			GameInDex_KeyHandlerMapinfo},
-	{NULL, NULL}
-};
+	{ "longname", GameInDex_KeyHandlerLongName }, { "mapinfo", GameInDex_KeyHandlerMapinfo }, { NULL, NULL } };
 
-static qboolean MapInfo_KeyHandlerGameIndexDef(mapInfo_t* info, const char* value, const char** buf) {
-	const char	*token;
-	char	key[MAX_TOKEN_CHARS];
-	const gameIndexKeyHandler_t* handler;
+static qboolean MapInfo_KeyHandlerGameIndexDef( mapInfo_t *info, const char *value, const char **buf ) {
+	const char					*token;
+	char						 key[MAX_TOKEN_CHARS];
+	const gameIndexKeyHandler_t *handler;
 
-	info->gameIndiciesInfo[info->numGameIndicies].number = Q_atoi(value);
+	info->gameIndiciesInfo[info->numGameIndicies].number	  = Q_atoi( value );
 	info->gameIndiciesInfo[info->numGameIndicies].description = NULL;
 
 	info->numGameIndicies++;
@@ -132,10 +133,10 @@ static qboolean MapInfo_KeyHandlerGameIndexDef(mapInfo_t* info, const char* valu
 	if ( !token[0] ) {
 		return qfalse;
 	}
-	
+
 	if ( strcmp( token, "{" ) ) {
 		COM_ParseError( "Missing { in info file" );
-		//Com_Printf( "Missing { in info file\n" );
+		// Com_Printf( "Missing { in info file\n" );
 		return qfalse;
 	}
 
@@ -143,7 +144,7 @@ static qboolean MapInfo_KeyHandlerGameIndexDef(mapInfo_t* info, const char* valu
 		token = COM_ParseExt( buf, qtrue );
 		if ( !token[0] ) {
 			COM_ParseError( "Unexpected end of info file" );
-			//Com_Printf( "Unexpected end of info file\n" );
+			// Com_Printf( "Unexpected end of info file\n" );
 			return qfalse;
 		}
 
@@ -157,46 +158,44 @@ static qboolean MapInfo_KeyHandlerGameIndexDef(mapInfo_t* info, const char* valu
 			token = "<NULL>";
 		}
 
-		for(handler = gameIndexDefKeyHandlers; handler->keyname; handler++) {
-			if(!Q_stricmp(key, handler->keyname)) {
-				if(!handler->func(&info->gameIndiciesInfo[info->numGameIndicies-1], token, &value))
+		for ( handler = gameIndexDefKeyHandlers; handler->keyname; handler++ ) {
+			if ( !Q_stricmp( key, handler->keyname ) ) {
+				if ( !handler->func( &info->gameIndiciesInfo[info->numGameIndicies - 1], token, &value ) ) {
 					return qfalse;
+				}
 				break;
 			}
 		}
 	}
 }
 
-
-static const mapInfoKeyHandler_t mapInfoKeyHandlers[] = {
-	{"map",				MapInfo_KeyHandlerMap},
-	{"longname",		MapInfo_KeyHandlerLongName},
-	{"type",			MapInfo_KeyHandlerType},
-	{"gameindices",		MapInfo_KeyHandlerGameIndicies},
-	{"gameindexDef",	MapInfo_KeyHandlerGameIndexDef},
-	{NULL, NULL}
-};
+static const mapInfoKeyHandler_t mapInfoKeyHandlers[] = { { "map", MapInfo_KeyHandlerMap },
+														  { "longname", MapInfo_KeyHandlerLongName },
+														  { "type", MapInfo_KeyHandlerType },
+														  { "gameindices", MapInfo_KeyHandlerGameIndicies },
+														  { "gameindexDef", MapInfo_KeyHandlerGameIndexDef },
+														  { NULL, NULL } };
 
 /*
 ===============
 BG_ParseInfos
 ===============
 */
-static qboolean BG_ParseInfos( const char *buf, mapInfo_t* miList, int* index) {
-	const char	*token;
-	char	key[MAX_TOKEN_CHARS];
-	const mapInfoKeyHandler_t* handler;
+static qboolean BG_ParseInfos( const char *buf, mapInfo_t *miList, int *index ) {
+	const char				  *token;
+	char					   key[MAX_TOKEN_CHARS];
+	const mapInfoKeyHandler_t *handler;
 
-	memset(&miList[*index], 0, sizeof(mapInfo_t));
+	memset( &miList[*index], 0, sizeof( mapInfo_t ) );
 
 	token = COM_Parse( &buf );
 	if ( !token[0] ) {
 		return qfalse;
 	}
-	
+
 	if ( Q_stricmp( token, "mapinfo" ) ) {
 		COM_ParseError( "File is not a valid mapinfo" );
-		//Com_Printf( "File is not a valid mapinfo\n" );
+		// Com_Printf( "File is not a valid mapinfo\n" );
 		return qfalse;
 	}
 
@@ -204,10 +203,10 @@ static qboolean BG_ParseInfos( const char *buf, mapInfo_t* miList, int* index) {
 	if ( !token[0] ) {
 		return qfalse;
 	}
-	
+
 	if ( Q_stricmp( token, "{" ) ) {
 		COM_ParseError( "Missing { in info file" );
-		//Com_Printf( "Missing { in info file\n" );
+		// Com_Printf( "Missing { in info file\n" );
 		return qfalse;
 	}
 
@@ -215,11 +214,11 @@ static qboolean BG_ParseInfos( const char *buf, mapInfo_t* miList, int* index) {
 		token = COM_ParseExt( &buf, qtrue );
 		if ( !token[0] ) {
 			COM_ParseError( "Unexpected end of info file" );
-			//Com_Printf( "Unexpected end of info file\n" );
+			// Com_Printf( "Unexpected end of info file\n" );
 			return qfalse;
 		}
 		if ( !Q_stricmp( token, "}" ) ) {
-			(*index)++;
+			( *index )++;
 			return qtrue;
 		}
 		Q_strncpyz( key, token, sizeof( key ) );
@@ -229,10 +228,11 @@ static qboolean BG_ParseInfos( const char *buf, mapInfo_t* miList, int* index) {
 			token = "<NULL>";
 		}
 
-		for(handler = mapInfoKeyHandlers; handler->keyname; handler++) {
-			if(!Q_stricmp(key, handler->keyname)) {
-				if(!handler->func(&miList[*index], token, &buf))
+		for ( handler = mapInfoKeyHandlers; handler->keyname; handler++ ) {
+			if ( !Q_stricmp( key, handler->keyname ) ) {
+				if ( !handler->func( &miList[*index], token, &buf ) ) {
 					return qfalse;
+				}
 				break;
 			}
 		}
@@ -244,23 +244,25 @@ static qboolean BG_ParseInfos( const char *buf, mapInfo_t* miList, int* index) {
 BG_LoadMapInfoFromFile
 ===============
 */
-// Expects 
-qboolean BG_LoadMapInfoFromFile( const char *rawmapname, const char *filename, displayContextDef_t *DC, mapInfo_t *miList, int *index ) {
-	int				len;
-	fileHandle_t	f;
-	char			buf[MAX_MAPINFOS_TEXT];
+// Expects
+qboolean BG_LoadMapInfoFromFile( const char *rawmapname, const char *filename, displayContextDef_t *DC,
+								 mapInfo_t *miList, int *index ) {
+	int			 len;
+	fileHandle_t f;
+	char		 buf[MAX_MAPINFOS_TEXT];
 
 	len = DC->openFile( filename, &f, FS_READ );
 	if ( !f || len <= 0 ) {
 		DC->Print( S_COLOR_RED "file not found: %s\n", filename );
-		if ( f )
+		if ( f ) {
 			DC->closeFile( f );
-		return( qfalse );
+		}
+		return ( qfalse );
 	}
 	if ( len >= MAX_MAPINFOS_TEXT ) {
 		DC->Print( S_COLOR_RED "file too large: %s is %i, max allowed is %i", filename, len, MAX_MAPINFOS_TEXT );
 		DC->closeFile( f );
-		return( qfalse );
+		return ( qfalse );
 	}
 
 	DC->fRead( buf, len, f );
@@ -268,11 +270,10 @@ qboolean BG_LoadMapInfoFromFile( const char *rawmapname, const char *filename, d
 	DC->closeFile( f );
 
 	/* Ensiform - Add this so we can check what files cause the Unexpected end of info file error */
-	COM_BeginParseSession(filename);
-	if(BG_ParseInfos(buf, miList, index)) {
-		miList[(*index)-1].mapLoadName = String_Alloc( rawmapname );
+	COM_BeginParseSession( filename );
+	if ( BG_ParseInfos( buf, miList, index ) ) {
+		miList[( *index ) - 1].mapLoadName = String_Alloc( rawmapname );
 	}
 
-	return( qtrue );
+	return ( qtrue );
 }
-

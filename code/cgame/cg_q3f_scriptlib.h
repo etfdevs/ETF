@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -42,19 +46,19 @@ If you have questions concerning this license or the applicable additional terms
 
 typedef struct stringDef_s {
 	struct stringDef_s *next;
-	const char *str;
+	const char		   *str;
 } stringDef_t;
 
 typedef struct {
 	char *memPool;
-	int allocPoint, outOfMemory;
-	int memPoolSize;
+	int	  allocPoint, outOfMemory;
+	int	  memPoolSize;
 
-	int strPoolIndex;
+	int	  strPoolIndex;
 	char *strPool;
-	int strPoolSize;
+	int	  strPoolSize;
 
-	int strHandleCount;
+	int			 strHandleCount;
 	stringDef_t *strHandle[HASH_TABLE_SIZE];
 } memory_t;
 
@@ -76,28 +80,28 @@ enum {
 	const char *args[MAX_SCRIPT_ARGS];
 } scriptDef_t;*/
 
-void PC_SourceWarning(int handle, const char *format, ...);
-void PC_SourceError(int handle, const char *format, ...);
-const char *String_Alloc(const char *p);
-void Memory_Init( const int memory );
-void String_Init(void);
-void String_Report(void);
-void SetCurrentMemory( const int memory );
-qboolean Float_Parse(const char **p, float *f);
-qboolean Color_Parse(const char **p, vec4_t *c);
-qboolean Int_Parse(const char **p, int *i);
-qboolean String_Parse(const char **p, const char **out);
-qboolean PC_String_ParseNoAlloc(int handle, char *out, size_t size);
-qboolean PC_Float_Parse(int handle, float *f);
-qboolean PC_Vec_Parse(int handle, vec3_t *c);
-qboolean PC_Color_Parse(int handle, vec4_t *c);
-qboolean PC_Int_Parse(int handle, int *i);
-qboolean PC_String_Parse(int handle, const char **out);
-qboolean PC_String_ParseNoAlloc(int handle, char *out, size_t size);
-qboolean PC_Script_Parse(int handle, const char **out);
+void		PC_SourceWarning( int handle, const char *format, ... );
+void		PC_SourceError( int handle, const char *format, ... );
+const char *String_Alloc( const char *p );
+void		Memory_Init( const int memory );
+void		String_Init( void );
+void		String_Report( void );
+void		SetCurrentMemory( const int memory );
+qboolean	Float_Parse( const char **p, float *f );
+qboolean	Color_Parse( const char **p, vec4_t *c );
+qboolean	Int_Parse( const char **p, int *i );
+qboolean	String_Parse( const char **p, const char **out );
+qboolean	PC_String_ParseNoAlloc( int handle, char *out, size_t size );
+qboolean	PC_Float_Parse( int handle, float *f );
+qboolean	PC_Vec_Parse( int handle, vec3_t *c );
+qboolean	PC_Color_Parse( int handle, vec4_t *c );
+qboolean	PC_Int_Parse( int handle, int *i );
+qboolean	PC_String_Parse( int handle, const char **out );
+qboolean	PC_String_ParseNoAlloc( int handle, char *out, size_t size );
+qboolean	PC_Script_Parse( int handle, const char **out );
 
-void *UI_Alloc( int size );
-qboolean UI_OutOfMemory(void);
+void	*UI_Alloc( int size );
+qboolean UI_OutOfMemory( void );
 
 int trap_PC_AddGlobalDefine( const char *define );
 int trap_PC_LoadSource( const char *filename );

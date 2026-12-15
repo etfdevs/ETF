@@ -28,9 +28,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -44,60 +48,60 @@ If you have questions concerning this license or the applicable additional terms
 //      FILE EXTENSIONS
 //
 ///////////////////////////////////////////////////////////////////////////
-const char *COM_GetExtension( const char *name )
-{
-	const char *dot = strrchr(name, '.'), *slash;
-	if (dot && (!(slash = strrchr(name, '/')) || slash < dot))
+const char *COM_GetExtension( const char *name ) {
+	const char *dot = strrchr( name, '.' ), *slash;
+	if ( dot && ( !( slash = strrchr( name, '/' ) ) || slash < dot ) ) {
 		return dot + 1;
-	else
+	} else {
 		return "";
-}
-
-#if defined(_MSC_VER)
-#pragma warning (push)
-#pragma warning (disable : 4244)
-#endif
-void COM_StripExtension( const char *in, char *out, int destsize )
-{
-	const char *dot = strrchr(in, '.'), *slash;
-
-	if (dot && ((slash = strrchr(in, '/')) == NULL || slash < dot))
-		destsize = (destsize < dot-in+1 ? destsize : dot-in+1);
-
-	if ( in == out && destsize > 1 )
-		out[destsize-1] = '\0';
-	else
-		Q_strncpyz(out, in, destsize);
-}
-#if defined(_MSC_VER)
-#pragma warning (pop)
-#endif
-
-qboolean COM_CompareExtension(const char *in, const char *ext)
-{
-	size_t inlen, extlen;
-	
-	inlen = strlen(in);
-	extlen = strlen(ext);
-	
-	if(extlen <= inlen)
-	{
-		in += inlen - extlen;
-		
-		if(!Q_stricmp(in, ext))
-			return qtrue;
 	}
-	
+}
+
+#if defined( _MSC_VER )
+#pragma warning( push )
+#pragma warning( disable : 4244 )
+#endif
+void COM_StripExtension( const char *in, char *out, int destsize ) {
+	const char *dot = strrchr( in, '.' ), *slash;
+
+	if ( dot && ( ( slash = strrchr( in, '/' ) ) == NULL || slash < dot ) ) {
+		destsize = ( destsize < dot - in + 1 ? destsize : dot - in + 1 );
+	}
+
+	if ( in == out && destsize > 1 ) {
+		out[destsize - 1] = '\0';
+	} else {
+		Q_strncpyz( out, in, destsize );
+	}
+}
+#if defined( _MSC_VER )
+#pragma warning( pop )
+#endif
+
+qboolean COM_CompareExtension( const char *in, const char *ext ) {
+	size_t inlen, extlen;
+
+	inlen  = strlen( in );
+	extlen = strlen( ext );
+
+	if ( extlen <= inlen ) {
+		in += inlen - extlen;
+
+		if ( !Q_stricmp( in, ext ) ) {
+			return qtrue;
+		}
+	}
+
 	return qfalse;
 }
 
-void COM_DefaultExtension( char *path, int maxSize, const char *extension )
-{
-	const char *dot = strrchr(path, '.'), *slash;
-	if (dot && ((slash = strrchr(path, '/')) == NULL || slash < dot))
+void COM_DefaultExtension( char *path, int maxSize, const char *extension ) {
+	const char *dot = strrchr( path, '.' ), *slash;
+	if ( dot && ( ( slash = strrchr( path, '/' ) ) == NULL || slash < dot ) ) {
 		return;
-	else
-		Q_strcat(path, maxSize, extension);
+	} else {
+		Q_strcat( path, maxSize, extension );
+	}
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -105,25 +109,23 @@ void COM_DefaultExtension( char *path, int maxSize, const char *extension )
 //      PATHS
 //
 ///////////////////////////////////////////////////////////////////////////
-void COM_FixPath( char *pathname )
-{
-	while( *pathname )
-	{
-		if( *pathname == '\\' )
+void COM_FixPath( char *pathname ) {
+	while ( *pathname ) {
+		if ( *pathname == '\\' ) {
 			*pathname = '/';
+		}
 		pathname++;
 	}
 }
 
-char *COM_SkipPath ( char *pathname )
-{
-	char	*last;
-	
-	last = (char*) pathname;
-	while (*pathname)
-	{
-		if (*pathname=='/')
-			last = (char*)pathname+1;
+char *COM_SkipPath( char *pathname ) {
+	char *last;
+
+	last = ( char * )pathname;
+	while ( *pathname ) {
+		if ( *pathname == '/' ) {
+			last = ( char * )pathname + 1;
+		}
 		pathname++;
 	}
 	return last;
@@ -131,18 +133,18 @@ char *COM_SkipPath ( char *pathname )
 
 // FIXME: should include the slash, otherwise
 // backing to an empty path will be wrong when appending a slash
-void Com_ExtractFilePath (const char *path, char *dest) {
-	const char    *src;
+void Com_ExtractFilePath( const char *path, char *dest ) {
+	const char *src;
 
-	src = path + strlen(path) - 1;
+	src = path + strlen( path ) - 1;
 
-//
-// back up until a \ or the start
-//
-	while (src != path && *(src-1) != '\\' && *(src-1) != '/')
+	//
+	// back up until a \ or the start
+	//
+	while ( src != path && *( src - 1 ) != '\\' && *( src - 1 ) != '/' ) {
 		src--;
+	}
 
-	memcpy (dest, path, src-path);
-	dest[src-path] = 0;
+	memcpy( dest, path, src - path );
+	dest[src - path] = 0;
 }
-

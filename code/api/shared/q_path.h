@@ -28,9 +28,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -41,7 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "q_primitives.h"
 #include "q_string.h"
 
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 extern "C" {
 #endif
 
@@ -51,24 +55,22 @@ extern "C" {
 //
 ///////////////////////////////////////////////////////////////////////////
 const char *COM_GetExtension( const char *name );
-void COM_StripExtension( const char *in, char *out, int destsize );
-qboolean COM_CompareExtension(const char *in, const char *ext);
-void COM_DefaultExtension( char *path, int maxSize, const char *extension );
-
+void		COM_StripExtension( const char *in, char *out, int destsize );
+qboolean	COM_CompareExtension( const char *in, const char *ext );
+void		COM_DefaultExtension( char *path, int maxSize, const char *extension );
 
 ///////////////////////////////////////////////////////////////////////////
 //
 //      PATHS
 //
 ///////////////////////////////////////////////////////////////////////////
-void COM_FixPath( char *pathname ); // - unixifies a pathname
-char *COM_SkipPath ( char *pathname );
+void  COM_FixPath( char *pathname ); // - unixifies a pathname
+char *COM_SkipPath( char *pathname );
 // FIXME: should include the slash, otherwise
 // backing to an empty path will be wrong when appending a slash
-void Com_ExtractFilePath (const char *path, char *dest);
+void Com_ExtractFilePath( const char *path, char *dest );
 
-
-#if defined(__cplusplus)
+#if defined( __cplusplus )
 } // extern "C"
 #endif
 

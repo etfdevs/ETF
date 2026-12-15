@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -38,29 +42,27 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #ifndef __G_Q3F_FLAG_H__
-#define	__G_Q3F_FLAG_H__
-
+#define __G_Q3F_FLAG_H__
 
 #include "g_local.h"
 #include "g_q3f_mapdata.h"
 
+void G_Q3F_FlagInfo( gentity_t *queryent ); // Query flag status.
 
-void G_Q3F_FlagInfo( gentity_t *queryent );		// Query flag status.
-
-void SP_Q3F_func_flag( gentity_t *ent );		// Spawn a func_flag
+void SP_Q3F_func_flag( gentity_t *ent ); // Spawn a func_flag
 
 void Q3F_func_flag_touch( gentity_t *self, gentity_t *other, trace_t *trace );
 void Q3F_func_flag_think( gentity_t *self );
 
-void G_Q3F_FlagUseHeld( gentity_t *player );	// 'use' specified flag.
+void G_Q3F_FlagUseHeld( gentity_t *player ); // 'use' specified flag.
 
-float G_Q3F_CalculateGoalItemSpeedScale( gentity_t *player );	// Calculate speed scale.
-void G_Q3F_DropFlag( gentity_t *ent );			// Drop the flag
-void G_Q3F_DropAllFlags( gentity_t *player, qboolean ignorenodrop, qboolean ignorekeepondeath );	// Drop all a player's flags
+float G_Q3F_CalculateGoalItemSpeedScale( gentity_t *player ); // Calculate speed scale.
+void  G_Q3F_DropFlag( gentity_t *ent );						  // Drop the flag
+void  G_Q3F_DropAllFlags( gentity_t *player, qboolean ignorenodrop,
+						  qboolean ignorekeepondeath ); // Drop all a player's flags
 
-	// See if holder has all the named entities
+// See if holder has all the named entities
 qboolean G_Q3F_CheckHeld( gentity_t *holder, q3f_array_t *array );
 qboolean G_Q3F_CheckNotHeld( gentity_t *holder, q3f_array_t *array );
 
-
-#endif//__G_Q3F_FLAG_H
+#endif //__G_Q3F_FLAG_H

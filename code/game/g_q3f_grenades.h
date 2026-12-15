@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,26 +40,25 @@ If you have questions concerning this license or the applicable additional terms
 **	Server side functions for grenade handling.
 */
 
-#ifndef	__G_GRENADES_H__
-#define	__G_GRENADES_H__
+#ifndef __G_GRENADES_H__
+#define __G_GRENADES_H__
 
 #include "bg_q3f_grenades.h"
 
 typedef struct g_q3f_grenade_s {
 	bg_q3f_grenade_t *g;
-	void		(*ThrowGren)( struct gentity_s *ent );		// Custom throw function
-	qboolean	(*ExplodeGren)( struct gentity_s *ent );	// Custom explode function
+	void ( *ThrowGren )( struct gentity_s *ent );		// Custom throw function
+	qboolean ( *ExplodeGren )( struct gentity_s *ent ); // Custom explode function
 } g_q3f_grenade_t;
 
 extern g_q3f_grenade_t *g_q3f_grenades[Q3F_NUM_GRENADES];
 
 g_q3f_grenade_t *G_Q3F_GetGrenade( int index );
 
-void G_Q3F_RunGrenade( gentity_t *ent );		// Run function for grenades
+void	 G_Q3F_RunGrenade( gentity_t *ent ); // Run function for grenades
 qboolean G_Q3F_GrenadeCommand( gentity_t *ent );
 
-//Canabis, common function to check for burning gas
-extern void HallucinoGenicCheckFire(vec3_t flamepos,float flameradius,gentity_t * owner);
+// Canabis, common function to check for burning gas
+extern void HallucinoGenicCheckFire( vec3_t flamepos, float flameradius, gentity_t *owner );
 
 #endif //__G_GRENADES_H
-

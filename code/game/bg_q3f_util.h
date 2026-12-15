@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -36,14 +40,13 @@ Clip Handling Functions			-- JT
 ===============
 */
 
-
 #ifndef __BG_Q3F_UTIL_H__
 #define __BG_Q3F_UTIL_H__
 
-void Q3F_SetClipValue(int weapon, int value, playerState_t *playstate);
-int Q3F_GetClipValue(int weapon, const playerState_t *playstate);
-int Q3F_GetAmmoNumInClip(int ammotype, const playerState_t *playstate);
-void Q3F_CapClips(playerState_t *playstate);
-void Q3F_CapClipsForAmmoType(int ammotype, playerState_t *playstate);
+void Q3F_SetClipValue( int weapon, int value, playerState_t *playstate );
+int	 Q3F_GetClipValue( int weapon, const playerState_t *playstate );
+int	 Q3F_GetAmmoNumInClip( int ammotype, const playerState_t *playstate );
+void Q3F_CapClips( playerState_t *playstate );
+void Q3F_CapClipsForAmmoType( int ammotype, playerState_t *playstate );
 
 #endif

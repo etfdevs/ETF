@@ -210,6 +210,7 @@ struct Event_DispenserStatus_TF
 	GameEntity		m_Entity;
 	float			m_Position[3];
 	float			m_Facing[3];
+	int				m_Level;
 	int				m_Health;
 	int				m_MaxHealth;
 	int				m_Cells;

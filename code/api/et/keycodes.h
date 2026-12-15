@@ -23,9 +23,13 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with ETF. If not, see <http://www.gnu.org/licenses/>.
 
-In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address below.
+In addition, the Wolfenstein: Enemy Territory GPL Source Code is also subject to certain additional terms. You should
+have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public
+License which accompanied the ETF Source Code.  If not, please request a copy in writing from id Software at the address
+below.
 
-If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software
+LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 ===========================================================================
 */
@@ -40,22 +44,22 @@ If you have questions concerning this license or the applicable additional terms
 // normal keys should be passed as lowercased ascii
 
 typedef enum {
-	K_TAB = 9,
-	K_ENTER = 13,
+	K_TAB	 = 9,
+	K_ENTER	 = 13,
 	K_ESCAPE = 27,
-	K_SPACE = 32,
+	K_SPACE	 = 32,
 
-	K_QUOTE = '\'',
-	K_PLUS = '+',
-	K_COMMA = ',',
-	K_MINUS = '-',
-	K_DOT = '.',
-	K_SLASH = '/',
-	K_SEMICOLON = ';',
-	K_EQUAL = '=',
-	K_BACKSLASH = '\\',
-	K_UNDERSCORE = '_',
-	K_BRACKET_OPEN = '[',
+	K_QUOTE			= '\'',
+	K_PLUS			= '+',
+	K_COMMA			= ',',
+	K_MINUS			= '-',
+	K_DOT			= '.',
+	K_SLASH			= '/',
+	K_SEMICOLON		= ';',
+	K_EQUAL			= '=',
+	K_BACKSLASH		= '\\',
+	K_UNDERSCORE	= '_',
+	K_BRACKET_OPEN	= '[',
 	K_BRACKET_CLOSE = ']',
 
 	K_A = 'a',
@@ -221,11 +225,11 @@ typedef enum {
 // MAX_KEYS replaces K_LAST_KEY, however some mods may have used K_LAST_KEY
 // in detecting binds, so we leave it defined to the old hardcoded value
 // of maxiumum keys to prevent mods from crashing older versions of the engine
-#define K_LAST_KEY              233
+#define K_LAST_KEY 233
 
 // The menu code needs to get both key and char events, but
 // to avoid duplicating the paths, the char events are just
 // distinguished by or'ing in K_CHAR_FLAG (ugly)
-#define	K_CHAR_FLAG		1024
+#define K_CHAR_FLAG 1024
 
 #endif
