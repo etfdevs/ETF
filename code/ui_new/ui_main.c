@@ -7412,7 +7412,6 @@ void UI_Init( void ) {
 	uiInfo.uiDC.cursor.shader  = trap_R_RegisterShaderNoMip( "ui/gfx/3_cursor2" );
 	uiInfo.uiDC.cursor.visible = qtrue;
 	uiInfo.uiDC.whiteShader	   = trap_R_RegisterShaderNoMip( "white" );
-	uiInfo.uiDC.charmapShader  = trap_R_RegisterShaderNoMip( "ui/gfx/kbm_sheet" );
 
 	*uiInfo.mapMenuName = '\0';
 

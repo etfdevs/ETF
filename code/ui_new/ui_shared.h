@@ -684,7 +684,6 @@ typedef struct displayContext_s {
 
 	glconfig_t glconfig;
 	qhandle_t  whiteShader;
-	qhandle_t  charmapShader;
 	// qhandle_t		cursor;
 	float FPS;
 
