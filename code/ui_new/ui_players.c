@@ -872,8 +872,26 @@ void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int ti
 
 	// slothy - temp hack for not being able to show models in menu
 	if ( uiInfo.ModelImages[team] ) {
-		UI_AdjustFrom640( &x, &y, &w, &h );
-		trap_R_DrawStretchPic( x, y, w, h, 0, 0, 1, 1, uiInfo.ModelImages[team] );
+		float fitW = w;
+		float fitH = h;
+		float fitX = x;
+		float fitY = y;
+
+		// Class renders are 256x512; preserve their 1:2 aspect inside the frame.
+		if ( w > 0.f && h > 0.f ) {
+			const float aspect = 0.5f;
+
+			if ( w / h > aspect ) {
+				fitW = h * aspect;
+				fitX = x + ( w - fitW ) * 0.5f;
+			} else {
+				fitH = w / aspect;
+				fitY = y + ( h - fitH ) * 0.5f;
+			}
+		}
+
+		UI_AdjustFrom640( &fitX, &fitY, &fitW, &fitH );
+		trap_R_DrawStretchPic( fitX, fitY, fitW, fitH, 0, 0, 1, 1, uiInfo.ModelImages[team] );
 	}
 
 	return;

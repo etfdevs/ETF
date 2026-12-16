@@ -958,11 +958,6 @@ static void Item_ApplyLayout( itemDef_t *item, const rectDef_t *container ) {
 			break;
 	}
 
-	if ( item->window.border != 0 ) {
-		x += item->window.borderSize;
-		y += item->window.borderSize;
-	}
-
 	item->window.rect.x = x;
 	item->window.rect.y = y;
 	item->window.rect.w = w;
@@ -1068,12 +1063,15 @@ void Menu_UpdatePosition( menuDef_t *menu ) {
 	}
 
 	r = &menu->window.rect;
-	if ( menu->fullScreen ) {
+	// Legacy 640x480 menu rects are also used as screen-sized layout canvases for
+	// non-fullscreen overlays such as the in-game pause bar. Detect them from the
+	// authored rect so repeated updates stay stable as the virtual width changes.
+	fullscreenmenu = menu->fullScreen || ( menu->realRect.x == 0.f && menu->realRect.y == 0.f &&
+										   menu->realRect.w == 640.f && menu->realRect.h == 480.f );
+	if ( menu->fullScreen || fullscreenmenu ) {
 		r->w = ADJ_SCREEN_WIDTH;
 		r->h = ADJ_SCREEN_HEIGHT;
 	}
-
-	fullscreenmenu = menu->fullScreen || ( r->x == 0.f && r->y == 0.f && r->w == 640.f && r->h == 480.f );
 
 	if ( !Q_stricmp( menu->window.name, "Connect" ) ) {
 		r->w = ADJ_SCREEN_WIDTH;
@@ -4854,6 +4852,13 @@ void Item_SetTextExtents( itemDef_t *item, int *width, int *height, const char *
 			item->textRect.x = item->textalignx - *width /*originalWidth*/ / 2;
 		}
 
+		// ToWindowCoords adds the border inset for text padding. Centered/right
+		// text in layout-anchored items should align to the outer item rect.
+		if ( item->layoutAnchored && item->window.border != 0 &&
+			 ( item->textalignment == ITEM_ALIGN_CENTER || item->textalignment == ITEM_ALIGN_RIGHT ) ) {
+			item->textRect.x -= item->window.borderSize;
+		}
+
 		ToWindowCoords( &item->textRect.x, &item->textRect.y, &item->window );
 	}
 }
@@ -6034,7 +6039,7 @@ void Item_OwnerDraw_Paint( itemDef_t *item ) {
 			}
 		}
 
-		if ( item->window.flags & WINDOW_HASFOCUS ) {
+		if ( ( item->window.flags & WINDOW_HASFOCUS ) && !( item->window.flags & WINDOW_NOPULSEONFOCUS ) ) {
 			lowLight[0] = 0.8 * parent->focusColor[0];
 			lowLight[1] = 0.8 * parent->focusColor[1];
 			lowLight[2] = 0.8 * parent->focusColor[2];
@@ -6567,8 +6572,14 @@ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) {
 
 			// if item is not a decoration see if it can take focus; keep looking
 			// past decorations so overlapping buttons are still focusable.
+			// An already-focused item still counts as consuming focus so trailing
+			// full-screen hit items do not steal focus from it on the next move.
 			if ( !focusSet ) {
-				focusSet = Item_SetFocus( item, x, y );
+				if ( item->window.flags & WINDOW_HASFOCUS ) {
+					focusSet = qtrue;
+				} else {
+					focusSet = Item_SetFocus( item, x, y );
+				}
 			}
 		} else if ( item->window.flags & WINDOW_MOUSEOVER ) {
 			Item_MouseLeave( item );

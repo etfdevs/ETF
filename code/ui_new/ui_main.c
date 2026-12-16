@@ -6616,27 +6616,17 @@ static qhandle_t UI_FeederItemImage( float feederID, int index, itemDef_t *item 
 }
 
 void PaintStatsHeader( itemDef_t *item, int *x, int *y, int height ) {
-	int				 x2, myx;
-	int				 j;
-	listBoxDef_t	*listPtr	= ( listBoxDef_t * )item->typeData;
-	menuDef_t		*parent		= ( menuDef_t * )item->parent;
-	fontStruct_t	*parentFont = ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font );
-	static qhandle_t bar		= NULL_HANDLE;
-	float			 x1, y1, w1, h1, w;
+	int			  x2, myx;
+	int			  j;
+	listBoxDef_t *listPtr	 = ( listBoxDef_t * )item->typeData;
+	menuDef_t	 *parent	 = ( menuDef_t * )item->parent;
+	fontStruct_t *parentFont = ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font );
 
-	x1 = myx = *x;
-	x1 -= 4;
-	w1 = 0;
+	myx = *x;
 
-	//	CG_FillRect(*x + 2, *y + 2, item->window.rect.w - SCROLLBAR_SIZE - 32, listPtr->elementHeight,
-	// item->window.outlineColor);
 	for ( j = 0; j < listPtr->numColumns; j++ ) {
 
 		x2 = myx + listPtr->columnInfo[j].pos + ( listPtr->columnInfo[j].width * 0.5 );
-		w  = myx + 2 + listPtr->columnInfo[j].pos + listPtr->columnInfo[j].width;
-		if ( w > w1 ) {
-			w1 = w;
-		}
 
 		switch ( j ) {
 			case 0: // weapon name
@@ -6684,21 +6674,9 @@ void PaintStatsHeader( itemDef_t *item, int *x, int *y, int height ) {
 	}
 	*y += ( 2 * height );
 
-	if ( bar == 0 ) {
-		bar = trap_R_RegisterShaderNoMip( "ui/gfx/load_bar_fill_full" );
-		if ( !bar ) {
-			bar = -1;
-		}
-	}
-
-	if ( bar > 0 ) {
-		y1 = *y + 2;
-		h1 = 2;
-		w1 -= x1;
-		UI_AdjustFrom640( &x1, &y1, &w1, &h1 );
-		trap_R_DrawStretchPic( x1, y1, w1 + 8, h1, 0.02f, 0.02f, 0.98f, 0.98f, bar );
-		*y += 2;
-	}
+	UI_FillRect( item->window.rect.x + 2.f, ( float )( *y + 1 ), item->window.rect.w - 4.f, 1.f,
+				 item->window.borderColor );
+	*y += 2;
 }
 
 float *UI_TeamColor_Scoreboard( int team ) {
@@ -6764,7 +6742,9 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 	fontStruct_t *parentFont = ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font );
 	char		  buffer[64];
 	vec4_t		  backClr;
+	vec4_t		  accent;
 	int			  disp;
+	float		  rowW;
 	vec4_t		  red, green;
 
 	red[0] = red[3] = 1;
@@ -6775,14 +6755,28 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 	switch ( ( int )item->special ) {
 		case FEEDER_SCOREBOARD:
 
-			x = item->window.rect.x + 1;
-			y = item->window.rect.y + 1;
+			x	 = item->window.rect.x + 1;
+			y	 = item->window.rect.y + 1;
+			rowW = item->window.rect.w - 4.f;
+			if ( count * listPtr->elementHeight > item->window.rect.h - ( SCROLLBAR_SIZE * 2 ) ) {
+				rowW -= SCROLLBAR_SIZE;
+			}
 
 			for ( i = listPtr->startPos; i < count; i++ ) {
 				int j;
 
-				memcpy( backClr, UI_TeamColor_Scoreboard( uiInfo.Q3F_uiScores[i].team ), sizeof( vec4_t ) );
-				backClr[3] *= 0.3f;
+				memcpy( accent, UI_TeamColor_Scoreboard( uiInfo.Q3F_uiScores[i].team ), sizeof( vec4_t ) );
+				memcpy( backClr, accent, sizeof( vec4_t ) );
+				backClr[3] = ( ( i - listPtr->startPos ) & 1 ) ? 0.05f : 0.09f;
+				accent[3]  = 0.85f;
+
+				UI_FillRect( x + 1, y + 1, rowW, listPtr->elementHeight - 1.f, backClr );
+
+				if ( ( item->window.flags & WINDOW_HASFOCUS ) && i == item->cursorPos && !listPtr->notselectable ) {
+					UI_FillRect( x + 1, y + 1, rowW, listPtr->elementHeight - 1.f, item->window.outlineColor );
+				}
+
+				UI_FillRect( x + 1, y + 1, 2.f, listPtr->elementHeight - 1.f, accent );
 
 				for ( j = 0; j < listPtr->numColumns; j++ ) {
 					/*int */ x2 = x;
@@ -6797,8 +6791,6 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 										listPtr->columnInfo[j].maxChars, item->textStyle, parentFont, ITEM_ALIGN_LEFT );
 							break;
 						case 1:
-							UI_FillRect( x + 2 + listPtr->columnInfo[j].pos, y + 2, listPtr->columnInfo[j].width,
-										 listPtr->elementHeight, backClr );
 							if ( uiInfo.Q3F_uiScores[i].ping < 0 ) {
 								break;
 							}
@@ -6808,8 +6800,6 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 										item->textStyle, parentFont, ITEM_ALIGN_CENTER );
 							break;
 						case 2:
-							UI_FillRect( x + 2 + listPtr->columnInfo[j].pos, y + 2, listPtr->columnInfo[j].width,
-										 listPtr->elementHeight, backClr );
 							if ( uiInfo.Q3F_uiScores[i].ping < 0 ) {
 								break;
 							}
@@ -6826,8 +6816,6 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 							}
 							break;
 						case 3:
-							UI_FillRect( x + 2 + listPtr->columnInfo[j].pos, y + 2, listPtr->columnInfo[j].width,
-										 listPtr->elementHeight, backClr );
 							if ( uiInfo.Q3F_uiScores[i].ping < 0 ) {
 								break;
 							}
@@ -6858,7 +6846,7 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 			backClr[0] = 1.0f;
 			backClr[1] = 1.0f;
 			backClr[2] = 1.0f;
-			backClr[3] = 0.3f;
+			backClr[3] = 0.055f;
 
 			PaintStatsHeader( item, &x, &y, listPtr->elementHeight );
 			count = y;
@@ -6882,14 +6870,7 @@ static qboolean UI_FeederPaintSpecial( itemDef_t *item ) {
 				}
 
 				if ( ( disp % 2 ) == 1 ) {
-					if ( i < 17 ) {
-						x2 = listPtr->columnInfo[listPtr->numColumns - 1].pos +
-							 listPtr->columnInfo[listPtr->numColumns - 1].width;
-					} else {
-						x2 = listPtr->columnInfo[listPtr->numColumns - 2].pos +
-							 listPtr->columnInfo[listPtr->numColumns - 2].width;
-					}
-					UI_FillRect( x + 2, y + 3, x2, listPtr->elementHeight, backClr );
+					UI_FillRect( x + 1, y + 1, item->window.rect.w - 4.f, listPtr->elementHeight - 1.f, backClr );
 				}
 				disp++;
 
