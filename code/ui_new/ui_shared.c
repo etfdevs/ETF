@@ -1688,6 +1688,102 @@ void Script_CloseAllOtherMenus( itemDef_t *item, const char **args ) {
 	}
 }
 
+static const char *igTabMenus[] = {
+	"menu_ingame_play", "menu_ingame_setup", "menu_ingame_vote",
+	"menu_ingame_help", "menu_ingame_admin", "menu_ingame_quit",
+};
+
+static menuDef_t *igTabReturnMenu = NULL;
+
+static qboolean Menu_IsIngameTabMenu( const char *name ) {
+	int i;
+
+	if ( !name ) {
+		return qfalse;
+	}
+	for ( i = 0; i < ARRAY_LEN( igTabMenus ); i++ ) {
+		if ( !Q_stricmp( name, igTabMenus[i] ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// Open an in-game top-bar dropdown on top of any active menu without closing it.
+void Script_OpenMenuTab( itemDef_t *item, const char **args ) {
+	const char *name;
+	menuDef_t  *focused;
+	int			i;
+
+	if ( !String_Parse( args, &name ) || !name[0] ) {
+		return;
+	}
+
+	focused = Menu_GetFocused();
+	if ( focused && focused->window.name ) {
+		qboolean onTab = Menu_IsIngameTabMenu( focused->window.name );
+
+		if ( onTab && !Q_stricmp( focused->window.name, name ) ) {
+			return;
+		}
+		if ( !onTab ) {
+			igTabReturnMenu = focused;
+		}
+	} else {
+		igTabReturnMenu = NULL;
+	}
+
+	for ( i = 0; i < ARRAY_LEN( igTabMenus ); i++ ) {
+		Menus_CloseByName( igTabMenus[i] );
+	}
+	Menus_OpenByName( name );
+}
+
+// Close a top-bar dropdown and restore focus to the menu it covered.
+void Script_CloseMenuTab( itemDef_t *item, const char **args ) {
+	const char *name;
+	menuDef_t  *target;
+
+	if ( !String_Parse( args, &name ) ) {
+		return;
+	}
+	Menus_CloseByName( name );
+
+	target			= igTabReturnMenu;
+	igTabReturnMenu = NULL;
+	if ( target && !( target->window.flags & WINDOW_VISIBLE ) ) {
+		target = NULL;
+	}
+	if ( !target ) {
+		target = Menus_FindByName( "ingame" );
+	}
+	if ( target && ( target->window.flags & WINDOW_VISIBLE ) ) {
+		Menus_Activate( target );
+	}
+}
+
+// Open a destination chosen from a top-bar dropdown, replacing any previously
+// open modal or confirm menu while keeping the top bar visible.
+void Script_OpenFromTab( itemDef_t *item, const char **args ) {
+	const char *name;
+	int			i;
+
+	if ( !String_Parse( args, &name ) || !name[0] ) {
+		return;
+	}
+
+	for ( i = 0; i < menuCount; i++ ) {
+		if ( !Menus[i].window.name || !Q_stricmp( Menus[i].window.name, "ingame" ) ) {
+			continue;
+		}
+		if ( Menus[i].window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) {
+			Menus_CloseByName( Menus[i].window.name );
+		}
+	}
+	igTabReturnMenu = NULL;
+	Menus_OpenByName( name );
+}
+
 void Menu_TransitionItemByName( menuDef_t *menu, const char *p, rectDef_t rectFrom, rectDef_t rectTo, int time,
 								float amt ) {
 	itemDef_t *item;
@@ -2277,6 +2373,9 @@ static const commandDef_t commandList[] = {
 	{ "close", &Script_Close },							  // menu
 	{ "closeall", &Script_CloseAll },					  // menu
 	{ "closeallothermenus", &Script_CloseAllOtherMenus }, // menu
+	{ "openmenutab", &Script_OpenMenuTab },				  // in-game top-bar dropdown
+	{ "closemenutab", &Script_CloseMenuTab },			  // close in-game top-bar dropdown and restore focus
+	{ "openfromtab", &Script_OpenFromTab },				  // open a menu from a top-bar dropdown
 	{ "setbackground", &Script_SetBackground },			  // works on this
 	{ "setitemcolor", &Script_SetItemColor },			  // group/name
 	{ "setteamcolor", &Script_SetTeamColor },			  // sets this background color to team color
