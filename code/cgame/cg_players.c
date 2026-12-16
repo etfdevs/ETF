@@ -854,6 +854,9 @@ void CG_RunLerpFrame( centity_t *cent, clientInfo_t *ci, F2RDef_t *F2RScript, le
 			} else {
 				lf->frame = lf->animblock->firstFrame;
 			}
+			// The previous model's frame numbering does not apply to the new
+			// script; keep both frames on the same valid pose.
+			lf->oldFrame = lf->frame;
 			return;
 		}
 	}
