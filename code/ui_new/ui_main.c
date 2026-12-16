@@ -251,11 +251,70 @@ static const int   numGrenNames = ARRAY_LEN( grenNames );
 static const char *itemNames[]	= { "Autosentry", "Backpack", "HE Charge", "Supply Station" };
 static const int   numItemNames = ( int )ARRAY_LEN( itemNames );
 
+static const char *creditLines[] = { "ETF CREDITS",
+									 "",
+									 "ACTIVE DEVELOPMENT",
+									 "Ensiform - Coding",
+									 "",
+									 "CODING CONTRIBUTIONS",
+									 "Tulkas",
+									 "newby",
+									 "sns",
+									 "twincannon",
+									 "",
+									 "ORIGINAL ETF TEAM",
+									 "Project Lead - LaVaGoD",
+									 "Project Supervisor & Level Designer - 5anny",
+									 "Coder - CaNaBiS",
+									 "Coder - Slothy",
+									 "Bots - DrEvil",
+									 "Lead Artist - SystemKrash",
+									 "Artist - Steady",
+									 "Artist - Tabun",
+									 "Lead Level Design - Ildon",
+									 "Level Design - Zombie",
+									 "Level Design - Wils",
+									 "Level Design - b5k",
+									 "Level Design - Jedis",
+									 "Level Design / Artist - VilePickle",
+									 "Lead QA / Gameplay - Ghetto",
+									 "QA - Hitman",
+									 "Hud Tech / QA - Shuriken",
+									 "Public Relations - n2y",
+									 "Public Relations - Axee",
+									 "Resources / Distribution - Noth",
+									 "Web Master - Python",
+									 "Documentation - Domipheus",
+									 "",
+									 "CONTRIBUTIONS",
+									 "Code - Keeger",
+									 "Code - RR2DO2",
+									 "Art - Fussel",
+									 "Art - Ryan Vandermark",
+									 "Art - sanna",
+									 "Art - Shdw",
+									 "Art - Sock",
+									 "Art - ZBR",
+									 "Level Design - Leon",
+									 "Sound - Dallas Audio Group",
+									 "Sound - Scott Cairns",
+									 "Super Idler - Hannibal",
+									 "Q3map2 Support - Ydnar",
+									 "",
+									 "SPECIAL THANKS",
+									 "Q3F Development Team",
+									 "Splash Damage Ltd",
+									 "ETF Test Team",
+									 "",
+									 "All works not already copyrighted by third parties",
+									 "are the legal property of their respective authors." };
+
 // static int gamecodetoui[] = {4,2,3,0,5,1,6};
 // static int uitogamecode[] = {4,6,2,3,1,5,7};
 
 static void		 UI_StartServerRefresh( qboolean full );
 static void		 UI_StopServerRefresh( void );
+static qboolean	 UI_IsFavoriteAddress( const char *addr );
 static void		 UI_DoServerRefresh( void );
 static void		 UI_FeederSelection( float feederID, int index );
 static void		 UI_BuildServerDisplayList( qboolean force );
@@ -705,9 +764,9 @@ void Text_Paint( float x, float y, float scale, const vec4_t color, const char *
 
 					x += ( glyph->xSkip * useScale ) + adjust;
 				}
-				s++;
-				count++;
 			}
+			s++;
+			count++;
 		}
 		trap_R_SetColor( NULL );
 	}
@@ -2652,6 +2711,8 @@ static void UI_Q3F_DrawServerRefreshProgress( rectDef_t *rect, vec4_t color, qha
 void UI_DrawClassModel( rectDef_t *rect );
 void UI_DrawClassTitle( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment, float text_x,
 						float text_y, fontStruct_t *font );
+void UI_DrawClassInventory( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment, float text_x,
+							float text_y, fontStruct_t *parentfont );
 void HUD_DrawClassModel( rectDef_t *rect );
 void HUD_DrawClassHeadModel( rectDef_t *rect );
 void HUD_DrawClassDisabled( rectDef_t *rect );
@@ -2867,6 +2928,9 @@ static void UI_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, f
 			break;
 		case HUD_CLASS_INV:
 			HUD_DrawClassInv( &rect, scale, color, textStyle, textalignment, text_x, text_y, parentfont );
+			break;
+		case UI_CLASS_INVENTORY:
+			UI_DrawClassInventory( &rect, scale, color, textStyle, textalignment, text_x, text_y, parentfont );
 			break;
 		case HUD_CLASS_INFO:
 			HUD_DrawClassInfo( &rect, scale, color, textStyle, textalignment, text_x, text_y, parentfont,
@@ -3410,6 +3474,7 @@ static void UI_ServersSort( int column, qboolean force ) {
 	}
 
 	uiInfo.serverStatus.sortKey = column;
+	trap_Cvar_Set( "ui_browserSortKey", va( "%d", uiInfo.serverStatus.sortKey ) );
 	qsort( &uiInfo.serverStatus.displayServers[0], uiInfo.serverStatus.numDisplayServers, sizeof( int ),
 		   UI_ServersQsortCompare );
 
@@ -4082,6 +4147,46 @@ static void UI_JoinServer( void ) {
 	}
 }
 
+static void UI_ResetScrollableList( const char *name ) {
+	menuDef_t	 *menu = Menus_FindByName( "main" );
+	itemDef_t	 *item;
+	listBoxDef_t *listPtr;
+
+	if ( !menu || !name || !name[0] ) {
+		return;
+	}
+	item = Menu_FindItemByName( menu, name );
+	if ( !item || item->type != ITEM_TYPE_LISTBOX || !item->typeData ) {
+		return;
+	}
+	listPtr			  = ( listBoxDef_t * )item->typeData;
+	listPtr->startPos = 0;
+}
+
+static qboolean UI_OnBindingPage( void ) {
+	char page[64];
+
+	trap_Cvar_VariableStringBuffer( "ui_shell_page", page, sizeof( page ) );
+	return ( !Q_stricmp( page, "page_setup_controls_move" ) || !Q_stricmp( page, "page_setup_controls_shoot" ) ||
+			 !Q_stricmp( page, "page_setup_controls_misc" ) || !Q_stricmp( page, "page_setup_controls_coms" ) )
+			   ? qtrue
+			   : qfalse;
+}
+
+static void UI_ClearCurrentBinding( void ) {
+	if ( uiInfo.ETF_CurrentBindingTable_Pos >= 0 &&
+		 uiInfo.ETF_CurrentBindingTable_Pos < uiInfo.ETF_CurrentBindingTable_Size && uiInfo.ETF_CurrentBindingTable ) {
+		if ( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary != -1 ) {
+			uiInfo.uiDC.setBinding( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary, "" );
+			uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary = -1;
+		}
+		if ( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary != -1 ) {
+			uiInfo.uiDC.setBinding( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary, "" );
+			uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary = -1;
+		}
+	}
+}
+
 static void UI_RunMenuScript( const char **args ) {
 	const char *name;
 	char		buff[1024];
@@ -4190,6 +4295,7 @@ static void UI_RunMenuScript( const char **args ) {
 			if ( Int_Parse( args, &listnum ) ) {
 				uiInfo.uiDC.weapPreview			 = -1;
 				uiInfo.ETF_current_weapQuote_num = -1;
+				UI_ResetScrollableList( "help_weapons_desc" );
 				switch ( listnum ) {
 					case FEEDER_ITEMS:
 						uiInfo.uiDC.curWeapSource = itemNames;
@@ -4232,15 +4338,40 @@ static void UI_RunMenuScript( const char **args ) {
 			uiInfo.nextFindPlayerRefresh		   = 0;
 		} else if ( Q_stricmp( name, "UpdateFilter" ) == 0 ) {
 			trap_Cvar_Update( &ui_netSource );
+			trap_Cvar_Set( "ui_browserSortKey", va( "%d", uiInfo.serverStatus.sortKey ) );
 			if ( ui_netSource.integer == AS_LOCAL || !uiInfo.serverStatus.numDisplayServers ) {
 				UI_StartServerRefresh( qtrue );
 			}
 			UI_BuildServerDisplayList( qtrue );
 			uiInfo.numServerPlayers = 0;
+		} else if ( Q_stricmp( name, "ClearFilters" ) == 0 ) {
+			trap_Cvar_Set( "ui_browserSearch", "" );
+			trap_Cvar_Set( "ui_browserGameIndexFilter", "" );
+			trap_Cvar_Set( "ui_browserShowEmpty", "1" );
+			trap_Cvar_Set( "ui_browserShowFull", "1" );
+			trap_Cvar_Set( "ui_browserShowPasswordProtected", "1" );
+			trap_Cvar_Set( "ui_browserShowVersion", "1" );
+			trap_Cvar_Set( "allowRedirect", "0" );
+			UI_StartServerRefresh( uiInfo.serverStatus.numDisplayServers ? qfalse : qtrue );
+			UI_BuildServerDisplayList( qtrue );
+		} else if ( Q_stricmp( name, "BrowserServerInfo" ) == 0 ) {
+			if ( uiInfo.serverStatus.currentServer >= 0 &&
+				 uiInfo.serverStatus.currentServer < uiInfo.serverStatus.numDisplayServers ) {
+				trap_LAN_GetServerAddressString( ui_netSource.integer,
+												 uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer],
+												 uiInfo.serverStatusAddress, sizeof( uiInfo.serverStatusAddress ) );
+				UI_BuildServerStatus( qtrue );
+				Menus_OpenByName( "etf_serverinfo" );
+			}
 		} else if ( Q_stricmp( name, "ServerStatus" ) == 0 ) {
-			trap_LAN_GetServerAddressString( ui_netSource.integer,
-											 uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer],
-											 uiInfo.serverStatusAddress, sizeof( uiInfo.serverStatusAddress ) );
+			if ( uiInfo.serverStatus.currentServer >= 0 &&
+				 uiInfo.serverStatus.currentServer < uiInfo.serverStatus.numDisplayServers ) {
+				trap_LAN_GetServerAddressString( ui_netSource.integer,
+												 uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer],
+												 uiInfo.serverStatusAddress, sizeof( uiInfo.serverStatusAddress ) );
+			} else {
+				uiInfo.serverStatusAddress[0] = '\0';
+			}
 			UI_BuildServerStatus( qtrue );
 		} else if ( Q_stricmp( name, "InGameServerStatus" ) == 0 ) {
 			uiClientState_t cstate;
@@ -4334,8 +4465,32 @@ static void UI_RunMenuScript( const char **args ) {
 				trap_Cmd_ExecuteText( EXEC_APPEND,
 									  va( "callvote unmute %d\n", uiInfo.Q3F_clientNumber[uiInfo.Q3F_playerindex] ) );
 			}
+		} else if ( Q_stricmp( name, "FavoriteColumnClick" ) == 0 ) {
+			int row;
+			if ( Int_Parse( args, &row ) && row >= 0 && row < uiInfo.serverStatus.numDisplayServers ) {
+				char addr[MAX_STRING_CHARS];
+				char infoBuf[MAX_STRING_CHARS];
+				char hostName[MAX_NAME_LENGTH];
+
+				trap_LAN_GetServerAddressString( ui_netSource.integer, uiInfo.serverStatus.displayServers[row], addr,
+												 sizeof( addr ) );
+				if ( addr[0] ) {
+					trap_LAN_GetServerInfo( ui_netSource.integer, uiInfo.serverStatus.displayServers[row], infoBuf,
+											sizeof( infoBuf ) );
+					Q_strncpyz( hostName, Info_ValueForKey( infoBuf, "hostname" ), sizeof( hostName ) );
+					if ( UI_IsFavoriteAddress( addr ) ) {
+						trap_LAN_RemoveServer( AS_FAVORITES, addr );
+					} else {
+						trap_LAN_AddServer( AS_FAVORITES, hostName, addr );
+					}
+					if ( ui_netSource.integer == AS_FAVORITES ) {
+						UI_BuildServerDisplayList( qtrue );
+					}
+				}
+			}
 		} else if ( Q_stricmp( name, "addFavorite" ) == 0 ) {
-			if ( ui_netSource.integer != AS_FAVORITES ) {
+			if ( uiInfo.serverStatus.currentServer >= 0 &&
+				 uiInfo.serverStatus.currentServer < uiInfo.serverStatus.numDisplayServers ) {
 				char sv_name[MAX_NAME_LENGTH];
 				char addr[MAX_NAME_LENGTH];
 				int	 res;
@@ -4361,15 +4516,21 @@ static void UI_RunMenuScript( const char **args ) {
 				}
 			}
 		} else if ( Q_stricmp( name, "deleteFavorite" ) == 0 ) {
-			if ( ui_netSource.integer == AS_FAVORITES ) {
-				char addr[MAX_NAME_LENGTH];
+			if ( uiInfo.serverStatus.currentServer >= 0 &&
+				 uiInfo.serverStatus.currentServer < uiInfo.serverStatus.numDisplayServers ) {
+				char addr[MAX_STRING_CHARS];
+
+				addr[0] = '\0';
 				trap_LAN_GetServerInfo( ui_netSource.integer,
 										uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer], buff,
 										MAX_STRING_CHARS );
-				addr[0] = '\0';
-				Q_strncpyz( addr, Info_ValueForKey( buff, "addr" ), MAX_NAME_LENGTH );
-				if ( strlen( addr ) > 0 ) {
+				Q_strncpyz( addr, Info_ValueForKey( buff, "addr" ), sizeof( addr ) );
+				if ( addr[0] ) {
 					trap_LAN_RemoveServer( AS_FAVORITES, addr );
+					if ( ui_netSource.integer == AS_FAVORITES ) {
+						UI_BuildServerDisplayList( qtrue );
+						uiInfo.numServerPlayers = 0;
+					}
 				}
 			}
 		} else if ( Q_stricmp( name, "createFavorite" ) == 0 ) {
@@ -4633,20 +4794,10 @@ static void UI_RunMenuScript( const char **args ) {
 				}
 			}
 		} else if ( Q_stricmp( name, "clearBinding" ) == 0 ) {
-			if ( uiInfo.ETF_CurrentBindingTable_Pos >= 0 &&
-				 uiInfo.ETF_CurrentBindingTable_Pos < uiInfo.ETF_CurrentBindingTable_Size &&
-				 uiInfo.ETF_CurrentBindingTable ) {
-
-				if ( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary != -1 ) {
-					uiInfo.uiDC.setBinding( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary,
-											"" );
-					uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].primary = -1;
-				}
-				if ( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary != -1 ) {
-					uiInfo.uiDC.setBinding(
-						uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary, "" );
-					uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].secondary = -1;
-				}
+			UI_ClearCurrentBinding();
+		} else if ( Q_stricmp( name, "clearBindingOnPage" ) == 0 ) {
+			if ( UI_OnBindingPage() ) {
+				UI_ClearCurrentBinding();
 			}
 		} else if ( Q_stricmp( name, "applyBindings" ) == 0 ) {
 			UI_ApplyBindings();
@@ -4658,6 +4809,11 @@ static void UI_RunMenuScript( const char **args ) {
 					bg_q3f_playerclass_t *cls = bg_q3f_classlist[uiInfo.Q3F_SelectedClass];
 					uiInfo.uiDC.executeText( EXEC_NOW, va( "writeconfig classconfigs/%s.cfg\n", cls->commandstring ) );
 				}
+			}
+		} else if ( Q_stricmp( name, "applyBindingsOnBack" ) == 0 ) {
+			if ( UI_OnBindingPage() ) {
+				UI_ApplyBindings();
+				uiInfo.uiDC.executeText( EXEC_NOW, "writeconfig etconfig.cfg\n" );
 			}
 		} else if ( Q_stricmp( name, "LoadConfigs" ) == 0 ) {
 			UI_LoadConfigs();
@@ -5191,6 +5347,22 @@ static void UI_BinaryServerInsertion( int num ) {
 	UI_InsertServerIntoDisplayList( num, offset );
 }
 
+static void UI_BrowserFilterTrim( char *s ) {
+	char *start = s;
+	int	  len;
+
+	while ( *start == ' ' || *start == '\t' ) {
+		start++;
+	}
+	if ( start != s ) {
+		memmove( s, start, strlen( start ) + 1 );
+	}
+	len = ( int )strlen( s );
+	while ( len > 0 && ( s[len - 1] == ' ' || s[len - 1] == '\t' ) ) {
+		s[--len] = '\0';
+	}
+}
+
 /*
 ==================
 UI_BuildServerDisplayList
@@ -5202,12 +5374,19 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 //	int punkbuster, antilag;
 #endif // API_ET
 	char info[MAX_STRING_CHARS];
+	char searchFilter[128];
+	char gameIndexFilter[128];
 	//	qboolean startRefresh = qtrue;
 	// static int numinvisible;
 
 	if ( !( force || uiInfo.uiDC.realTime > uiInfo.serverStatus.nextDisplayRefresh ) ) {
 		return;
 	}
+
+	trap_Cvar_VariableStringBuffer( "ui_browserSearch", searchFilter, sizeof( searchFilter ) );
+	trap_Cvar_VariableStringBuffer( "ui_browserGameIndexFilter", gameIndexFilter, sizeof( gameIndexFilter ) );
+	UI_BrowserFilterTrim( searchFilter );
+	UI_BrowserFilterTrim( gameIndexFilter );
 
 	// do motd updates here too
 	trap_Cvar_VariableStringBuffer( "cl_motdString", uiInfo.serverStatus.motd, sizeof( uiInfo.serverStatus.motd ) );
@@ -5337,6 +5516,27 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 				const char *ver = UI_ServerETFCompat( info ); // compatibility epoch
 				if ( Q_atoi( ver ) != FORTS_VERSIONINT )	  // only show servers of this ETF version
 				{
+					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+					continue;
+				}
+			}
+
+			if ( searchFilter[0] ) {
+				char cleanHost[MAX_STRING_CHARS];
+
+				Q_strncpyz( cleanHost, Info_ValueForKey( info, "hostname" ), sizeof( cleanHost ) );
+				Q_CleanStr( cleanHost );
+				if ( !Q_stristr( cleanHost, searchFilter ) &&
+					 !Q_stristr( Info_ValueForKey( info, "mapname" ), searchFilter ) ) {
+					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+					continue;
+				}
+			}
+
+			if ( gameIndexFilter[0] ) {
+				const char *gameIndexStr = Info_ValueForKey( info, "g_gameindex" );
+
+				if ( !Q_stristr( gameIndexStr, gameIndexFilter ) ) {
 					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
 					continue;
 				}
@@ -5838,6 +6038,24 @@ static void UI_BuildServerPlayerList( qboolean force ) {
 	uiInfo.nextServerPlayerRefresh = uiInfo.uiDC.realTime + 500;
 }
 
+static float UI_FeederBlurbWidth( itemDef_t *item, listBoxDef_t *listPtr ) {
+	float w;
+
+	if ( !listPtr || listPtr->numColumns <= 0 ) {
+		return 0.f;
+	}
+	w = listPtr->columnInfo[0].width;
+	if ( item && item->window.rect.w > 0.f ) {
+		float boxW = item->window.rect.w - ( SCROLLBAR_SIZE + 10.f );
+		if ( boxW > 40.f ) {
+			w = boxW;
+		}
+	}
+	return w;
+}
+
+static float UI_ClassQuoteWidth = -1.f;
+
 /*
 ==================
 UI_FeederCount
@@ -5890,15 +6108,16 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		return trap_LAN_GetServerCount( AS_FAVORITES );
 	} else if ( feederID == FEEDER_CLASSINFO ) {
 		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		float		  w;
 		if ( !listPtr || listPtr->numColumns <= 0 ) {
 			return 0;
 		}
 
-		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote ) {
+		w = UI_FeederBlurbWidth( item, listPtr );
+		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote || fabs( w - UI_ClassQuoteWidth ) >= 0.5f ) {
 			HUD_SetupClassQuoteBuffer(
 				item->textscale,
-				( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
-				listPtr->columnInfo[0].width );
+				( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font, w );
 		}
 
 		return uiInfo.Q3F_current_classQuote_lines;
@@ -5910,7 +6129,7 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		UI_SetupMapQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
-			listPtr->columnInfo[0].width );
+			UI_FeederBlurbWidth( item, listPtr ) );
 		return uiInfo.ETF_current_mapQuote_lines;
 	} else if ( feederID == FEEDER_HUDDESCR ) {
 		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
@@ -5920,7 +6139,7 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		UI_SetupHudQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
-			listPtr->columnInfo[0].width );
+			UI_FeederBlurbWidth( item, listPtr ) );
 		return uiInfo.ETF_current_hudQuote_lines;
 	} else if ( feederID == FEEDER_WEAPINFO ) {
 		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
@@ -5930,7 +6149,7 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		UI_SetupWeapQuoteBuffer(
 			item->textscale,
 			( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
-			listPtr->columnInfo[0].width );
+			UI_FeederBlurbWidth( item, listPtr ) );
 		return uiInfo.ETF_current_weapQuote_lines;
 	} else if ( feederID == FEEDER_ADMIN_PLAYERS ) {
 		if ( uiInfo.uiDC.realTime > uiInfo.playerRefresh ) {
@@ -5963,6 +6182,12 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		return numItemNames;
 	} else if ( feederID == FEEDER_SERVER_PLAYERS ) {
 		return uiInfo.numServerPlayers;
+	} else if ( feederID == FEEDER_CREDITS ) {
+		return ( int )ARRAY_LEN( creditLines );
+	} else if ( feederID == FEEDER_HELP_CLASSES ) {
+		return Q3F_CLASS_MAX - 1;
+	} else if ( feederID == FEEDER_SERVERINFO ) {
+		return uiInfo.serverStatusInfo.numLines;
 	}
 	return 0;
 }
@@ -6031,6 +6256,24 @@ static configData_t *UI_FeederItemInfo( float feederID, int index, itemDef_t *it
 		}
 	}
 	return NULL;
+}
+
+static qboolean UI_IsFavoriteAddress( const char *addr ) {
+	int	 count, i;
+	char favAddr[MAX_STRING_CHARS];
+
+	if ( !addr || !addr[0] ) {
+		return qfalse;
+	}
+	count = trap_LAN_GetServerCount( AS_FAVORITES );
+	for ( i = 0; i < count; i++ ) {
+		favAddr[0] = '\0';
+		trap_LAN_GetServerAddressString( AS_FAVORITES, i, favAddr, sizeof( favAddr ) );
+		if ( favAddr[0] && !Q_stricmp( addr, favAddr ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
 }
 
 static const char *UI_FeederItemText( float feederID, int index, int column, qhandle_t *handle, itemDef_t *item ) {
@@ -6105,6 +6348,12 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 					} else {
 						return Info_ValueForKey( info, "ping" );
 					}
+				case SORT_FAVOURITES: {
+					char addr[MAX_STRING_CHARS];
+					trap_LAN_GetServerAddressString( ui_netSource.integer, uiInfo.serverStatus.displayServers[index],
+													 addr, sizeof( addr ) );
+					return UI_IsFavoriteAddress( addr ) ? "*" : "";
+				}
 				case SORT_PASSWORDED:
 					if ( Q_atoi( Info_ValueForKey( info, "needpass" ) ) != 0 ) {
 						*handle = uiInfo.uiDC.Assets.lock;
@@ -6159,6 +6408,28 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 				return uiInfo.serverStatusInfo.lines[index][column];
 			}
 		}
+	} else if ( feederID == FEEDER_SERVERINFO ) {
+		if ( index >= 0 && index < uiInfo.serverStatusInfo.numLines ) {
+			static char buffer[512];
+			const char *key	  = uiInfo.serverStatusInfo.lines[index][0];
+			const char *score = uiInfo.serverStatusInfo.lines[index][1];
+			const char *ping  = uiInfo.serverStatusInfo.lines[index][2];
+			const char *value = uiInfo.serverStatusInfo.lines[index][3];
+
+			if ( !key || !key[0] ) {
+				return "";
+			}
+			if ( !Q_stricmp( key, "num" ) && value && !Q_stricmp( value, "name" ) ) {
+				return "PLAYERS";
+			}
+			if ( score && score[0] ) {
+				Com_sprintf( buffer, sizeof( buffer ), "%s  -  Score %s  -  Ping %s", value ? value : "", score,
+							 ping ? ping : "" );
+			} else {
+				Com_sprintf( buffer, sizeof( buffer ), "%s: %s", key, value ? value : "" );
+			}
+			return buffer;
+		}
 	} else if ( feederID == FEEDER_FINDPLAYER ) {
 		if ( index >= 0 && index < uiInfo.numFoundPlayerServers ) {
 			// return uiInfo.foundPlayerServerAddresses[index];
@@ -6191,6 +6462,14 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 	} else if ( feederID == FEEDER_DEMOS ) {
 		if ( index >= 0 && index < uiInfo.demoCount ) {
 			return uiInfo.demoList[index];
+		}
+	} else if ( feederID == FEEDER_CREDITS ) {
+		if ( index >= 0 && index < ( int )ARRAY_LEN( creditLines ) ) {
+			return creditLines[index];
+		}
+	} else if ( feederID == FEEDER_HELP_CLASSES ) {
+		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
+			return bg_q3f_classlist[index + 1]->title;
 		}
 	} else if ( feederID == FEEDER_CONFIGS ) {
 		if ( index >= 0 && index < uiInfo.cfgCount ) {
@@ -6226,15 +6505,16 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 		}
 	} else if ( feederID == FEEDER_CLASSINFO ) {
 		listBoxDef_t *listPtr = item ? ( listBoxDef_t * )item->typeData : NULL;
+		float		  w;
 		if ( !listPtr || listPtr->numColumns <= 0 ) {
 			return "";
 		}
 
-		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote ) {
+		w = UI_FeederBlurbWidth( item, listPtr );
+		if ( HUD_Q3F_GetChosenClass() != uiInfo.Q3F_current_classQuote || fabs( w - UI_ClassQuoteWidth ) >= 0.5f ) {
 			HUD_SetupClassQuoteBuffer(
 				item->textscale,
-				( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font,
-				listPtr->columnInfo[0].width );
+				( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &( ( menuDef_t * )( item->parent ) )->font, w );
 		}
 
 		return UI_GetBlurbLine( index );
@@ -6762,6 +7042,7 @@ static void UI_FeederSelection( float feederID, int index ) {
 
 			UI_SetupGameIndexMulti();
 		}
+		UI_ResetScrollableList( "help_maps_desc" );
 
 	} else if ( feederID == FEEDER_HUDS ) {
 		if ( index >= 0 && index < uiInfo.hudCount ) {
@@ -6915,6 +7196,7 @@ static void UI_FeederSelection( float feederID, int index ) {
 			uiInfo.uiDC.weapPreview			 = -1;
 			uiInfo.ETF_current_weapQuote_num = -1;
 			uiInfo.uiDC.curWeapSource		 = gunNames;
+			UI_ResetScrollableList( "help_weapons_desc" );
 		}
 	} else if ( feederID == FEEDER_GRENADES ) {
 		if ( index >= 0 && index < numGrenNames ) {
@@ -6923,6 +7205,7 @@ static void UI_FeederSelection( float feederID, int index ) {
 			uiInfo.uiDC.weapPreview			 = -1;
 			uiInfo.ETF_current_weapQuote_num = -1;
 			uiInfo.uiDC.curWeapSource		 = grenNames;
+			UI_ResetScrollableList( "help_weapons_desc" );
 		}
 	} else if ( feederID == FEEDER_ITEMS ) {
 		if ( index >= 0 && index < numItemNames ) {
@@ -6931,6 +7214,12 @@ static void UI_FeederSelection( float feederID, int index ) {
 			uiInfo.uiDC.weapPreview			 = -1;
 			uiInfo.ETF_current_weapQuote_num = -1;
 			uiInfo.uiDC.curWeapSource		 = itemNames;
+			UI_ResetScrollableList( "help_weapons_desc" );
+		}
+	} else if ( feederID == FEEDER_HELP_CLASSES ) {
+		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
+			trap_Cvar_Set( "hud_chosenClass", va( "%i", index ) );
+			UI_ResetScrollableList( "help_classes_info" );
 		}
 	}
 }
@@ -7222,7 +7511,7 @@ void UI_MouseEvent( int dx, int dy ) {
 	// update mouse screen position
 	UI_ComputeCursorPosition( dx, dy );
 
-	if ( menuCount > 0 ) {
+	if ( ( dx || dy ) && menuCount > 0 ) {
 		Display_MouseMove( NULL, uiInfo.uiDC.cursor.virtX, uiInfo.uiDC.cursor.virtY );
 	}
 }
@@ -7270,12 +7559,6 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 				Menus_CloseAll();
 				Menus_ActivateByName( "main" );
 
-				trap_Cvar_VariableStringBuffer( "name", buf, sizeof( buf ) );
-				if ( Q_stricmp( buf, "ETF_Player" ) == 0 || Q_stricmp( buf, "ETPlayer" ) == 0 ) {
-					Menus_ActivateByName( "menu_profile" );
-				} else {
-					Menus_ActivateByName( "menubar" ); // RR2DO2: spawning the Q3F menubar
-				}
 				uiInfo.Q3F_BackModelStatus		  = Q3F_BM_STARTUP;
 				uiInfo.Q3F_BackModelStartupTime	  = 0;
 				uiInfo.Q3F_BackModelRotateEndTime = uiInfo.uiDC.realTime;
@@ -7940,51 +8223,88 @@ static void UI_StartServerRefresh( qboolean full ) {
 }
 
 int HUD_WrapText( char *instr, float scale, fontStruct_t *font, float w, int size ) {
-	char  buffer[1024];
-	char *s, *p, *c, *ls;
-	int	  lines = 0;
+	static char buffer[MAX_BLURB_TEXT + 1];
+	static char wrapped[MAX_BLURB_TEXT * 2 + 2];
+	char	   *src, *out, *outEnd, *lineStart, *lastSpace;
+	int			len, lines = 0;
 
-	strcpy( buffer, instr );
-
-	memset( instr, 0, size );
-
-	c = s = instr;
-	p	  = buffer;
-	ls	  = NULL;
-	while ( *p ) {
-		*c = *p++;
-
-		if ( *c == ' ' || *c == '\t' ) {
-			ls = c;
-		} // store last space/tab, to try not to break mid word
-
-		c++;
-
-		if ( *p == '\n' ) {
-			s = c + 1;
-			lines++;
-		} else if ( Text_Width( s, scale, 0, font ) > w ) {
-			if ( ls ) {
-				*ls = '\n';
-				s	= ls + 1;
-			} else {
-				*c		   = *( c - 1 );
-				*( c - 1 ) = '\n';
-				s		   = c++;
-			}
-
-			ls = NULL;
-
-			lines++;
-		}
+	if ( !instr || size <= 0 ) {
+		return 0;
 	}
 
-	if ( c != buffer && ( *( c - 1 ) != '\n' ) ) {
-		*c++ = '\n';
+	len = strlen( instr );
+	if ( len > MAX_BLURB_TEXT ) {
+		len = MAX_BLURB_TEXT;
+	}
+	memcpy( buffer, instr, len );
+	buffer[len] = '\0';
+
+	out		  = wrapped;
+	outEnd	  = wrapped + sizeof( wrapped ) - 1;
+	lineStart = out;
+	lastSpace = NULL;
+	src		  = buffer;
+
+	while ( *src && out < outEnd ) {
+		char ch = *src++;
+
+		if ( ch == '\r' ) {
+			continue;
+		}
+		if ( ch == '\n' ) {
+			*out++	  = '\n';
+			lineStart = out;
+			lastSpace = NULL;
+			lines++;
+			continue;
+		}
+
+		*out   = ch;
+		out[1] = '\0';
+
+		if ( out > lineStart && Text_Width( lineStart, scale, 0, font ) > w ) {
+			if ( lastSpace && lastSpace >= lineStart ) {
+				*lastSpace = '\n';
+				lineStart  = lastSpace + 1;
+				lastSpace  = NULL;
+				out++;
+			} else {
+				*out = '\n';
+				out++;
+				lineStart = out;
+				if ( out >= outEnd ) {
+					break;
+				}
+				*out = ch;
+				out++;
+			}
+			lines++;
+			if ( ch == ' ' || ch == '\t' ) {
+				lastSpace = out - 1;
+			}
+			continue;
+		}
+
+		if ( ch == ' ' || ch == '\t' ) {
+			lastSpace = out;
+		}
+		out++;
+	}
+
+	if ( out > wrapped && *( out - 1 ) != '\n' && out < outEnd ) {
+		*out++ = '\n';
 		lines++;
 	}
+	*out = '\0';
 
-	*c = '\0';
+	len = ( int )( out - wrapped );
+	if ( len > size - 1 ) {
+		len = size - 1;
+	}
+	if ( len > 0 ) {
+		memcpy( instr, wrapped, len );
+	}
+	instr[len] = '\0';
 
 	return lines;
 }
@@ -8006,12 +8326,16 @@ int HUD_Q3F_GetChosenClass( void ) {
 }
 
 void UI_SetupWeapQuoteBuffer( float scale, fontStruct_t *font, float w ) {
+	static float lastW = -1.f;
 	char		 filename[256];
 	char		 weapfname[256];
 	int			 len;
 	fileHandle_t f;
 
-	if ( uiInfo.ETF_current_weapQuote_num == uiInfo.uiDC.curWeapInt ) {
+	if ( uiInfo.uiDC.curWeapInt < 0 || !uiInfo.uiDC.curWeapSource ) {
+		return;
+	}
+	if ( uiInfo.ETF_current_weapQuote_num == uiInfo.uiDC.curWeapInt && fabs( w - lastW ) < 0.5f ) {
 		return;
 	}
 
@@ -8029,15 +8353,17 @@ void UI_SetupWeapQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 
 	uiInfo.ETF_current_weapQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
 	uiInfo.ETF_current_weapQuote_num   = uiInfo.uiDC.curWeapInt;
+	lastW							   = w;
 }
 
 void UI_SetupHudQuoteBuffer( float scale, fontStruct_t *font, float w ) {
+	static float lastW = -1.f;
 	char		 filename[256];
 	int			 len;
 	fileHandle_t f;
 
 	if ( ( uiInfo.ETF_current_hudNameQuote == uiInfo.uiDC.curHudInt ) &&
-		 ( uiInfo.ETF_current_hudVarQuote == uiInfo.uiDC.curHudVarInt ) ) {
+		 ( uiInfo.ETF_current_hudVarQuote == uiInfo.uiDC.curHudVarInt ) && fabs( w - lastW ) < 0.5f ) {
 		return;
 	}
 
@@ -8055,33 +8381,60 @@ void UI_SetupHudQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	uiInfo.ETF_current_hudQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
 	uiInfo.ETF_current_hudNameQuote	  = uiInfo.uiDC.curHudInt;
 	uiInfo.ETF_current_hudVarQuote	  = uiInfo.uiDC.curHudVarInt;
+	lastW							  = w;
+}
+
+static void UI_BlurbAppend( char *dest, int size, const char *src ) {
+	int len;
+	int avail;
+	int srcLen;
+
+	if ( !dest || size <= 0 ) {
+		return;
+	}
+	len = ( int )strlen( dest );
+	if ( len >= size - 1 || !src ) {
+		return;
+	}
+	avail  = size - 1 - len;
+	srcLen = ( int )strlen( src );
+	if ( srcLen > avail ) {
+		srcLen = avail;
+	}
+	if ( srcLen > 0 ) {
+		memcpy( dest + len, src, srcLen );
+		len += srcLen;
+	}
+	dest[len] = '\0';
 }
 
 void UI_SetupMapQuoteBuffer( float scale, fontStruct_t *font, float w ) {
+	static float	 lastW = -1.f;
 	gameIndexInfo_t *gii;
 	int				 number = trap_Cvar_VariableValue( "ui_mapIndex" );
-	char			 tempbuf[MAX_BLURB_TEXT];
 	int				 i;
 
-	if ( uiInfo.ETF_current_mapQuote == number ) {
+	if ( uiInfo.ETF_current_mapQuote == number && fabs( w - lastW ) < 0.5f ) {
 		return;
 	}
 
 	uiInfo.Q3F_blurb_buffer[0] = 0;
 
-	for ( i = 0; i < uiInfo.mapList[number].numGameIndicies; i++ ) {
-		gii = &uiInfo.mapList[number].gameIndiciesInfo[i];
-		if ( !i ) {
-			Com_sprintf( tempbuf, MAX_BLURB_TEXT, "%s\n%s", gii->name, gii->description );
-		} else {
-			Com_sprintf( tempbuf, MAX_BLURB_TEXT, "\n\n%s\n%s", gii->name, gii->description );
+	if ( number >= 0 && number < uiInfo.mapCount ) {
+		for ( i = 0; i < uiInfo.mapList[number].numGameIndicies; i++ ) {
+			gii = &uiInfo.mapList[number].gameIndiciesInfo[i];
+			if ( i ) {
+				UI_BlurbAppend( uiInfo.Q3F_blurb_buffer, MAX_BLURB_TEXT, "\n\n" );
+			}
+			UI_BlurbAppend( uiInfo.Q3F_blurb_buffer, MAX_BLURB_TEXT, gii->name );
+			UI_BlurbAppend( uiInfo.Q3F_blurb_buffer, MAX_BLURB_TEXT, "\n" );
+			UI_BlurbAppend( uiInfo.Q3F_blurb_buffer, MAX_BLURB_TEXT, gii->description ? gii->description : "" );
 		}
-
-		Q_strcat( uiInfo.Q3F_blurb_buffer, MAX_BLURB_TEXT, tempbuf );
 	}
 
 	uiInfo.ETF_current_mapQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
 	uiInfo.ETF_current_mapQuote		  = number;
+	lastW							  = w;
 }
 
 char *UI_GetBlurbLine( int i ) {
@@ -8150,6 +8503,7 @@ void HUD_SetupClassQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 
 	uiInfo.Q3F_current_classQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
 	uiInfo.Q3F_current_classQuote_time	= uiInfo.uiDC.realTime;
+	UI_ClassQuoteWidth					= w;
 
 	//	if(!HUD_ClassUnavailable(cls)) {
 	//		UI_Q3F_RegisterClassModels(cls+1);
@@ -8166,7 +8520,7 @@ void HUD_SetupClassQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 int HUD_LoadData( const char *filename, const char **buffer, int buffersize ) {
 	fileHandle_t fh;
 	int			 length;
-	char		 buf[2][2048];
+	static char	 buf[2][MAX_BLURB_TEXT + 1];
 	char		*p, *p2;
 
 	*buffer = NULL;
@@ -8567,6 +8921,46 @@ void HUD_DrawClassInv( rectDef_t *rect, float scale, vec4_t color, int textStyle
 
 			y += Text_Height( s, scale, 0, parentfont ) + 4;
 
+			s = p;
+		} else {
+			p++;
+		}
+	}
+}
+
+static void UI_StripColorCodes( char *s ) {
+	char *d = s;
+
+	while ( *s ) {
+		if ( s[0] == '^' && s[1] ) {
+			s += 2;
+			continue;
+		}
+		*d++ = *s++;
+	}
+	*d = '\0';
+}
+
+void UI_DrawClassInventory( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment, float text_x,
+							float text_y, fontStruct_t *parentfont ) {
+	char  buffer[1024];
+	float y;
+	char *s, *p;
+	int	  cls = HUD_Q3F_GetChosenClass();
+
+	Q_strncpyz( buffer, uiInfo.Q3F_class_inv[cls] ? uiInfo.Q3F_class_inv[cls] : "", sizeof( buffer ) );
+	UI_StripColorCodes( buffer );
+	HUD_WrapText( buffer, scale, parentfont, rect->w, sizeof( buffer ) );
+
+	y = rect->y + text_y;
+	s = p = buffer;
+	while ( *p ) {
+		if ( *p == '\n' ) {
+			*p++ = '\0';
+			if ( *s ) {
+				Text_Paint( rect->x + text_x, y, scale, color, s, 0, 0, textStyle, parentfont, textalignment );
+			}
+			y += Text_Height( s, scale, 0, parentfont ) + 3;
 			s = p;
 		} else {
 			p++;

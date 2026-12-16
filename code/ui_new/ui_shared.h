@@ -52,7 +52,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define MAX_MENUDEFFILE	 4096
 #define MAX_MENUFILE	 32768
 #define MAX_MENUS		 256
-#define MAX_MENUITEMS	 512
+#define MAX_MENUITEMS	 1024
 #define MAX_COLOR_RANGES 10
 #define MAX_OPEN_MENUS	 16
 
@@ -281,6 +281,18 @@ typedef struct listBoxDef_s {
 	columnInfo_t columnInfo[MAX_LB_COLUMNS];
 	const char	*doubleClick;
 	qboolean	 notselectable;
+	qboolean	 flexColumns; // positive column widths are weights; negative widths are fixed pixels
+	int			 columnMap[MAX_LB_COLUMNS];
+	qboolean	 hasColumnMap;
+	int			 columnSortKey[MAX_LB_COLUMNS];
+	qboolean	 hasColumnSortKeys;
+	qboolean	 showHeader;
+	int			 headerHeight;
+	const char	*columnTitle[MAX_LB_COLUMNS];
+	const char	*columnSortScript;
+	const char	*columnSortCvar;
+	const char	*cellAction;
+	int			 cellActionColumn;
 } listBoxDef_t;
 
 typedef struct editFieldDef_s {
@@ -366,30 +378,48 @@ typedef struct textScroll_s {
 #define CVAR_SHOW	 0x00000004
 #define CVAR_HIDE	 0x00000008
 
+// Responsive item anchoring (opt-in via the "layout" item keyword).
+// Horizontal: left/center/right use rect x as an inward offset or margin;
+// stretch treats rect.x as left margin and rect.w as right margin.
+// Vertical: top/middle/bottom use rect y as an inward offset or margin;
+// stretch treats rect.y as top margin and rect.h as bottom margin.
+#define LAYOUT_LEFT	   0
+#define LAYOUT_CENTER  1
+#define LAYOUT_RIGHT   2
+#define LAYOUT_STRETCH 3
+#define LAYOUT_TOP	   0
+#define LAYOUT_MIDDLE  1
+#define LAYOUT_BOTTOM  2
+
 typedef struct itemDef_s {
-	windowDef_t		window;			// common positional, border, style, layout info
-	rectDef_t		textRect;		// rectangle the text ( if any ) consumes
-	int				type;			// text, button, radiobutton, checkbox, textfield, listbox, combo
-	int				alignment;		// left center right
-	int				textalignment;	// ( optional ) alignment for text within rect based on text width
-	float			textalignx;		// ( optional ) text alignment x coord
-	float			textaligny;		// ( optional ) text alignment x coord
-	float			textscale;		// scale percentage from 72pts
-	int				textStyle;		// ( optional ) style, normal and shadowed are it for now
-	const char	   *text;			// display text
-	void		   *parent;			// menu owner
-	qhandle_t		asset;			// handle to asset
-	const char	   *mouseEnterText; // mouse enter script
-	const char	   *mouseExitText;	// mouse exit script
-	const char	   *mouseEnter;		// mouse enter script
-	const char	   *mouseExit;		// mouse exit script
-	const char	   *action;			// select script
-	const char	   *onFocus;		// select script
-	const char	   *leaveFocus;		// select script
-	const char	   *cvar;			// associated cvar
-	const char	   *cvarTest;		// associated cvar for enable actions
-	const char	   *enableCvar;		// enable, disable, show, or hide based on value, this can contain a list
-	int				cvarFlags;		//	what type of action to take on cvarenables
+	windowDef_t		window;			  // common positional, border, style, layout info
+	rectDef_t		textRect;		  // rectangle the text ( if any ) consumes
+	int				type;			  // text, button, radiobutton, checkbox, textfield, listbox, combo
+	int				alignment;		  // left center right
+	int				textalignment;	  // ( optional ) alignment for text within rect based on text width
+	float			textalignx;		  // ( optional ) text alignment x coord
+	float			textaligny;		  // ( optional ) text alignment x coord
+	float			textscale;		  // scale percentage from 72pts
+	int				textStyle;		  // ( optional ) style, normal and shadowed are it for now
+	const char	   *text;			  // display text
+	void		   *parent;			  // menu owner
+	qhandle_t		asset;			  // handle to asset
+	const char	   *mouseEnterText;	  // mouse enter script
+	const char	   *mouseExitText;	  // mouse exit script
+	const char	   *mouseEnter;		  // mouse enter script
+	const char	   *mouseExit;		  // mouse exit script
+	const char	   *action;			  // select script
+	const char	   *onFocus;		  // select script
+	const char	   *leaveFocus;		  // select script
+	const char	   *cvar;			  // associated cvar
+	const char	   *cvarTest;		  // associated cvar for enable actions
+	const char	   *enableCvar;		  // enable or disable based on value, this can contain a list
+	const char	   *showCvarScript;	  // show or hide based on value, this can contain a list
+	const char	   *showCvarTest;	  // associated cvar for show/hide actions
+	const char	   *pendingCvarTest;  // temp storage while parsing cvarTest/condition pairs
+	const char	   *disableEmptyCvar; // disable while this cvar's string is empty
+	int				cvarFlags;		  // enable/disable actions to take based on cvars
+	int				showCvarFlags;	  // show/hide actions to take based on cvars
 	sfxHandle_t		focusSound;
 	int				numColors; // number of color ranges
 	colorRangeDef_t colorRanges[MAX_COLOR_RANGES];
@@ -397,6 +427,9 @@ typedef struct itemDef_s {
 	int				cursorPos; // cursor position in characters
 	int				anchorx;
 	int				anchory;
+	qboolean		layoutAnchored;
+	int				layoutAnchorX;
+	int				layoutAnchorY;
 	void		   *typeData; // type specific data ptr's
 
 	// Slothy

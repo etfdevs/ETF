@@ -140,6 +140,9 @@ If you have questions concerning this license or the applicable additional terms
 #define FEEDER_STATS					47
 
 #define FEEDER_SERVER_PLAYERS			48		// players connected to selected server
+#define FEEDER_CREDITS					49		// static ETF credits lines
+#define FEEDER_HELP_CLASSES				50		// class reference pages
+#define FEEDER_SERVERINFO				51		// formatted server info lines
 
 // slothy
 
@@ -397,6 +400,7 @@ If you have questions concerning this license or the applicable additional terms
 #define UI_CLASS_TITLE				233
 
 #define UI_WEAPON_PREVIEW			235
+#define UI_CLASS_INVENTORY			236
 
 // Shuriken
 #define CG_ARMORTYPE_ICON			250

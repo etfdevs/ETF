@@ -222,7 +222,7 @@ typedef enum {
 #define Q3F_BM_FRONT_STOPSCALE	  0.4f
 // djbob
 
-#define MAX_BLURB_TEXT 1024
+#define MAX_BLURB_TEXT 16384
 
 typedef struct {
 	char	 name[64];
