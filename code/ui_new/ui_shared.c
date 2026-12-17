@@ -160,6 +160,137 @@ static void Item_TextField_BuildDisplay( const itemDef_t *item, const editFieldD
 	out[len] = '\0';
 }
 
+static int Item_TextField_GetVisibleLimit( itemDef_t *item, const editFieldDef_t *editPtr, const char *display, int len,
+										   int start, int *outBytes ) {
+	menuDef_t	 *parent;
+	fontStruct_t *font;
+	char		  prefix[1024];
+	int			  prefixLen = 0;
+	int			  cap, glyphs = 0, bytes = 0;
+	int			  i;
+	float		  offset, startX, rightEdge, available;
+
+	if ( outBytes ) {
+		*outBytes = 0;
+	}
+	if ( !editPtr || !display ) {
+		return 0;
+	}
+	if ( start < 0 ) {
+		start = 0;
+	}
+	if ( start > len ) {
+		start = len;
+	}
+	if ( len <= start ) {
+		return 0;
+	}
+
+	cap = editPtr->maxPaintChars > 0 ? editPtr->maxPaintChars : len - start;
+	if ( cap <= 0 ) {
+		return 0;
+	}
+	if ( !item->parent ) {
+		int count = len - start;
+		if ( count > cap ) {
+			count = cap;
+		}
+		if ( outBytes ) {
+			*outBytes = count;
+		}
+		return count;
+	}
+
+	parent	  = ( menuDef_t * )item->parent;
+	font	  = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
+	offset	  = ( item->text && *item->text ) ? 8.f : 0.f;
+	startX	  = item->textRect.x + item->textRect.w + offset;
+	rightEdge = item->window.rect.x + item->window.rect.w - item->window.borderSize - 4.f;
+	available = rightEdge - startX;
+	if ( available < 1.f ) {
+		available = 1.f;
+	}
+
+	prefix[0] = '\0';
+	i		  = start;
+	while ( i < len && glyphs < cap ) {
+		if ( Q_IsColorString( display + i ) && i + 1 < len ) {
+			prefix[prefixLen++] = display[i++];
+			prefix[prefixLen++] = display[i++];
+			prefix[prefixLen]	= '\0';
+			bytes				= i - start;
+			continue;
+		}
+		prefix[prefixLen++] = display[i++];
+		prefix[prefixLen]	= '\0';
+		if ( ( float )DC->textWidth( prefix, item->textscale, 0, font ) > available ) {
+			break;
+		}
+		glyphs++;
+		bytes = i - start;
+	}
+
+	if ( glyphs == 0 ) {
+		glyphs = 1;
+		if ( bytes == 0 ) {
+			bytes = 1;
+		}
+	}
+	if ( outBytes ) {
+		*outBytes = bytes;
+	}
+	return glyphs;
+}
+
+static void Item_TextField_EnsureCursorVisible( itemDef_t *item, editFieldDef_t *editPtr ) {
+	char raw[1024];
+	char display[1024];
+	int	 len, guard, visibleBytes = 0;
+	int	 visibleGlyphs;
+
+	if ( !item || !editPtr ) {
+		return;
+	}
+
+	len = Item_TextField_ReadValue( item, editPtr, raw, sizeof( raw ) );
+	Item_TextField_BuildDisplay( item, editPtr, raw, display, sizeof( display ) );
+
+	if ( item->cursorPos < 0 ) {
+		item->cursorPos = 0;
+	}
+	if ( item->cursorPos > len ) {
+		item->cursorPos = len;
+	}
+	if ( editPtr->paintOffset < 0 ) {
+		editPtr->paintOffset = 0;
+	}
+	if ( editPtr->paintOffset > item->cursorPos ) {
+		editPtr->paintOffset = item->cursorPos;
+	}
+
+	for ( guard = 0; guard < 16; guard++ ) {
+		visibleGlyphs =
+			Item_TextField_GetVisibleLimit( item, editPtr, display, len, editPtr->paintOffset, &visibleBytes );
+		( void )visibleGlyphs;
+		if ( visibleBytes < 0 ) {
+			visibleBytes = 0;
+		}
+		if ( item->cursorPos - editPtr->paintOffset <= visibleBytes ) {
+			break;
+		}
+		{
+			int nextOffset = item->cursorPos - visibleBytes;
+			if ( nextOffset <= editPtr->paintOffset ) {
+				nextOffset = editPtr->paintOffset + 1;
+			}
+			if ( nextOffset > item->cursorPos ) {
+				nextOffset = item->cursorPos;
+			}
+			editPtr->paintOffset = nextOffset;
+		}
+	}
+}
+
 static void Item_TextField_SetCursorToEnd( itemDef_t *item ) {
 	editFieldDef_t *editPtr = item ? ( editFieldDef_t * )item->typeData : NULL;
 	char			buff[1024];
@@ -169,13 +300,10 @@ static void Item_TextField_SetCursorToEnd( itemDef_t *item ) {
 		return;
 	}
 
-	len				= Item_TextField_ReadValue( item, editPtr, buff, sizeof( buff ) );
-	item->cursorPos = len;
-	if ( editPtr->maxPaintChars > 0 && item->cursorPos > editPtr->maxPaintChars ) {
-		editPtr->paintOffset = item->cursorPos - editPtr->maxPaintChars;
-	} else {
-		editPtr->paintOffset = 0;
-	}
+	len					 = Item_TextField_ReadValue( item, editPtr, buff, sizeof( buff ) );
+	item->cursorPos		 = len;
+	editPtr->paintOffset = 0;
+	Item_TextField_EnsureCursorVisible( item, editPtr );
 }
 
 static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
@@ -185,7 +313,7 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 	char			raw[1024];
 	char			display[1024];
 	char			prefix[1024];
-	int				len, start, maxPaint, visible, offset, i, best;
+	int				len, start, visible, offset, i, glyph, prefixLen, bestByte;
 	float			startX, bestDist;
 
 	if ( !editPtr || !item->parent ) {
@@ -204,21 +332,14 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 	}
 	editPtr->paintOffset = start;
 
-	maxPaint = editPtr->maxPaintChars > 0 ? editPtr->maxPaintChars : len - start;
-	if ( maxPaint < 0 ) {
-		maxPaint = 0;
-	}
-	visible = len - start;
-	if ( visible > maxPaint ) {
-		visible = maxPaint;
-	}
+	visible = Item_TextField_GetVisibleLimit( item, editPtr, display, len, start, NULL );
 
 	parent = ( menuDef_t * )item->parent;
 	font   = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
 	offset = ( item->text && *item->text ) ? 8 : 0;
 	startX = item->textRect.x + item->textRect.w + offset;
 	if ( item->textalignment != ITEM_ALIGN_LEFT ) {
-		int width = DC->textWidth( display + start, item->textscale, editPtr->maxPaintChars, font );
+		int width = DC->textWidth( display + start, item->textscale, visible, font );
 		if ( item->textalignment == ITEM_ALIGN_CENTER ) {
 			startX -= width * 0.5f;
 		} else if ( item->textalignment == ITEM_ALIGN_RIGHT ) {
@@ -226,24 +347,33 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 		}
 	}
 
-	best	  = 0;
 	bestDist  = fabs( clickX - startX );
+	bestByte  = start;
+	prefixLen = 0;
 	prefix[0] = '\0';
-	for ( i = 1; i <= visible; i++ ) {
-		int	  width;
-		float dist;
-
-		prefix[i - 1] = display[start + i - 1];
-		prefix[i]	  = '\0';
-		width		  = DC->textWidth( prefix, item->textscale, 0, font );
-		dist		  = fabs( clickX - ( startX + width ) );
-		if ( dist < bestDist ) {
-			bestDist = dist;
-			best	 = i;
+	i		  = start;
+	glyph	  = 0;
+	while ( i < len && glyph < visible ) {
+		if ( Q_IsColorString( display + i ) && i + 1 < len ) {
+			prefix[prefixLen++] = display[i++];
+			prefix[prefixLen++] = display[i++];
+			prefix[prefixLen]	= '\0';
+			continue;
+		}
+		prefix[prefixLen++] = display[i++];
+		prefix[prefixLen]	= '\0';
+		glyph++;
+		{
+			int	  width = DC->textWidth( prefix, item->textscale, 0, font );
+			float dist	= fabs( clickX - ( startX + width ) );
+			if ( dist < bestDist ) {
+				bestDist = dist;
+				bestByte = i;
+			}
 		}
 	}
 
-	item->cursorPos = start + best;
+	item->cursorPos = bestByte;
 	if ( item->cursorPos > len ) {
 		item->cursorPos = len;
 	}
@@ -4144,11 +4274,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 				if ( item->cursorPos > 0 ) {
 					memmove( &buff[item->cursorPos - 1], &buff[item->cursorPos], len + 1 - item->cursorPos );
 					item->cursorPos--;
-					if ( item->cursorPos < editPtr->paintOffset ) {
-						editPtr->paintOffset--;
-					}
 				}
 				DC->setCVar( item->cvar, buff );
+				Item_TextField_EnsureCursorVisible( item, editPtr );
 				return qtrue;
 			}
 
@@ -4195,10 +4323,8 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 
 			if ( item->cursorPos < len + 1 ) {
 				item->cursorPos++;
-				if ( editPtr->maxPaintChars && item->cursorPos > editPtr->maxPaintChars ) {
-					editPtr->paintOffset++;
-				}
 			}
+			Item_TextField_EnsureCursorVisible( item, editPtr );
 
 		} else {
 
@@ -4211,18 +4337,15 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 					memmove( buff + item->cursorPos, buff + item->cursorPos + 1, len - item->cursorPos );
 					DC->setCVar( item->cvar, buff );
 				}
+				Item_TextField_EnsureCursorVisible( item, editPtr );
 				return qtrue;
 			}
 
 			if ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) {
-				if ( editPtr->maxPaintChars && item->cursorPos >= editPtr->maxPaintChars && item->cursorPos < len ) {
-					item->cursorPos++;
-					editPtr->paintOffset++;
-					return qtrue;
-				}
 				if ( item->cursorPos < len ) {
 					item->cursorPos++;
 				}
+				Item_TextField_EnsureCursorVisible( item, editPtr );
 				return qtrue;
 			}
 
@@ -4230,9 +4353,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 				if ( item->cursorPos > 0 ) {
 					item->cursorPos--;
 				}
-				if ( item->cursorPos < editPtr->paintOffset ) {
-					editPtr->paintOffset--;
-				}
+				Item_TextField_EnsureCursorVisible( item, editPtr );
 				return qtrue;
 			}
 
@@ -4244,9 +4365,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 
 			if ( key == K_END || key == K_KP_END ) { // ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
 				item->cursorPos = len;
-				if ( item->cursorPos > editPtr->maxPaintChars ) {
-					editPtr->paintOffset = len - editPtr->maxPaintChars;
-				}
+				Item_TextField_EnsureCursorVisible( item, editPtr );
 				return qtrue;
 			}
 
@@ -5342,18 +5461,35 @@ void Item_TextField_Paint( itemDef_t *item ) {
 	Item_TextField_BuildDisplay( item, editPtr, buff, masked, sizeof( masked ) );
 	drawBuff = masked;
 
-	offset = ( item->text && *item->text ) ? 8 : 0;
-	if ( item->window.flags & WINDOW_HASFOCUS && g_editingField ) {
-		char cursor = DC->getOverstrikeMode() ? '_' : '|';
-		DC->drawTextWithCursor( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale,
-								newColor, drawBuff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset,
-								cursor, editPtr->maxPaintChars, item->textStyle,
-								( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
-								item->textalignment );
-	} else {
-		DC->drawText( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
-					  drawBuff + editPtr->paintOffset, 0, editPtr->maxPaintChars, item->textStyle,
-					  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ), item->textalignment );
+	{
+		int len			  = ( int )strlen( masked );
+		int visibleGlyphs = 0;
+
+		if ( editPtr->paintOffset < 0 ) {
+			editPtr->paintOffset = 0;
+		}
+		if ( editPtr->paintOffset > len ) {
+			editPtr->paintOffset = len;
+		}
+		visibleGlyphs = Item_TextField_GetVisibleLimit( item, editPtr, masked, len, editPtr->paintOffset, NULL );
+		if ( visibleGlyphs < 1 && len > editPtr->paintOffset ) {
+			visibleGlyphs = 1;
+		}
+
+		offset = ( item->text && *item->text ) ? 8 : 0;
+		if ( item->window.flags & WINDOW_HASFOCUS && g_editingField ) {
+			char cursor = DC->getOverstrikeMode() ? '_' : '|';
+			DC->drawTextWithCursor( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale,
+									newColor, drawBuff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset,
+									cursor, visibleGlyphs, item->textStyle,
+									( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+									item->textalignment );
+		} else {
+			DC->drawText( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
+						  drawBuff + editPtr->paintOffset, 0, visibleGlyphs, item->textStyle,
+						  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+						  item->textalignment );
+		}
 	}
 }
 

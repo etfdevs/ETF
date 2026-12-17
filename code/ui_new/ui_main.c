@@ -839,12 +839,13 @@ void Text_Paint_MaxWidth( float x, float y, float scale, vec4_t color, const cha
 
 void Text_PaintWithCursor( float x, float y, float scale, const vec4_t color, const char *text, int cursorPos,
 						   char cursor, int limit, int style, fontStruct_t *parentfont, int textalignment ) {
-	int			 len, count;
+	int			 maxGlyphs, count = 0;
 	vec4_t		 newColor;
 	glyphInfo_t *glyph, *glyph2;
 	float		 yadj;
 	float		 useScale;
 	fontInfo_t	*font;
+	qboolean	 cursorPlaced = qfalse;
 
 	if ( !( parentfont ) || !( parentfont->fontRegistered ) ) {
 		if ( scale <= ui_smallFont.value ) {
@@ -869,57 +870,52 @@ void Text_PaintWithCursor( float x, float y, float scale, const vec4_t color, co
 		const char *s = text;
 		trap_R_SetColor( color );
 		memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
-		len = strlen( text );
-		if ( limit > 0 && len > limit ) {
-			len = limit;
-		}
-		count  = 0;
-		glyph2 = &font->glyphs[( int )cursor];
-		while ( s && *s && count < len ) {
-			if ( *s >= GLYPH_CHARSTART ) {
-				glyph = &font->glyphs[( unsigned char )*s];
-				// int yadj = Assets.textFont.glyphs[text[i]].bottom + Assets.textFont.glyphs[text[i]].top;
-				// float yadj = scale * (Assets.textFont.glyphs[text[i]].imageHeight -
-				// Assets.textFont.glyphs[text[i]].height);
-				if ( Q_IsColorString( s ) ) {
-					if ( *( s + 1 ) == COLOR_NULL ) {
-						memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
-					} else {
-						memcpy( newColor, g_color_table[ColorIndex( *( s + 1 ) )], sizeof( newColor ) );
-						newColor[3] = color[3];
-					}
-					trap_R_SetColor( newColor );
-					s += 2;
-					continue;
+		maxGlyphs = ( limit > 0 ) ? limit : ( int )strlen( text );
+		glyph2	  = &font->glyphs[( unsigned char )cursor];
+		while ( s && *s && count < maxGlyphs ) {
+			if ( Q_IsColorString( s ) ) {
+				if ( *( s + 1 ) == COLOR_NULL ) {
+					memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
 				} else {
-					yadj = useScale * glyph->top;
-					if ( style == ITEM_TEXTSTYLE_SHADOWED || style == ITEM_TEXTSTYLE_SHADOWEDMORE ) {
-						int			 ofs		 = style == ITEM_TEXTSTYLE_SHADOWED ? 1 : 2;
-						const vec4_t shadowColor = { 0, 0, 0, newColor[3] };
-						trap_R_SetColor( shadowColor );
-						Text_PaintChar( x + ofs, y - yadj + ofs, glyph->imageWidth, glyph->imageHeight, useScale,
-										glyph->s, glyph->t, glyph->s2, glyph->t2, glyph->glyph );
-						trap_R_SetColor( newColor );
-					}
-					Text_PaintChar( x, y - yadj, glyph->imageWidth, glyph->imageHeight, useScale, glyph->s, glyph->t,
-									glyph->s2, glyph->t2, glyph->glyph );
+					memcpy( newColor, g_color_table[ColorIndex( *( s + 1 ) )], sizeof( newColor ) );
+					newColor[3] = color[3];
+				}
+				trap_R_SetColor( newColor );
+				s += 2;
+				continue;
+			}
+			if ( *s >= GLYPH_CHARSTART ) {
+				int bytePos = ( int )( s - text );
 
-					// CG_DrawPic(x, y - yadj, scale * uiDC.Assets.textFont.glyphs[text[i]].imageWidth, scale *
-					// uiDC.Assets.textFont.glyphs[text[i]].imageHeight, uiDC.Assets.textFont.glyphs[text[i]].glyph);
-					yadj = useScale * glyph2->top;
-					if ( count == cursorPos && !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
+				glyph = &font->glyphs[( unsigned char )*s];
+				yadj  = useScale * glyph->top;
+				if ( style == ITEM_TEXTSTYLE_SHADOWED || style == ITEM_TEXTSTYLE_SHADOWEDMORE ) {
+					int			 ofs		 = style == ITEM_TEXTSTYLE_SHADOWED ? 1 : 2;
+					const vec4_t shadowColor = { 0, 0, 0, newColor[3] };
+					trap_R_SetColor( shadowColor );
+					Text_PaintChar( x + ofs, y - yadj + ofs, glyph->imageWidth, glyph->imageHeight, useScale, glyph->s,
+									glyph->t, glyph->s2, glyph->t2, glyph->glyph );
+					trap_R_SetColor( newColor );
+				}
+				Text_PaintChar( x, y - yadj, glyph->imageWidth, glyph->imageHeight, useScale, glyph->s, glyph->t,
+								glyph->s2, glyph->t2, glyph->glyph );
+
+				if ( !cursorPlaced && cursorPos <= bytePos ) {
+					if ( !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
+						yadj = useScale * glyph2->top;
 						Text_PaintChar( x, y - yadj, glyph2->imageWidth, glyph2->imageHeight, useScale, glyph2->s,
 										glyph2->t, glyph2->s2, glyph2->t2, glyph2->glyph );
 					}
-
-					x += ( glyph->xSkip * useScale );
+					cursorPlaced = qtrue;
 				}
-				s++;
-				count++;
+
+				x += ( glyph->xSkip * useScale );
 			}
+			s++;
+			count++;
 		}
-		// need to paint cursor at end of text
-		if ( cursorPos == len && !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
+		// Need to paint cursor at end of the visible text.
+		if ( !cursorPlaced && cursorPos >= ( int )( s - text ) && !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
 			yadj = useScale * glyph2->top;
 			Text_PaintChar( x, y - yadj, glyph2->imageWidth, glyph2->imageHeight, useScale, glyph2->s, glyph2->t,
 							glyph2->s2, glyph2->t2, glyph2->glyph );
