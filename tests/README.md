@@ -5,11 +5,18 @@ Standalone simulation tests for `code/game/bg_pmove.c`. They link the real
 a flat-floor trace and a copy of the predictable-event queue from `bg_misc.c`.
 No engine, game module, map, or network connection is needed.
 
-Two executables are built from the same sources:
+The pmove executables are built from the same sources:
 
 - `etf_pmove_tests` — server-side pmove (`QAGAME`-style).
 - `etf_pmove_predict_tests` — the client-prediction (`CGAME`) build. The
   explicit taunt-skip prediction path is covered by its own test.
+
+A third executable checks the shared countdown math and display formatting used
+by `panel_timer` type 8 without needing a map or engine:
+
+- `etf_panel_timer_tests` — countdown remaining-time clamping and `MM:SS` /
+  `:SS` formatting, including the full starting second and exact minute
+  boundaries.
 
 The tests drive `Pmove()` with synthetic `usercmd_t` input and assert on:
 
@@ -44,12 +51,15 @@ Covered scenarios:
 - reload-end pmove retflag consumed by cgame
 - animation state through reload, fire interruption, and swap interruption
 - reload timing diagnostics
+- `panel_timer` type 8 countdown remaining-time clamping and display formatting
+  (full starting second, `:SS` below a minute, `MM:SS` at and above a minute,
+  zero only at expiry)
 
 ## Build and run
 
 ```powershell
 cmake -B build-tests -G "Visual Studio 18 2026" -A x64 -DETF_BUILD_TESTS=ON
-cmake --build build-tests --config Release --target etf_pmove_tests etf_pmove_predict_tests
+cmake --build build-tests --config Release --target etf_pmove_tests etf_pmove_predict_tests etf_panel_timer_tests
 ctest --test-dir build-tests -C Release --output-on-failure
 ```
 
@@ -57,7 +67,7 @@ On other platforms:
 
 ```sh
 cmake -B build-tests -DETF_BUILD_TESTS=ON
-cmake --build build-tests --config Release --target etf_pmove_tests
+cmake --build build-tests --config Release --target etf_pmove_tests etf_panel_timer_tests
 ctest --test-dir build-tests -C Release --output-on-failure
 ```
 

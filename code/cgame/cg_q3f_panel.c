@@ -41,6 +41,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 #include "cg_q3f_panel.h"
+#include "../game/bg_q3f_util.h"
 
 typedef struct {
 	int				   id;
@@ -601,7 +602,7 @@ static int CG_Q3F_PanelFuncName( void ) {
 							panel.transrgba );
 	//	CG_Q3F_PanelDrawString(	"^1Peter ^2Piper ^3picked ^4a ^5peck ^6of ^7pickled ^1peppers, ^2so ^3where's ^4the
 	//^5peck ^6of ^7pickled ^1peppers ^2Peter ^3Piper ^4picked?", 							0, y, 40, 0, 0,
-	//PANEL_STR_COLOUR|PANEL_STR_CENTER|PANEL_STR_WRAP|PANEL_STR_SPACEBREAK, panel.transrgba );
+	// PANEL_STR_COLOUR|PANEL_STR_CENTER|PANEL_STR_WRAP|PANEL_STR_SPACEBREAK, panel.transrgba );
 	return ( 0 );
 }
 
@@ -794,15 +795,16 @@ static int CG_Q3F_PanelFuncTimer( void ) {
 							panelTimerRTC * 0.0001 <= 11 ? "AM" : "PM" );
 			size	  = 11;
 			break;
-		case 8: // Countdown timer that starts when an entity targets this, using that entities wait timer
-			if ( ( msec = cent->currentState.angles2[0] * 1000 - ( cg.time - cent->currentState.angles2[2] ) ) < 0 ) {
-				msec = 0;
-			}
+		case 8: { // Countdown timer that starts when an entity targets this, using that entities wait timer
+			char countdown[16];
+
+			msec = Q3F_PanelTimerRemainingMsec( cent->currentState.angles2[0], cent->currentState.angles2[2], cg.time );
 			// This one is too important to blink, also strip the leading "00" if it's below a minute
-			str	 = va( "%s%s%02d", ( float )( msec / 60000 ) >= 1.f ? va( "%02d", msec / 60000 ) : "", ":",
-					   ( msec / 1000 ) % 60 );
+			Q3F_FormatPanelTimerCountdown( msec, countdown, sizeof( countdown ) );
+			str	 = countdown;
 			size = 5;
 			break;
+		}
 		default: // No timer type.
 			str	 = "";
 			size = 1;

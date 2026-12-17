@@ -95,6 +95,43 @@ static const int Q3F_AmmoClips[4][3] = {
 	{ -1, -1, -1 },									 // AMMO_CELLS
 };
 
+int Q3F_PanelTimerRemainingMsec( float duration, float startTime, int now ) {
+	// Returns the time left on a countdown panel_timer, clamped to [0, duration].
+	float total		= duration * 1000.0f;
+	float remaining = total - ( ( float )now - startTime );
+
+	if ( remaining > total ) {
+		remaining = total;
+	}
+	if ( remaining <= 0.0f ) {
+		return 0;
+	}
+	if ( remaining >= 2147483647.0f ) {
+		return 2147483647;
+	}
+	return ( int )remaining;
+}
+
+void Q3F_FormatPanelTimerCountdown( int msec, char *buffer, int bufferSize ) {
+	// Format a countdown as MM:SS, dropping the leading 00 below one minute.
+	// Round up so the configured duration is visible for its full first second
+	// and 00 is only shown once the timer has actually expired.
+	int totalSeconds, minutes, seconds;
+
+	if ( msec <= 0 ) {
+		totalSeconds = 0;
+	} else {
+		totalSeconds = msec / 1000 + ( msec % 1000 != 0 );
+	}
+	minutes = totalSeconds / 60;
+	seconds = totalSeconds % 60;
+	if ( minutes ) {
+		Com_sprintf( buffer, bufferSize, "%02d:%02d", minutes, seconds );
+	} else {
+		Com_sprintf( buffer, bufferSize, ":%02d", seconds );
+	}
+}
+
 void Q3F_CapClips( playerState_t *playstate ) {
 	int i, j;
 	for ( i = AMMO_SHELLS; i < AMMO_CELLS; i++ ) {

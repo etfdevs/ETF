@@ -433,6 +433,13 @@ void G_PanelTimer_Use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	// angles2[0] is the actual timer, [1] is the time to set to, and [2] is the level time the timer was set
 	self->s.angles2[0] = self->s.angles2[1];
 	self->s.angles2[2] = level.time;
+
+	// Let the map-entity ACTIVE state lapse so another target input can restart
+	// the countdown, including when it was triggered through state propagation
+	// rather than G_Q3F_UseEntity (which updates waittime itself).
+	if ( self->mapdata ) {
+		self->mapdata->waittime = level.time + FRAMETIME;
+	}
 }
 
 /******************************************************************************

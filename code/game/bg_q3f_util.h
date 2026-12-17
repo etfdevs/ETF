@@ -49,4 +49,7 @@ int	 Q3F_GetAmmoNumInClip( int ammotype, const playerState_t *playstate );
 void Q3F_CapClips( playerState_t *playstate );
 void Q3F_CapClipsForAmmoType( int ammotype, playerState_t *playstate );
 
+int	 Q3F_PanelTimerRemainingMsec( float duration, float startTime, int now );
+void Q3F_FormatPanelTimerCountdown( int msec, char *buffer, int bufferSize );
+
 #endif
