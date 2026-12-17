@@ -979,13 +979,6 @@ void Item_SetScreenCoords( itemDef_t *item, float x, float y ) {
 	item->window.rect.w = item->window.rectClient.w;
 	item->window.rect.h = item->window.rectClient.h;
 
-	// Fullscreen items fill the virtual canvas width instead of the 640 design width.
-	if ( item->window.rectClient.x == 0 && item->window.rectClient.y == 0 && item->window.rectClient.w == 640 &&
-		 item->window.rectClient.h == 480 ) {
-		item->window.rect.w = ADJ_SCREEN_WIDTH;
-		item->window.rect.h = ADJ_SCREEN_HEIGHT;
-	}
-
 	// Don't let tooltips draw off the screen.
 	if ( item->toolTipData ) {
 		Item_SetScreenCoords( item->toolTipData, x, y );
@@ -1061,18 +1054,14 @@ void Menu_UpdatePosition( menuDef_t *menu ) {
 	}
 
 	r = &menu->window.rect;
-	// Legacy 640x480 menu rects are also used as screen-sized layout canvases for
-	// non-fullscreen overlays such as the in-game pause bar. Detect them from the
-	// authored rect so repeated updates stay stable as the virtual width changes.
+	// Fullscreen menus and non-fullscreen overlays authored as a 640x480 canvas
+	// track the virtual canvas size. Detect the authored rect so repeated updates
+	// stay stable as the virtual width changes.
 	fullscreenmenu = menu->fullScreen || ( menu->realRect.x == 0.f && menu->realRect.y == 0.f &&
 										   menu->realRect.w == 640.f && menu->realRect.h == 480.f );
 	if ( menu->fullScreen || fullscreenmenu ) {
 		r->w = ADJ_SCREEN_WIDTH;
 		r->h = ADJ_SCREEN_HEIGHT;
-	}
-
-	if ( !Q_stricmp( menu->window.name, "Connect" ) ) {
-		r->w = ADJ_SCREEN_WIDTH;
 	}
 
 	x = r->x;
@@ -1088,20 +1077,12 @@ void Menu_UpdatePosition( menuDef_t *menu ) {
 	container.h = r->h;
 
 	for ( i = 0; i < menu->itemCount; i++ ) {
-		rectDef_t *itemRect = &menu->items[i]->window.rectClient;
-		qboolean   fullscreenitem =
-			( itemRect->x == 0.f && itemRect->y == 0.f && itemRect->w == 640.f && itemRect->h == 480.f ) ? qtrue
-																										 : qfalse;
-
 		if ( menu->items[i]->toolTipData != NULL ) {
 			Tooltip_ComputePosition( menu->items[i] );
 		}
 
 		if ( menu->items[i]->layoutAnchored ) {
 			Item_ApplyLayout( menu->items[i], &container );
-		} else if ( fullscreenmenu && !fullscreenitem ) {
-			// Legacy fullscreen menus keep non-fullscreen items in a centered 640-wide column.
-			Item_SetScreenCoords( menu->items[i], x + ADJ_SCREEN_OFFSET_X, y );
 		} else {
 			Item_SetScreenCoords( menu->items[i], x, y );
 		}
@@ -8715,12 +8696,12 @@ void Menu_PaintAll( void ) {
 	// RR2DO2
 
 	if ( debugMode ) {
-		DC->drawText( ADJ_SCREEN_WIDTH - 2, 2, .38f, colorWhite, va( "fps: %i", ( int )DC->FPS ), 0, 0, 0, NULL,
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 20, .38f, colorWhite, va( "fps: %i", ( int )DC->FPS ), 0, 0, 0, NULL,
 					  ITEM_ALIGN_RIGHT );
-		DC->drawText( ADJ_SCREEN_WIDTH - 2, 19, .38f, colorWhite,
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 37, .38f, colorWhite,
 					  va( "mouse (virt): %i %i", DC->cursor.virtX, DC->cursor.virtY ), 0, 0, 0, NULL,
 					  ITEM_ALIGN_RIGHT );
-		DC->drawText( ADJ_SCREEN_WIDTH - 2, 36, .38f, colorWhite,
+		DC->drawText( ADJ_SCREEN_WIDTH - 2, 54, .38f, colorWhite,
 					  va( "mouse (real): %i %i", DC->cursor.realX, DC->cursor.realY ), 0, 0, 0, NULL,
 					  ITEM_ALIGN_RIGHT );
 	}

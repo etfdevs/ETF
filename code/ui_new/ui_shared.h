@@ -805,7 +805,6 @@ void			UI_DrawCursor( void );
 
 #define ADJ_SCREEN_WIDTH	( DC->screenWidth )
 #define ADJ_SCREEN_HEIGHT	( DC->screenHeight )
-#define ADJ_SCREEN_OFFSET_X ( ( ADJ_SCREEN_WIDTH - 640 ) / 2.f )
 #define ADJ_SCREEN_CENTER_X ( ADJ_SCREEN_WIDTH / 2.f )
 #define ADJ_SCREEN_CENTER_Y ( ADJ_SCREEN_HEIGHT / 2.f )
 

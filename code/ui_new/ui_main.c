@@ -7680,8 +7680,6 @@ void Text_PaintCenter( float x, float y, float scale, const vec4_t color, const 
 				ITEM_ALIGN_CENTER );
 }
 
-#define DL_LEFTWIDTH 320
-
 static void UI_DisplayDownloadInfo( const char *downloadName, float centerPoint, float yStart, float scale ) {
 	static char dlText[]   = "Downloading:";
 	static char etaText[]  = "Estimated time left:";
@@ -7728,8 +7726,8 @@ static void UI_DisplayDownloadInfo( const char *downloadName, float centerPoint,
 	UI_ReadableSize( totalSizeBuf, sizeof totalSizeBuf, downloadSize );
 
 	if ( downloadCount < 4096 || !downloadTime ) {
-		Text_PaintCenter( DL_LEFTWIDTH, yStart + 216, scale, colorWhite, "estimating", 0, NULL );
-		Text_PaintCenter( DL_LEFTWIDTH, yStart + 160, scale, colorWhite,
+		Text_PaintCenter( centerPoint, yStart + 216, scale, colorWhite, "estimating", 0, NULL );
+		Text_PaintCenter( centerPoint, yStart + 160, scale, colorWhite,
 						  va( "(%s of %s copied)", dlSizeBuf, totalSizeBuf ), 0, NULL );
 	} else {
 		if ( ( uiInfo.uiDC.realTime - downloadTime ) / 1000 ) {
@@ -7747,22 +7745,22 @@ static void UI_DisplayDownloadInfo( const char *downloadName, float centerPoint,
 			UI_PrintTime( dlTimeBuf, sizeof dlTimeBuf,
 						  ( n - ( ( ( downloadCount / 1024 ) * n ) / ( downloadSize / 1024 ) ) ) * 1000 );
 
-			Text_PaintCenter( DL_LEFTWIDTH, yStart + 216, scale, colorWhite, dlTimeBuf, 0, NULL );
-			Text_PaintCenter( DL_LEFTWIDTH, yStart + 160, scale, colorWhite,
+			Text_PaintCenter( centerPoint, yStart + 216, scale, colorWhite, dlTimeBuf, 0, NULL );
+			Text_PaintCenter( centerPoint, yStart + 160, scale, colorWhite,
 							  va( "(%s of %s copied)", dlSizeBuf, totalSizeBuf ), 0, NULL );
 		} else {
-			Text_PaintCenter( DL_LEFTWIDTH, yStart + 216, scale, colorWhite, "estimating", 0, NULL );
+			Text_PaintCenter( centerPoint, yStart + 216, scale, colorWhite, "estimating", 0, NULL );
 			if ( downloadSize ) {
-				Text_PaintCenter( DL_LEFTWIDTH, yStart + 160, scale, colorWhite,
+				Text_PaintCenter( centerPoint, yStart + 160, scale, colorWhite,
 								  va( "(%s of %s copied)", dlSizeBuf, totalSizeBuf ), 0, NULL );
 			} else {
-				Text_PaintCenter( DL_LEFTWIDTH, yStart + 160, scale, colorWhite, va( "(%s copied)", dlSizeBuf ), 0,
+				Text_PaintCenter( centerPoint, yStart + 160, scale, colorWhite, va( "(%s copied)", dlSizeBuf ), 0,
 								  NULL );
 			}
 		}
 
 		if ( xferRate ) {
-			Text_PaintCenter( DL_LEFTWIDTH, yStart + 272, scale, colorWhite, va( "%s/Sec", xferRateBuf ), 0, NULL );
+			Text_PaintCenter( centerPoint, yStart + 272, scale, colorWhite, va( "%s/Sec", xferRateBuf ), 0, NULL );
 		}
 	}
 }
@@ -7788,14 +7786,13 @@ void UI_DrawConnectScreen( qboolean overlay ) {
 		Menu_Paint( menu, qtrue );
 	}
 
+	centerPoint = ( uiInfo.uiDC.screenWidth > 0 ) ? ( float )uiInfo.uiDC.screenWidth * 0.5f : 320.f;
 	if ( !overlay ) {
-		centerPoint = 320;
-		yStart		= 130;
-		scale		= 0.5f;
+		yStart = 130;
+		scale  = 0.5f;
 	} else {
-		centerPoint = 320;
-		yStart		= 32;
-		scale		= 0.6f;
+		yStart = 32;
+		scale  = 0.6f;
 		return;
 	}
 
@@ -7843,7 +7840,7 @@ void UI_DrawConnectScreen( qboolean overlay ) {
 	// );
 
 	// display global MOTD at bottom
-	Text_PaintCenter( centerPoint, 600, scale, colorWhite, Info_ValueForKey( cstate.updateInfoString, "motd" ), 0,
+	Text_PaintCenter( centerPoint, 440, scale, colorWhite, Info_ValueForKey( cstate.updateInfoString, "motd" ), 0,
 					  NULL );
 	// print any server info (server full, bad version, etc)
 	if ( cstate.connState < CA_CONNECTED && *cstate.messageString ) {
