@@ -109,6 +109,146 @@ static qboolean Item_IsTextField( const itemDef_t *item ) {
 					 item->type == ITEM_TYPE_PASSWORDFIELD );
 }
 
+static int Item_TextField_ReadValue( itemDef_t *item, const editFieldDef_t *editPtr, char *buff, size_t buffSize ) {
+	int len;
+
+	buff[0] = '\0';
+	if ( item->cvar ) {
+		DC->getCVarString( item->cvar, buff, buffSize );
+	}
+
+	len = strlen( buff );
+	if ( len > MAX_EDITFIELD - 1 ) {
+		len = MAX_EDITFIELD - 1;
+	}
+	if ( editPtr->maxChars > 0 && len > editPtr->maxChars ) {
+		len = editPtr->maxChars;
+	}
+	if ( len >= ( int )buffSize ) {
+		len = ( int )buffSize - 1;
+	}
+	buff[len] = '\0';
+	return len;
+}
+
+static void Item_TextField_BuildDisplay( const itemDef_t *item, const editFieldDef_t *editPtr, const char *raw,
+										 char *out, size_t outSize ) {
+	size_t	 len	 = strlen( raw );
+	qboolean showAll = ( DC->realTime < editPtr->maskShowUntil );
+	qboolean preview = !showAll && ( item->window.flags & WINDOW_HASFOCUS ) &&
+					   ( DC->realTime < editPtr->maskRevealUntil ) && editPtr->maskRevealPos >= 0;
+	size_t	 i;
+
+	if ( outSize == 0 ) {
+		return;
+	}
+	if ( len >= outSize ) {
+		len = outSize - 1;
+	}
+
+	if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+		for ( i = 0; i < len; i++ ) {
+			if ( showAll || ( preview && ( int )i == editPtr->maskRevealPos && raw[i] != '^' ) ) {
+				out[i] = raw[i];
+			} else {
+				out[i] = '*';
+			}
+		}
+	} else {
+		memcpy( out, raw, len );
+	}
+	out[len] = '\0';
+}
+
+static void Item_TextField_SetCursorToEnd( itemDef_t *item ) {
+	editFieldDef_t *editPtr = item ? ( editFieldDef_t * )item->typeData : NULL;
+	char			buff[1024];
+	int				len;
+
+	if ( !editPtr ) {
+		return;
+	}
+
+	len				= Item_TextField_ReadValue( item, editPtr, buff, sizeof( buff ) );
+	item->cursorPos = len;
+	if ( editPtr->maxPaintChars > 0 && item->cursorPos > editPtr->maxPaintChars ) {
+		editPtr->paintOffset = item->cursorPos - editPtr->maxPaintChars;
+	} else {
+		editPtr->paintOffset = 0;
+	}
+}
+
+static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
+	editFieldDef_t *editPtr = item ? ( editFieldDef_t * )item->typeData : NULL;
+	menuDef_t	   *parent;
+	fontStruct_t   *font;
+	char			raw[1024];
+	char			display[1024];
+	char			prefix[1024];
+	int				len, start, maxPaint, visible, offset, i, best;
+	float			startX, bestDist;
+
+	if ( !editPtr || !item->parent ) {
+		return;
+	}
+
+	len = Item_TextField_ReadValue( item, editPtr, raw, sizeof( raw ) );
+	Item_TextField_BuildDisplay( item, editPtr, raw, display, sizeof( display ) );
+
+	start = editPtr->paintOffset;
+	if ( start < 0 ) {
+		start = 0;
+	}
+	if ( start > len ) {
+		start = len;
+	}
+	editPtr->paintOffset = start;
+
+	maxPaint = editPtr->maxPaintChars > 0 ? editPtr->maxPaintChars : len - start;
+	if ( maxPaint < 0 ) {
+		maxPaint = 0;
+	}
+	visible = len - start;
+	if ( visible > maxPaint ) {
+		visible = maxPaint;
+	}
+
+	parent = ( menuDef_t * )item->parent;
+	font   = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
+	offset = ( item->text && *item->text ) ? 8 : 0;
+	startX = item->textRect.x + item->textRect.w + offset;
+	if ( item->textalignment != ITEM_ALIGN_LEFT ) {
+		int width = DC->textWidth( display + start, item->textscale, editPtr->maxPaintChars, font );
+		if ( item->textalignment == ITEM_ALIGN_CENTER ) {
+			startX -= width * 0.5f;
+		} else if ( item->textalignment == ITEM_ALIGN_RIGHT ) {
+			startX -= width;
+		}
+	}
+
+	best	  = 0;
+	bestDist  = fabs( clickX - startX );
+	prefix[0] = '\0';
+	for ( i = 1; i <= visible; i++ ) {
+		int	  width;
+		float dist;
+
+		prefix[i - 1] = display[start + i - 1];
+		prefix[i]	  = '\0';
+		width		  = DC->textWidth( prefix, item->textscale, 0, font );
+		dist		  = fabs( clickX - ( startX + width ) );
+		if ( dist < bestDist ) {
+			bestDist = dist;
+			best	 = i;
+		}
+	}
+
+	item->cursorPos = start + best;
+	if ( item->cursorPos > len ) {
+		item->cursorPos = len;
+	}
+}
+
 void	 Item_MouseLeave( itemDef_t *item );
 void	 Item_SetMouseOver( itemDef_t *item, qboolean focus );
 void	 Item_RunScript( itemDef_t *item, const char *s );
@@ -2343,8 +2483,6 @@ void Script_SetEditFocus( itemDef_t *item, const char **args ) {
 	if ( String_Parse( args, &name ) ) {
 		editItem = Menu_FindItemByName( item->parent, name );
 		if ( editItem && Item_IsTextField( editItem ) ) {
-			editFieldDef_t *editPtr = ( editFieldDef_t * )editItem->typeData;
-
 			Menu_ClearFocus( item->parent );
 			editItem->window.flags |= WINDOW_HASFOCUS;
 			if ( editItem->onFocus ) {
@@ -2354,14 +2492,10 @@ void Script_SetEditFocus( itemDef_t *item, const char **args ) {
 				DC->startLocalSound( DC->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
 			}
 
-			// NERVE - SMF - reset scroll offset so we can see what we're editing
-			if ( editPtr ) {
-				editPtr->paintOffset = 0;
-			}
-
-			editItem->cursorPos = 0;
-			g_editingField		= qtrue;
-			g_editItem			= editItem;
+			// Place the caret at the end when entering the field from a script/menu navigation.
+			Item_TextField_SetCursorToEnd( editItem );
+			g_editingField = qtrue;
+			g_editItem	   = editItem;
 
 			// the stupidest idea ever, let's just override the console, every ui element, user choice, etc
 			// nuking this
@@ -4132,6 +4266,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			newItem = Menu_SetNextCursorItem( item->parent );
 			if ( newItem && Item_IsTextField( newItem ) ) {
 				g_editItem = newItem;
+				Item_TextField_SetCursorToEnd( newItem );
 			} else {
 				g_editingField = qfalse;
 				g_editItem	   = NULL;
@@ -4142,6 +4277,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			newItem = Menu_SetPrevCursorItem( item->parent );
 			if ( newItem && Item_IsTextField( newItem ) ) {
 				g_editItem = newItem;
+				Item_TextField_SetCursorToEnd( newItem );
 			} else {
 				g_editingField = qfalse;
 				g_editItem	   = NULL;
@@ -4696,9 +4832,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 					}
 				} else if ( Item_IsTextField( item ) ) {
 					if ( Rect_ContainsPoint( &hitRect, cursorX, cursorY ) ) {
-						item->cursorPos = 0;
-						g_editingField	= qtrue;
-						g_editItem		= item;
+						Item_TextField_SetCursorFromPoint( item, cursorX );
+						g_editingField = qtrue;
+						g_editItem	   = item;
 						// see elsewhere for venomous comment about this particular piece of "functionality"
 						//%	DC->setOverstrikeMode(qtrue);
 					}
@@ -4735,9 +4871,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 		case K_ENTER:
 			if ( item ) {
 				if ( Item_IsTextField( item ) ) {
-					item->cursorPos = 0;
-					g_editingField	= qtrue;
-					g_editItem		= item;
+					Item_TextField_SetCursorToEnd( item );
+					g_editingField = qtrue;
+					g_editItem	   = item;
 					// see elsewhere for venomous comment about this particular piece of "functionality"
 					//%	DC->setOverstrikeMode(qtrue);
 				} else if ( item->type == ITEM_TYPE_LISTBOX ) {
@@ -5203,25 +5339,8 @@ void Item_TextField_Paint( itemDef_t *item ) {
 		buff[end] = '\0';
 	}
 
-	if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
-		int		 len	 = ( int )strlen( buff );
-		qboolean showAll = ( DC->realTime < editPtr->maskShowUntil );
-		qboolean preview = !showAll && ( item->window.flags & WINDOW_HASFOCUS ) &&
-						   ( DC->realTime < editPtr->maskRevealUntil ) && editPtr->maskRevealPos >= 0;
-
-		if ( len > ( int )sizeof( masked ) - 1 ) {
-			len = ( int )sizeof( masked ) - 1;
-		}
-		for ( int i = 0; i < len; i++ ) {
-			if ( showAll || ( preview && i == editPtr->maskRevealPos && buff[i] != '^' ) ) {
-				masked[i] = buff[i];
-			} else {
-				masked[i] = '*';
-			}
-		}
-		masked[len] = '\0';
-		drawBuff	= masked;
-	}
+	Item_TextField_BuildDisplay( item, editPtr, buff, masked, sizeof( masked ) );
+	drawBuff = masked;
 
 	offset = ( item->text && *item->text ) ? 8 : 0;
 	if ( item->window.flags & WINDOW_HASFOCUS && g_editingField ) {
