@@ -552,7 +552,8 @@ void _UI_DrawRect( float x, float y, float width, float height, float size, cons
 	trap_R_SetColor( NULL );
 }
 
-int Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+static int Text_Width_Internal( const char *text, float scale, int limit, fontStruct_t *parentfont,
+								qboolean allowColor ) {
 	int			 count, len;
 	float		 out = 0;
 	glyphInfo_t *glyph;
@@ -587,7 +588,7 @@ int Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfo
 		count = 0;
 		while ( s && *s && count < len ) {
 			if ( *s >= GLYPH_CHARSTART || *s == '\n' ) {
-				if ( Q_IsColorString( s ) ) {
+				if ( allowColor && Q_IsColorString( s ) ) {
 					s += 2;
 					continue;
 				} else if ( *s == '\n' ) {
@@ -603,6 +604,14 @@ int Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfo
 		}
 	}
 	return out * useScale;
+}
+
+int Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+	return Text_Width_Internal( text, scale, limit, parentfont, qtrue );
+}
+
+int Text_Width_NoColor( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+	return Text_Width_Internal( text, scale, limit, parentfont, qfalse );
 }
 
 int Text_Height( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
@@ -699,7 +708,10 @@ void Text_Paint( float x, float y, float scale, const vec4_t color, const char *
 	useScale = scale * font->glyphScale;
 
 	if ( text ) {
-		const char *s = text;
+		const char *s		   = text;
+		qboolean	allowColor = !( style & ITEM_TEXTSTYLE_NOCOLOR );
+
+		style &= ~ITEM_TEXTSTYLE_NOCOLOR;
 
 		// RR2DO2: for alignment
 		int alignmentoffset;
@@ -709,10 +721,10 @@ void Text_Paint( float x, float y, float scale, const vec4_t color, const char *
 				alignmentoffset = 0;
 				break;
 			case ITEM_ALIGN_CENTER:
-				alignmentoffset = -0.5f * Text_Width( text, scale, limit, parentfont );
+				alignmentoffset = -0.5f * Text_Width_Internal( text, scale, limit, parentfont, allowColor );
 				break;
 			case ITEM_ALIGN_RIGHT:
-				alignmentoffset = -Text_Width( text, scale, limit, parentfont );
+				alignmentoffset = -Text_Width_Internal( text, scale, limit, parentfont, allowColor );
 				break;
 			default:
 				alignmentoffset = 0;
@@ -737,7 +749,7 @@ void Text_Paint( float x, float y, float scale, const vec4_t color, const char *
 				// float yadj = scale * (Assets.textFont.glyphs[text[i]].imageHeight -
 				// Assets.textFont.glyphs[text[i]].height);
 
-				if ( Q_IsColorString( s ) ) {
+				if ( allowColor && Q_IsColorString( s ) ) {
 					if ( *( s + 1 ) == COLOR_NULL ) {
 						memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
 					} else {
@@ -867,13 +879,15 @@ void Text_PaintWithCursor( float x, float y, float scale, const vec4_t color, co
 
 	useScale = scale * font->glyphScale;
 	if ( text ) {
-		const char *s = text;
+		const char *s		   = text;
+		qboolean	allowColor = !( style & ITEM_TEXTSTYLE_NOCOLOR );
+		style &= ~ITEM_TEXTSTYLE_NOCOLOR;
 		trap_R_SetColor( color );
 		memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
 		maxGlyphs = ( limit > 0 ) ? limit : ( int )strlen( text );
 		glyph2	  = &font->glyphs[( unsigned char )cursor];
 		while ( s && *s && count < maxGlyphs ) {
-			if ( Q_IsColorString( s ) ) {
+			if ( allowColor && Q_IsColorString( s ) ) {
 				if ( *( s + 1 ) == COLOR_NULL ) {
 					memcpy( &newColor[0], &color[0], sizeof( vec4_t ) );
 				} else {
@@ -915,7 +929,7 @@ void Text_PaintWithCursor( float x, float y, float scale, const vec4_t color, co
 			count++;
 		}
 		// Need to paint cursor at end of the visible text.
-		if ( !cursorPlaced && cursorPos >= ( int )( s - text ) && !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
+		if ( !cursorPlaced && !( ( uiInfo.uiDC.realTime / BLINK_DIVISOR ) & 1 ) ) {
 			yadj = useScale * glyph2->top;
 			Text_PaintChar( x, y - yadj, glyph2->imageWidth, glyph2->imageHeight, useScale, glyph2->s, glyph2->t,
 							glyph2->s2, glyph2->t2, glyph2->glyph );
@@ -7335,6 +7349,7 @@ void UI_Init( void ) {
 	uiInfo.uiDC.drawStretchPic		 = &trap_R_DrawStretchPic;
 	uiInfo.uiDC.drawText			 = &Text_Paint;
 	uiInfo.uiDC.textWidth			 = &Text_Width;
+	uiInfo.uiDC.textWidthNoColor	 = &Text_Width_NoColor;
 	uiInfo.uiDC.textHeight			 = &Text_Height;
 	uiInfo.uiDC.registerModel		 = &trap_R_RegisterModel;
 	uiInfo.uiDC.modelBounds			 = &trap_R_ModelBounds;

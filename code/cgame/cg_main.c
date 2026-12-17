@@ -2189,6 +2189,7 @@ void CG_LoadHudMenu( void ) {
 	cgDC.drawStretchPic		 = &trap_R_DrawStretchPic;
 	cgDC.drawText			 = &CG_Text_Paint;
 	cgDC.textWidth			 = &CG_Text_Width;
+	cgDC.textWidthNoColor	 = &CG_Text_Width_NoColor;
 	cgDC.textHeight			 = &CG_Text_Height;
 	cgDC.registerModel		 = &trap_R_RegisterModel;
 	cgDC.modelBounds		 = &trap_R_ModelBounds;

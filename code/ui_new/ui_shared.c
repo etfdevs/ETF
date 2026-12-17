@@ -109,6 +109,49 @@ static qboolean Item_IsTextField( const itemDef_t *item ) {
 					 item->type == ITEM_TYPE_PASSWORDFIELD );
 }
 
+static qboolean Item_TextField_IsEditing( const itemDef_t *item ) {
+	return item && g_editingField && g_editItem == item && ( item->window.flags & WINDOW_HASFOCUS );
+}
+
+// Passwords never parse color codes, and normal fields show raw codes while
+// they are being edited so markup characters can be edited directly.
+static qboolean Item_TextField_UsesRawDisplay( const itemDef_t *item ) {
+	return item && ( item->type == ITEM_TYPE_PASSWORDFIELD || Item_TextField_IsEditing( item ) );
+}
+
+static qboolean Item_TextField_HasColors( const itemDef_t *item ) {
+	return item && !Item_TextField_UsesRawDisplay( item );
+}
+
+static qboolean Item_TextField_ColorAt( const itemDef_t *item, const char *buff, int len, int pos ) {
+	if ( !Item_TextField_HasColors( item ) || !buff || pos < 0 || pos + 2 > len ) {
+		return qfalse;
+	}
+	return Q_IsColorString( buff + pos );
+}
+
+static int Item_TextField_ClampStart( const itemDef_t *item, const char *buff, int len, int start ) {
+	if ( start < 0 ) {
+		start = 0;
+	}
+	if ( start > len ) {
+		start = len;
+	}
+	if ( Item_TextField_HasColors( item ) ) {
+		while ( start > 0 && Item_TextField_ColorAt( item, buff, len, start - 1 ) ) {
+			start--;
+		}
+	}
+	return start;
+}
+
+static int Item_TextField_MeasureWidth( itemDef_t *item, const char *text, int limit, fontStruct_t *font ) {
+	if ( Item_TextField_UsesRawDisplay( item ) && DC->textWidthNoColor ) {
+		return DC->textWidthNoColor( text, item->textscale, limit, font );
+	}
+	return DC->textWidth( text, item->textscale, limit, font );
+}
+
 static int Item_TextField_ReadValue( itemDef_t *item, const editFieldDef_t *editPtr, char *buff, size_t buffSize ) {
 	int len;
 
@@ -148,7 +191,7 @@ static void Item_TextField_BuildDisplay( const itemDef_t *item, const editFieldD
 
 	if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
 		for ( i = 0; i < len; i++ ) {
-			if ( showAll || ( preview && ( int )i == editPtr->maskRevealPos && raw[i] != '^' ) ) {
+			if ( showAll || ( preview && ( int )i == editPtr->maskRevealPos ) ) {
 				out[i] = raw[i];
 			} else {
 				out[i] = '*';
@@ -161,18 +204,15 @@ static void Item_TextField_BuildDisplay( const itemDef_t *item, const editFieldD
 }
 
 static int Item_TextField_GetVisibleLimit( itemDef_t *item, const editFieldDef_t *editPtr, const char *display, int len,
-										   int start, int *outBytes ) {
+										   int start ) {
 	menuDef_t	 *parent;
 	fontStruct_t *font;
 	char		  prefix[1024];
 	int			  prefixLen = 0;
-	int			  cap, glyphs = 0, bytes = 0;
+	int			  cap, glyphs = 0;
 	int			  i;
 	float		  offset, startX, rightEdge, available;
 
-	if ( outBytes ) {
-		*outBytes = 0;
-	}
 	if ( !editPtr || !display ) {
 		return 0;
 	}
@@ -192,13 +232,7 @@ static int Item_TextField_GetVisibleLimit( itemDef_t *item, const editFieldDef_t
 	}
 	if ( !item->parent ) {
 		int count = len - start;
-		if ( count > cap ) {
-			count = cap;
-		}
-		if ( outBytes ) {
-			*outBytes = count;
-		}
-		return count;
+		return count < cap ? count : cap;
 	}
 
 	parent	  = ( menuDef_t * )item->parent;
@@ -214,30 +248,53 @@ static int Item_TextField_GetVisibleLimit( itemDef_t *item, const editFieldDef_t
 	prefix[0] = '\0';
 	i		  = start;
 	while ( i < len && glyphs < cap ) {
-		if ( Q_IsColorString( display + i ) && i + 1 < len ) {
+		if ( Item_TextField_ColorAt( item, display, len, i ) ) {
 			prefix[prefixLen++] = display[i++];
 			prefix[prefixLen++] = display[i++];
 			prefix[prefixLen]	= '\0';
-			bytes				= i - start;
 			continue;
 		}
 		prefix[prefixLen++] = display[i++];
 		prefix[prefixLen]	= '\0';
-		if ( ( float )DC->textWidth( prefix, item->textscale, 0, font ) > available ) {
+		if ( ( float )Item_TextField_MeasureWidth( item, prefix, 0, font ) > available ) {
+			if ( glyphs == 0 ) {
+				glyphs = 1;
+			}
 			break;
 		}
 		glyphs++;
-		bytes = i - start;
 	}
 
-	if ( glyphs == 0 ) {
+	if ( glyphs == 0 && start < len ) {
 		glyphs = 1;
-		if ( bytes == 0 ) {
-			bytes = 1;
-		}
 	}
-	if ( outBytes ) {
-		*outBytes = bytes;
+	return glyphs;
+}
+
+static int Item_TextField_CountGlyphs( itemDef_t *item, const char *display, int len, int start, int end ) {
+	int pos, glyphs = 0;
+
+	if ( !display ) {
+		return 0;
+	}
+	if ( start < 0 ) {
+		start = 0;
+	}
+	if ( end > len ) {
+		end = len;
+	}
+	if ( start >= end ) {
+		return 0;
+	}
+
+	pos = start;
+	while ( pos < end ) {
+		if ( Item_TextField_ColorAt( item, display, len, pos ) ) {
+			pos += 2;
+			continue;
+		}
+		pos++;
+		glyphs++;
 	}
 	return glyphs;
 }
@@ -245,8 +302,7 @@ static int Item_TextField_GetVisibleLimit( itemDef_t *item, const editFieldDef_t
 static void Item_TextField_EnsureCursorVisible( itemDef_t *item, editFieldDef_t *editPtr ) {
 	char raw[1024];
 	char display[1024];
-	int	 len, guard, visibleBytes = 0;
-	int	 visibleGlyphs;
+	int	 len, guard, start, visibleGlyphs, glyphsBefore, excess, pos, drop;
 
 	if ( !item || !editPtr ) {
 		return;
@@ -261,34 +317,63 @@ static void Item_TextField_EnsureCursorVisible( itemDef_t *item, editFieldDef_t 
 	if ( item->cursorPos > len ) {
 		item->cursorPos = len;
 	}
-	if ( editPtr->paintOffset < 0 ) {
-		editPtr->paintOffset = 0;
-	}
-	if ( editPtr->paintOffset > item->cursorPos ) {
-		editPtr->paintOffset = item->cursorPos;
-	}
 
-	for ( guard = 0; guard < 16; guard++ ) {
-		visibleGlyphs =
-			Item_TextField_GetVisibleLimit( item, editPtr, display, len, editPtr->paintOffset, &visibleBytes );
-		( void )visibleGlyphs;
-		if ( visibleBytes < 0 ) {
-			visibleBytes = 0;
+	start = editPtr->paintOffset;
+	if ( start < 0 ) {
+		start = 0;
+	}
+	if ( start > len ) {
+		start = len;
+	}
+	start = Item_TextField_ClampStart( item, display, len, start );
+	if ( start > item->cursorPos ) {
+		start = Item_TextField_ClampStart( item, display, len, item->cursorPos );
+	}
+	editPtr->paintOffset = start;
+
+	for ( guard = 0; guard <= len + 1; guard++ ) {
+		visibleGlyphs = Item_TextField_GetVisibleLimit( item, editPtr, display, len, start );
+		if ( visibleGlyphs < 1 && start < len ) {
+			visibleGlyphs = 1;
 		}
-		if ( item->cursorPos - editPtr->paintOffset <= visibleBytes ) {
+		glyphsBefore = Item_TextField_CountGlyphs( item, display, len, start, item->cursorPos );
+		if ( glyphsBefore <= visibleGlyphs ) {
 			break;
 		}
-		{
-			int nextOffset = item->cursorPos - visibleBytes;
-			if ( nextOffset <= editPtr->paintOffset ) {
-				nextOffset = editPtr->paintOffset + 1;
+
+		excess = glyphsBefore - visibleGlyphs;
+		pos	   = start;
+		drop   = excess;
+		while ( pos < len && drop > 0 ) {
+			if ( Item_TextField_ColorAt( item, display, len, pos ) ) {
+				pos += 2;
+				continue;
 			}
-			if ( nextOffset > item->cursorPos ) {
-				nextOffset = item->cursorPos;
-			}
-			editPtr->paintOffset = nextOffset;
+			pos++;
+			drop--;
 		}
+		pos = Item_TextField_ClampStart( item, display, len, pos );
+		if ( pos <= start ) {
+			pos = start;
+			if ( Item_TextField_ColorAt( item, display, len, pos ) ) {
+				pos += 2;
+			} else {
+				pos++;
+			}
+		}
+		if ( pos > len ) {
+			pos = len;
+		}
+		if ( pos > item->cursorPos ) {
+			pos = Item_TextField_ClampStart( item, display, len, item->cursorPos );
+		}
+		if ( pos <= start ) {
+			break;
+		}
+		start				 = pos;
+		editPtr->paintOffset = start;
 	}
+	editPtr->paintOffset = start;
 }
 
 static void Item_TextField_SetCursorToEnd( itemDef_t *item ) {
@@ -330,16 +415,17 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 	if ( start > len ) {
 		start = len;
 	}
+	start				 = Item_TextField_ClampStart( item, display, len, start );
 	editPtr->paintOffset = start;
 
-	visible = Item_TextField_GetVisibleLimit( item, editPtr, display, len, start, NULL );
+	visible = Item_TextField_GetVisibleLimit( item, editPtr, display, len, start );
 
 	parent = ( menuDef_t * )item->parent;
 	font   = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
 	offset = ( item->text && *item->text ) ? 8 : 0;
 	startX = item->textRect.x + item->textRect.w + offset;
 	if ( item->textalignment != ITEM_ALIGN_LEFT ) {
-		int width = DC->textWidth( display + start, item->textscale, visible, font );
+		int width = Item_TextField_MeasureWidth( item, display + start, visible, font );
 		if ( item->textalignment == ITEM_ALIGN_CENTER ) {
 			startX -= width * 0.5f;
 		} else if ( item->textalignment == ITEM_ALIGN_RIGHT ) {
@@ -354,7 +440,7 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 	i		  = start;
 	glyph	  = 0;
 	while ( i < len && glyph < visible ) {
-		if ( Q_IsColorString( display + i ) && i + 1 < len ) {
+		if ( Item_TextField_ColorAt( item, display, len, i ) ) {
 			prefix[prefixLen++] = display[i++];
 			prefix[prefixLen++] = display[i++];
 			prefix[prefixLen]	= '\0';
@@ -364,7 +450,7 @@ static void Item_TextField_SetCursorFromPoint( itemDef_t *item, float clickX ) {
 		prefix[prefixLen]	= '\0';
 		glyph++;
 		{
-			int	  width = DC->textWidth( prefix, item->textscale, 0, font );
+			int	  width = Item_TextField_MeasureWidth( item, prefix, 0, font );
 			float dist	= fabs( clickX - ( startX + width ) );
 			if ( dist < bestDist ) {
 				bestDist = dist;
@@ -1392,6 +1478,10 @@ itemDef_t *Menu_ClearFocus( menuDef_t *menu ) {
 		if ( menu->items[i]->window.flags & WINDOW_HASFOCUS ) {
 			ret = menu->items[i];
 			menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
+			if ( menu->items[i] == g_editItem ) {
+				g_editingField = qfalse;
+				g_editItem	   = NULL;
+			}
 			if ( menu->items[i]->type == ITEM_TYPE_PASSWORDFIELD && menu->items[i]->typeData ) {
 				( ( editFieldDef_t * )menu->items[i]->typeData )->maskRevealUntil = 0;
 			}
@@ -2622,10 +2712,10 @@ void Script_SetEditFocus( itemDef_t *item, const char **args ) {
 				DC->startLocalSound( DC->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
 			}
 
-			// Place the caret at the end when entering the field from a script/menu navigation.
-			Item_TextField_SetCursorToEnd( editItem );
+			// Enter raw-code edit mode before placing the caret so scrolling uses the raw text width.
 			g_editingField = qtrue;
 			g_editItem	   = editItem;
+			Item_TextField_SetCursorToEnd( editItem );
 
 			// the stupidest idea ever, let's just override the console, every ui element, user choice, etc
 			// nuking this
@@ -4268,12 +4358,12 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 #endif
 
 			if ( key == 'h' - 'a' + 1 ) { // ctrl-h is backspace
-				if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
-					editPtr->maskRevealUntil = 0;
-				}
 				if ( item->cursorPos > 0 ) {
 					memmove( &buff[item->cursorPos - 1], &buff[item->cursorPos], len + 1 - item->cursorPos );
 					item->cursorPos--;
+				}
+				if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+					editPtr->maskRevealUntil = 0;
 				}
 				DC->setCVar( item->cvar, buff );
 				Item_TextField_EnsureCursorVisible( item, editPtr );
@@ -4384,7 +4474,8 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 		if ( key == K_TAB || key == K_DOWNARROW || key == K_KP_DOWNARROW ) {
 			newItem = Menu_SetNextCursorItem( item->parent );
 			if ( newItem && Item_IsTextField( newItem ) ) {
-				g_editItem = newItem;
+				g_editingField = qtrue;
+				g_editItem	   = newItem;
 				Item_TextField_SetCursorToEnd( newItem );
 			} else {
 				g_editingField = qfalse;
@@ -4395,7 +4486,8 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 		if ( key == K_UPARROW || key == K_KP_UPARROW ) {
 			newItem = Menu_SetPrevCursorItem( item->parent );
 			if ( newItem && Item_IsTextField( newItem ) ) {
-				g_editItem = newItem;
+				g_editingField = qtrue;
+				g_editItem	   = newItem;
 				Item_TextField_SetCursorToEnd( newItem );
 			} else {
 				g_editingField = qfalse;
@@ -4951,9 +5043,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 					}
 				} else if ( Item_IsTextField( item ) ) {
 					if ( Rect_ContainsPoint( &hitRect, cursorX, cursorY ) ) {
-						Item_TextField_SetCursorFromPoint( item, cursorX );
 						g_editingField = qtrue;
 						g_editItem	   = item;
+						Item_TextField_SetCursorFromPoint( item, cursorX );
 						// see elsewhere for venomous comment about this particular piece of "functionality"
 						//%	DC->setOverstrikeMode(qtrue);
 					}
@@ -4990,9 +5082,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 		case K_ENTER:
 			if ( item ) {
 				if ( Item_IsTextField( item ) ) {
-					Item_TextField_SetCursorToEnd( item );
 					g_editingField = qtrue;
 					g_editItem	   = item;
+					Item_TextField_SetCursorToEnd( item );
 					// see elsewhere for venomous comment about this particular piece of "functionality"
 					//%	DC->setOverstrikeMode(qtrue);
 				} else if ( item->type == ITEM_TYPE_LISTBOX ) {
@@ -5464,31 +5556,36 @@ void Item_TextField_Paint( itemDef_t *item ) {
 	{
 		int len			  = ( int )strlen( masked );
 		int visibleGlyphs = 0;
+		int cursorOffset;
 
-		if ( editPtr->paintOffset < 0 ) {
-			editPtr->paintOffset = 0;
-		}
-		if ( editPtr->paintOffset > len ) {
-			editPtr->paintOffset = len;
-		}
-		visibleGlyphs = Item_TextField_GetVisibleLimit( item, editPtr, masked, len, editPtr->paintOffset, NULL );
+		editPtr->paintOffset = Item_TextField_ClampStart( item, masked, len, editPtr->paintOffset );
+		visibleGlyphs		 = Item_TextField_GetVisibleLimit( item, editPtr, masked, len, editPtr->paintOffset );
 		if ( visibleGlyphs < 1 && len > editPtr->paintOffset ) {
 			visibleGlyphs = 1;
 		}
+		cursorOffset = item->cursorPos - editPtr->paintOffset;
+		if ( cursorOffset < 0 ) {
+			cursorOffset = 0;
+		}
 
 		offset = ( item->text && *item->text ) ? 8 : 0;
-		if ( item->window.flags & WINDOW_HASFOCUS && g_editingField ) {
-			char cursor = DC->getOverstrikeMode() ? '_' : '|';
-			DC->drawTextWithCursor( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale,
-									newColor, drawBuff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset,
-									cursor, visibleGlyphs, item->textStyle,
-									( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
-									item->textalignment );
-		} else {
-			DC->drawText( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
-						  drawBuff + editPtr->paintOffset, 0, visibleGlyphs, item->textStyle,
-						  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
-						  item->textalignment );
+		{
+			int drawStyle = item->textStyle;
+			if ( Item_TextField_UsesRawDisplay( item ) ) {
+				drawStyle |= ITEM_TEXTSTYLE_NOCOLOR;
+			}
+			if ( Item_TextField_IsEditing( item ) ) {
+				char cursor = DC->getOverstrikeMode() ? '_' : '|';
+				DC->drawTextWithCursor(
+					item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
+					drawBuff + editPtr->paintOffset, cursorOffset, cursor, visibleGlyphs, drawStyle,
+					( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ), item->textalignment );
+			} else {
+				DC->drawText( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
+							  drawBuff + editPtr->paintOffset, 0, visibleGlyphs, drawStyle,
+							  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+							  item->textalignment );
+			}
 		}
 	}
 }

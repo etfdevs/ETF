@@ -613,6 +613,7 @@ typedef struct displayContext_s {
 	void ( *drawText )( float x, float y, float scale, const vec4_t color, const char *text, float adjust, int limit,
 						int style, fontStruct_t *parentfont, int textalignment );
 	int ( *textWidth )( const char *text, float scale, int limit, fontStruct_t *parentfont );
+	int ( *textWidthNoColor )( const char *text, float scale, int limit, fontStruct_t *parentfont );
 	int ( *textHeight )( const char *text, float scale, int limit, fontStruct_t *parentfont );
 	qhandle_t ( *registerModel )( const char *p );
 	void ( *modelBounds )( qhandle_t model, vec3_t min, vec3_t max );
@@ -805,6 +806,8 @@ extern vmCvar_t ui_menuSensitivity;
 void			UI_ComputeCursorPosition( int dx, int dy );
 void			UI_CursorMoveToCenter( void );
 void			UI_DrawCursor( void );
+
+#define ITEM_TEXTSTYLE_NOCOLOR 0x100
 
 #define ADJ_SCREEN_WIDTH	( DC->screenWidth )
 #define ADJ_SCREEN_HEIGHT	( DC->screenHeight )

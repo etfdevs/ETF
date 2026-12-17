@@ -83,7 +83,8 @@ const char *CG_Q3F_GetTeamColorString( int teamnum ) {
 	return str;
 }
 
-int CG_Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+static int CG_Text_Width_Internal( const char *text, float scale, int limit, fontStruct_t *parentfont,
+								   qboolean allowColor ) {
 	int						 count, len;
 	float					 out;
 	glyphInfo_t				*glyph;
@@ -123,7 +124,7 @@ int CG_Text_Width( const char *text, float scale, int limit, fontStruct_t *paren
 
 		while ( s && *s && count < len ) {
 			if ( *s >= GLYPH_CHARSTART ) {
-				if ( Q_IsColorString( s ) ) {
+				if ( allowColor && Q_IsColorString( s ) ) {
 					s += 2;
 					continue;
 				} else {
@@ -137,6 +138,14 @@ int CG_Text_Width( const char *text, float scale, int limit, fontStruct_t *paren
 	}
 
 	return out;
+}
+
+int CG_Text_Width( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+	return CG_Text_Width_Internal( text, scale, limit, parentfont, qtrue );
+}
+
+int CG_Text_Width_NoColor( const char *text, float scale, int limit, fontStruct_t *parentfont ) {
+	return CG_Text_Width_Internal( text, scale, limit, parentfont, qfalse );
 }
 
 void CG_Text_Width_To_Max( char *text, float scale, int max, fontStruct_t *parentfont ) {
