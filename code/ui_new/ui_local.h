@@ -53,6 +53,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #undef EXTERN_UI_CVAR
 
 qboolean UI_Q3F_RegisterClassModels( int classNum );
+qboolean UI_Q3F_EnsureClassModels( int classNum );
 
 //
 // ui_main.c
@@ -378,10 +379,12 @@ typedef struct {
 	int ETF_current_weapQuote_lines;
 	int ETF_current_weapQuote_num;
 
+	qboolean classModelsRegistered[Q3F_CLASS_MAX];
+	qboolean classModelsAvailable[Q3F_CLASS_MAX];
+
 	qhandle_t	modelcache[Q3F_CLASS_MAX][3]; // model loadin ui side
-	F2RDef_t   *f2rcache[Q3F_CLASS_MAX][3];
-	qhandle_t	skincache[Q3F_CLASS_MAX][3];
-	qhandle_t	modeliconcache[Q3F_CLASS_MAX];
+	F2RDef_t   *f2rcache[Q3F_CLASS_MAX][2];
+	qhandle_t	skincache[Q3F_CLASS_MAX][2];
 	byte		skincolours[Q3F_CLASS_MAX][4][3][3];
 	sfxHandle_t soundcache[Q3F_CLASS_MAX][MAX_CUSTOM_SOUNDS];
 	sfxHandle_t classnamesounds[Q3F_CLASS_MAX];
@@ -463,78 +466,6 @@ extern uiInfo_t uiInfo;
 // ui_players.c
 //
 
-// FIXME ripped from cg_local.h
-typedef struct {
-	int oldFrame;
-	int oldFrameTime; // time when ->oldFrame was exactly on
-
-	int frame;
-	int frameTime; // time when ->frame will be exactly on
-
-	float backlerp;
-
-	float	 yawAngle;
-	qboolean yawing;
-	float	 pitchAngle;
-	qboolean pitching;
-
-	int			 animationNumber; // may include ANIM_TOGGLEBIT
-	animation_t *animation;
-	int			 animationTime; // time when the first frame of the animation will be exact
-	animation_t *animblock;		// Golliwog: The 'animation' block (so we know to instant-switch)
-} lerpFrame_t;
-
-typedef struct {
-	// model info
-	qhandle_t	legsModel;
-	qhandle_t	legsSkin;
-	lerpFrame_t legs;
-
-	qhandle_t	torsoModel;
-	qhandle_t	torsoSkin;
-	lerpFrame_t torso;
-
-	qhandle_t headModel;
-	qhandle_t headSkin;
-
-	//	animation_t		animations[MAX_TOTALANIMATIONS];
-
-	qhandle_t weaponModel;
-	qhandle_t barrelModel;
-	qhandle_t flashModel;
-	vec3_t	  flashDlightColor;
-	int		  muzzleFlashTime;
-
-	// currently in use drawing parms
-	vec3_t	 viewAngles;
-	vec3_t	 moveAngles;
-	weapon_t currentWeapon;
-	int		 legsAnim;
-	int		 torsoAnim;
-
-	// animation vars
-	weapon_t weapon;
-	weapon_t lastWeapon;
-	weapon_t pendingWeapon;
-	int		 weaponTimer;
-	int		 pendingLegsAnim;
-	int		 torsoAnimationTimer;
-
-	int pendingTorsoAnim;
-	int legsAnimationTimer;
-
-	qboolean newModel;
-
-	qboolean barrelSpinning;
-	float	 barrelAngle;
-	int		 barrelTime;
-
-	int realWeapon;
-
-	// djbob
-	int classnum;
-} playerInfo_t;
-
 void		UI_Init( void );
 void		UI_Shutdown( void );
 void		UI_KeyEvent( int key, qboolean down );
@@ -570,10 +501,8 @@ void UI_SetupHudQuoteBuffer( float scale, fontStruct_t *font, float w );
 void UI_SetupWeapQuoteBuffer( float scale, fontStruct_t *font, float w );
 // Slothy
 
-void UI_PlayerInfo_SetInfo( playerInfo_t *pi, int legsAnim, int torsoAnim, vec3_t viewAngles, vec3_t moveAngles,
-							weapon_t weaponNumber, int cls );
-void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int time );
-void UI_DrawPlayerHead( float x, float y, float w, float h, playerInfo_t *pi, int time );
+void UI_DrawPlayer( float x, float y, float w, float h, int classNum, int time );
+void UI_DrawPlayerHead( float x, float y, float w, float h, int classNum, int time );
 
 #ifdef API_ET
 

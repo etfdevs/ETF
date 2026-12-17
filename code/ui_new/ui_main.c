@@ -8448,33 +8448,8 @@ char *UI_GetBlurbLine( int i ) {
 	return "";
 }
 
-playerInfo_t hud_pi, hud_head;
-
-int hud_class_weapanims[Q3F_CLASS_MAX] = {
-	0,
-	ANI_WEAPON_NAILGUN_IDLE,
-	ANI_WEAPON_SRIFLE_IDLE,
-	ANI_WEAPON_RLAUNCHER_IDLE,
-	ANI_WEAPON_PLAUNCHER_IDLE,
-	ANI_WEAPON_SNAILGUN_IDLE,
-	ANI_WEAPON_MINIGUN_IDLE,
-	ANI_WEAPON_FTHROWER_IDLE,
-	ANI_WEAPON_DARTGUN_IDLE,
-	ANI_WEAPON_RAILGUN_IDLE,
-	ANI_WEAPON_AXE_IDLE,
-};
-
-int hud_class_weapons[Q3F_CLASS_MAX] = {
-	0,			WP_NAILGUN,		 WP_SNIPER_RIFLE, WP_ROCKET_LAUNCHER, WP_PIPELAUNCHER, WP_SUPERNAILGUN,
-	WP_MINIGUN, WP_FLAMETHROWER, WP_DARTGUN,	  WP_RAILGUN,		  WP_AXE,
-};
-
 void HUD_SetupClassQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	int cls = HUD_Q3F_GetChosenClass();
-	//	vec3_t angles = {0, 180, 0};
-	//	vec3_t angles2 = {0, 0, 0};
-	//	vec3_t head_angles = {0, 90, 0};
-	//	vec3_t head_angles2 = {0, 0, 0};
 
 	uiInfo.Q3F_current_classQuote = cls;
 
@@ -8484,13 +8459,6 @@ void HUD_SetupClassQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	uiInfo.Q3F_current_classQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
 	uiInfo.Q3F_current_classQuote_time	= uiInfo.uiDC.realTime;
 	UI_ClassQuoteWidth					= w;
-
-	//	if(!HUD_ClassUnavailable(cls)) {
-	//		UI_Q3F_RegisterClassModels(cls+1);
-	//		UI_PlayerInfo_SetInfo(&hud_pi, ANI_MOVE_IDLESTAND, hud_class_weapanims[cls+1], angles, angles2,
-	// hud_class_weapons[cls+1], cls+1); 		UI_PlayerInfo_SetInfo(&hud_head, ANI_MOVE_IDLESTAND,
-	// hud_class_weapanims[cls+1], head_angles, head_angles2, hud_class_weapons[cls+1], cls+1);
-	//	}
 
 	uiInfo.Q3F_classstats_oldvalues[0] = uiInfo.Q3F_classstats_currentvalues[0];
 	uiInfo.Q3F_classstats_oldvalues[1] = uiInfo.Q3F_classstats_currentvalues[1];
@@ -8857,18 +8825,25 @@ void HUD_DrawTeamButtonText( rectDef_t *rect, float scale, vec4_t color, int tex
 }
 
 void HUD_DrawClassModel( rectDef_t *rect ) {
-	if ( !HUD_ClassUnavailable( HUD_Q3F_GetChosenClass() ) ) {
-		UI_DrawPlayer( rect->x, rect->y, rect->w, rect->h, &hud_pi, uiInfo.uiDC.realTime / 2 );
+	int cls = HUD_Q3F_GetChosenClass();
+
+	if ( !HUD_ClassUnavailable( cls ) ) {
+		UI_DrawPlayer( rect->x, rect->y, rect->w, rect->h, cls + 1, uiInfo.uiDC.realTime / 2 );
 	}
 }
 
 void UI_DrawClassModel( rectDef_t *rect ) {
-	UI_DrawPlayer( rect->x, rect->y, rect->w, rect->h, &hud_pi, uiInfo.uiDC.realTime / 2 );
+	UI_DrawPlayer( rect->x, rect->y, rect->w, rect->h, HUD_Q3F_GetChosenClass() + 1, uiInfo.uiDC.realTime / 2 );
 }
 
 void HUD_DrawClassHeadModel( rectDef_t *rect ) {
-	if ( !HUD_ClassUnavailable( HUD_Q3F_GetChosenClass() ) ) {
-		UI_DrawPlayerHead( rect->x, rect->y, rect->w, rect->h, &hud_head, uiInfo.uiDC.realTime / 2 );
+	int cls = HUD_Q3F_GetChosenClass();
+
+	if ( !HUD_ClassUnavailable( cls ) ) {
+		if ( trap_Cvar_VariableValue( "ui_class_models" ) == 0.0f ) {
+			return;
+		}
+		UI_DrawPlayerHead( rect->x, rect->y, rect->w, rect->h, cls + 1, uiInfo.uiDC.realTime / 2 );
 	}
 }
 

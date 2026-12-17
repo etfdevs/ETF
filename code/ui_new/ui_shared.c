@@ -325,8 +325,6 @@ void String_Report( void ) {
 String_Init
 =================
 */
-extern void F2R_SetupKeywordHash( void );
-
 void String_Init( void ) {
 	int i;
 	for ( i = 0; i < HASH_TABLE_SIZE; i++ ) {

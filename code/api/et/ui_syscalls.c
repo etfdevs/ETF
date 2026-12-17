@@ -145,16 +145,7 @@ qhandle_t trap_R_RegisterShaderNoMip( const char *name ) { return SystemCall( UI
 
 void trap_R_ClearScene( void ) { SystemCall_NoArgs( UI_R_CLEARSCENE ); }
 
-void trap_R_AddRefEntityToScene( const refEntity_t *re ) {
-	// Arnout: Q3F PORT : ET HACK DUE TO BUG IN tr_light.cpp, R_SetupEntityLighting
-	//((refEntity_t *)re)->renderfx |= RF_THIRD_PERSON;
-	// do we really even need this anymore???
-	refEntity_t temp;
-	memcpy( &temp, re, sizeof( *re ) );
-	temp.renderfx |= RF_THIRD_PERSON;
-
-	SystemCall( UI_R_ADDREFENTITYTOSCENE, &temp );
-}
+void trap_R_AddRefEntityToScene( const refEntity_t *re ) { SystemCall( UI_R_ADDREFENTITYTOSCENE, re ); }
 
 void trap_R_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts ) {
 	SystemCall( UI_R_ADDPOLYTOSCENE, hShader, numVerts, verts );

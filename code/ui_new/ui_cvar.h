@@ -124,6 +124,8 @@ UI_CVAR( hud_currentClasses, "hud_currentClasses", "00000000000000000000", CVAR_
 UI_CVAR( hud_maxClasses, "hud_maxClasses", "00000000000000000000", CVAR_ROM | CVAR_TEMP )
 UI_CVAR( ui_addSpecifyFavorites, "ui_addSpecifyFavorites", "0", CVAR_TEMP )
 UI_CVAR( ui_bigFont, "ui_bigFont", "0.3", CVAR_ARCHIVE )
+UI_NULLCVAR( "ui_class_details", "0", CVAR_TEMP )
+UI_NULLCVAR( "ui_class_models", "1", CVAR_ARCHIVE )
 UI_CVAR( ui_brassTime, "cg_brassTime", "1", CVAR_ARCHIVE )
 UI_CVAR( ui_browserGameType, "ui_browserGameType", "0", CVAR_ARCHIVE )
 UI_CVAR( ui_browserMaster, "ui_browserMaster", "0", CVAR_ARCHIVE )

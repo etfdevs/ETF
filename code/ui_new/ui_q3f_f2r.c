@@ -34,453 +34,126 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 ===========================================================================
 */
 
+/*
+ * UI-side F2R reader.
+ *
+ * Menu class previews only need the idle clips: the standing leg idle and
+ * the default-weapon idle on the torso.  Spirit tags and the other animation
+ * data are parsed past but not stored, so the UI module stays independent of
+ * the cgame Spirit system.
+ */
+
 #include "ui_local.h"
 
-F2RDef_t F2RScripts[MAX_F2R];	 // defined F2R scripts
-int		 F2RCount			= 0; // how many
-int		 F2RParseStartCount = 0; // the F2RCount value at the start of a parse
-int		 F2RParseDepth		= 0; // it is possible that a model gets loaded inside an F2R script
+static F2RDef_t uiF2RScripts[MAX_F2R];
+static int		uiF2RCount;
 
 void PC_SourceError( int handle, const char *format, ... );
 
 /*
 ===============
-Keyword Hash
+UI_F2R_IsIdleAnimation
 ===============
 */
-
-#define F2RKEYWORDHASH_SIZE 512
-
-typedef struct F2RKeywordHash_s {
-	const char *keyword;
-	qboolean ( *func )( F2RDef_t *F2RScript, int handle, int animNumber );
-	struct F2RKeywordHash_s *next;
-} F2RKeywordHash_t;
-
-int F2R_KeywordHash_Key( const char *keyword ) {
-	register int hash, i;
-
-	hash = 0;
-	for ( i = 0; keyword[i] != '\0'; i++ ) {
-		if ( keyword[i] >= 'A' && keyword[i] <= 'Z' ) {
-			hash += ( keyword[i] + ( 'a' - 'A' ) ) * ( 119 + i );
-		} else {
-			hash += keyword[i] * ( 119 + i );
-		}
-	}
-	hash = ( hash ^ ( hash >> 10 ) ^ ( hash >> 20 ) ) & ( F2RKEYWORDHASH_SIZE - 1 );
-	return hash;
-}
-
-void F2R_KeywordHash_Add( F2RKeywordHash_t *table[], F2RKeywordHash_t *key ) {
-	int hash;
-
-	hash = F2R_KeywordHash_Key( key->keyword );
-	/*
-		if (table[hash]) {
-			int collision = qtrue;
-		}
-	*/
-	key->next	= table[hash];
-	table[hash] = key;
-}
-
-F2RKeywordHash_t *F2R_KeywordHash_Find( F2RKeywordHash_t *table[], const char *keyword ) {
-	F2RKeywordHash_t *key;
-	int				  hash;
-
-	hash = F2R_KeywordHash_Key( keyword );
-	for ( key = table[hash]; key; key = key->next ) {
-		if ( !Q_stricmp( key->keyword, keyword ) ) {
-			return key;
-		}
-	}
-	return NULL;
-}
-
-/*
-===============
-F2R Keyword Parse functions
-===============
-*/
-
-// tagemitter <string:tagname> <string:emittername> ( <parameter list> )
-qboolean F2RParse_tagemitter( F2RDef_t *F2RScript, int handle, int animNumber ) {
-	const char *tagname;
-	const char *emittername;
-	pc_token_t	token;
-	//	SpiritDef_t *SpiritSystem;
-
-	if ( !PC_String_Parse( handle, &tagname ) ) {
-		return ( qfalse );
-	}
-
-	if ( !PC_String_Parse( handle, &emittername ) ) {
-		return ( qfalse );
-	}
-
-	//	SpiritSystem = Spirit_New( handle );
-
-	//	SetCurrentMemory( MEM_F2R );			// set it back to MEM_F2R, as Spirit_New set it to MEM_SPIRIT
-
-	// if( Spirit_Count() < MAX_SPIRIT ) {	// if there is room to allocate a new spirit system
-	// SpiritDef_t *SpiritSystem;
-
-	// Spirit_New( handle );
-	// SpiritSystem = Spirit_Get( Spirit_Count() - 1 );
-
-	/*	if ( SpiritSystem ) {
-			SpiritSystem->type = SPIRIT_EMITTER;
-			SpiritSystem->tagname = tagname;
-			SpiritSystem->emittername = emittername;
-			SpiritSystem->animNumber = animNumber;
-			SpiritSystem->F2RScript = F2RScript;
-		} else {								// else skip this section (we do NOT want the parsing to fail in this
-	   case (with exeption of a bad script). Just drop the effect is the best tradeoff)*/
-	while ( 1 ) {
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			PC_SourceError( handle, "end of file inside F2R-script" );
-			return ( qfalse );
-		}
-
-		if ( *token.string == ')' ) {
-			return ( qtrue );
-		}
-	}
-	//	}
-
-	return ( qtrue );
-}
-
-// tagspawn <int:framenum> <string:tagname> <string:emittername> ( <parameter list> )
-qboolean F2RParse_tagspawn( F2RDef_t *F2RScript, int handle, int animNumber ) {
-	int			spawnframe;
-	const char *tagname;
-	const char *emittername;
-	pc_token_t	token;
-	//	SpiritDef_t *SpiritSystem;
-
-	if ( !PC_Int_Parse( handle, &spawnframe ) ) {
-		return ( qfalse );
-	}
-
-	if ( !PC_String_Parse( handle, &tagname ) ) {
-		return ( qfalse );
-	}
-
-	if ( !PC_String_Parse( handle, &emittername ) ) {
-		return ( qfalse );
-	}
-
-	//	SpiritSystem = Spirit_New( handle );
-
-	//	SetCurrentMemory( MEM_F2R );			// set it back to MEM_F2R, as Spirit_New set it to MEM_SPIRIT
-
-	/*	if ( SpiritSystem ) {
-			SpiritSystem->type = SPIRIT_SPAWN;
-			SpiritSystem->spawnframe = spawnframe;
-			SpiritSystem->tagname = tagname;
-			SpiritSystem->emittername = emittername;
-			SpiritSystem->animNumber = animNumber;
-			SpiritSystem->F2RScript = F2RScript;
-		} else {								// else skip this section (we do NOT want the parsing to fail in this
-	   case (with exeption of a bad script). Just drop the effect is the best tradeoff)*/
-	while ( 1 ) {
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			PC_SourceError( handle, "end of file inside F2R-script" );
-			return ( qfalse );
-		}
-
-		if ( *token.string == ')' ) {
-			return ( qtrue );
-		}
-	}
-	//	}
-
-	return ( qtrue );
-}
-
-F2RKeywordHash_t F2RParseKeywords[] = {
-	{ "tagemitter", F2RParse_tagemitter, NULL }, { "tagspawn", F2RParse_tagspawn, NULL }, { NULL, NULL, NULL } };
-
-F2RKeywordHash_t *F2RParseKeywordHash[F2RKEYWORDHASH_SIZE];
-
-/*
-===============
-F2R_SetupKeywordHash
-===============
-*/
-void F2R_SetupKeywordHash( void ) {
-	int i;
-
-	memset( F2RParseKeywordHash, 0, sizeof( F2RParseKeywordHash ) );
-	for ( i = 0; F2RParseKeywords[i].keyword; i++ ) {
-		F2R_KeywordHash_Add( F2RParseKeywordHash, &F2RParseKeywords[i] );
-	}
-}
-
-/*
-===============
-F2R_Parse
-===============
-*/
-qboolean F2R_Parse( int handle, F2RDef_t *F2RScript, int animNumber ) {
-	pc_token_t		  token;
-	F2RKeywordHash_t *key;
-
-	if ( !trap_PC_ReadToken( handle, &token ) ) {
-		return qfalse;
-	}
-
-	if ( *token.string != '{' ) {
-		return qfalse;
-	}
-
-	while ( 1 ) {
-
-		memset( &token, 0, sizeof( pc_token_t ) );
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			PC_SourceError( handle, "end of file inside F2R-script" );
-			return qfalse;
-		}
-
-		if ( *token.string == '}' ) {
+static qboolean UI_F2R_IsIdleAnimation( int animNumber ) {
+	switch ( animNumber ) {
+		case ANI_MOVE_IDLESTAND:
+		case ANI_WEAPON_AXE_IDLE:
+		case ANI_WEAPON_KNIFE_IDLE:
+		case ANI_WEAPON_SYRINGE_IDLE:
+		case ANI_WEAPON_WRENCH_IDLE:
+		case ANI_WEAPON_SHOTGUN_IDLE:
+		case ANI_WEAPON_SSHOTGUN_IDLE:
+		case ANI_WEAPON_NAILGUN_IDLE:
+		case ANI_WEAPON_SNAILGUN_IDLE:
+		case ANI_WEAPON_GLAUNCHER_IDLE:
+		case ANI_WEAPON_RLAUNCHER_IDLE:
+		case ANI_WEAPON_SRIFLE_IDLE:
+		case ANI_WEAPON_RAILGUN_IDLE:
+		case ANI_WEAPON_FTHROWER_IDLE:
+		case ANI_WEAPON_MINIGUN_IDLE:
+		case ANI_WEAPON_ARIFLE_IDLE:
+		case ANI_WEAPON_DARTGUN_IDLE:
+		case ANI_WEAPON_PLAUNCHER_IDLE:
+		case ANI_WEAPON_NAPCANNON_IDLE:
 			return qtrue;
-		}
+		default:
+			return qfalse;
+	}
+}
 
-		key = F2R_KeywordHash_Find( F2RParseKeywordHash, token.string );
-		if ( !key ) {
-			PC_SourceError( handle, "unknown F2R keyword %s", token.string );
-			continue;
-		}
-		if ( !key->func( F2RScript, handle, animNumber ) ) {
-			PC_SourceError( handle, "couldn't parse F2R keyword %s", token.string );
+/*
+===============
+UI_F2R_SkipBlock
+
+The opening brace has already been consumed.
+===============
+*/
+static qboolean UI_F2R_SkipBlock( int handle ) {
+	pc_token_t token;
+	int		   depth = 1;
+
+	while ( depth > 0 ) {
+		if ( !trap_PC_ReadToken( handle, &token ) ) {
 			return qfalse;
 		}
-	}
 
-	// should never get here
-	return qfalse;
-}
-
-/*
-===============
-F2R_Init
-===============
-*/
-void F2R_Init( F2RDef_t *F2RScript ) { memset( F2RScript, 0, sizeof( F2RDef_t ) ); }
-
-/*
-===============
-F2R_PostParse
-===============
-*/
-void F2R_PostParse( F2RDef_t *F2RScript ) {
-	if ( F2RScript == NULL ) {
-		return;
-	}
-}
-
-/*
-===============
-F2R_New
-===============
-*/
-F2RDef_t *F2R_New( int handle ) {
-	F2RDef_t *F2RScript = &F2RScripts[F2RParseDepth + F2RCount];
-
-	if ( F2RParseDepth == 0 ) {
-		F2RParseStartCount = F2RCount;
-	}
-
-	F2RParseDepth++;
-
-	if ( F2RCount < MAX_F2R ) {
-		//		SetCurrentMemory( MEM_F2R );
-		F2R_Init( F2RScript );
-		if ( F2R_Parse( handle, F2RScript, 0 ) ) {
-			F2R_PostParse( F2RScript );
-			F2RCount++;
-			F2RParseDepth--;
-			return ( F2RScript );
+		if ( token.string[0] == '{' ) {
+			depth++;
+		} else if ( token.string[0] == '}' ) {
+			depth--;
 		}
 	}
 
-	// If we got here something went wrong
-	F2RParseDepth--;
-	return ( NULL );
+	return qtrue;
 }
 
 /*
 ===============
-F2R_Count
+UI_F2R_ParseAnimation
 ===============
 */
-int F2R_Count( void ) { return F2RCount; }
-
-F2RDef_t *F2R_Get( int f2rnum ) {
-	if ( F2RParseDepth + F2RCount <= f2rnum || f2rnum < 0 ) {
-		return NULL;
-	} else {
-		return &F2RScripts[f2rnum];
-	}
-}
-
-F2RDef_t *F2R_GetForModel( qhandle_t model ) {
-	if ( model ) {
-		int i;
-
-		for ( i = 0; i < F2RCount; i++ ) {
-			if ( model == F2RScripts[i].model ) {
-				return ( &F2RScripts[i] );
-			}
-		}
-	}
-
-	return NULL;
-}
-
-int F2R_NumGet( F2RDef_t *F2RScript ) { return ( F2RScript - F2RScripts ); }
-
-/*
-===============
-F2R_Reset
-===============
-*/
-/*static void F2R_Reset(void) {
-	F2RCount = 0;
-}*/
-
-/*
-===============
-ParseF2RFile_Init
-
-  Parses "init" section of F2R file
-===============
-*/
-qboolean ParseF2RFile_Init( const int handle, const char *F2RFile, F2RDef_t **F2RScript ) {
-	pc_token_t token;
-
-	if ( !trap_PC_ReadToken( handle, &token ) ) {
-		Com_Printf( "Corrupt init section in F2R file '%s'\n", F2RFile );
-		return ( qfalse );
-	}
-
-	if ( token.string[0] != '{' ) {
-		Com_Printf( "Missing { in init section of F2R file '%s'\n", F2RFile );
-		return ( qfalse );
-	}
-
-	while ( 1 ) {
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			Com_Printf( "Corrupt init section in F2R file '%s'\n", F2RFile );
-			return ( qfalse );
-		}
-
-		if ( token.string[0] == '}' ) {
-			break;
-		}
-
-		if ( !Q_stricmp( token.string, "client" ) ) {
-			if ( !*F2RScript ) {
-				// we don't have parsed any F2RScript sections for this F2RFile yet
-				*F2RScript = F2R_New( handle );
-
-				if ( *F2RScript ) {
-					Q_strncpyz( ( *F2RScript )->F2RFile, F2RFile, sizeof( ( *F2RScript )->F2RFile ) );
-				}
-			} else {
-				// we already have a F2RScript for this F2RFile
-				F2RParseDepth++;
-
-				//				SetCurrentMemory( MEM_F2R );
-
-				if ( F2R_Parse( handle, *F2RScript, 0 ) ) {
-					F2R_PostParse( *F2RScript );
-				}
-
-				F2RParseDepth--;
-			}
-		}
-	}
-
-	return ( qtrue );
-}
-
-/*
-===============
-ParseF2RFile_Animation
-
-  Parses a single animation from an F2R file
-===============
-*/
-qboolean ParseF2RFile_Animation( const int handle, const char *F2RFile, F2RDef_t **F2RScript, const int animNumber ) {
-	int			 firstFrame, numFrames, loopFrames, fps;
-	qboolean	 reversed, flipflop;
+static qboolean UI_F2R_ParseAnimation( int handle, const char *F2RFile, F2RDef_t *F2RScript, int animNumber ) {
+	pc_token_t	 token;
+	int			 firstFrame, numFrames, loopFrames, fps, reversed, flipflop;
 	animation_t *animation;
 
-	if ( !PC_Int_Parse( handle, &firstFrame ) ) {
-		return ( qfalse );
+	if ( !PC_Int_Parse( handle, &firstFrame ) || !PC_Int_Parse( handle, &numFrames ) ||
+		 !PC_Int_Parse( handle, &loopFrames ) || !PC_Int_Parse( handle, &fps ) || !PC_Int_Parse( handle, &reversed ) ||
+		 !PC_Int_Parse( handle, &flipflop ) ) {
+		return qfalse;
 	}
 
-	if ( !PC_Int_Parse( handle, &numFrames ) ) {
-		return ( qfalse );
+	if ( !trap_PC_ReadToken( handle, &token ) || token.string[0] != '{' ) {
+		PC_SourceError( handle, "missing animation block in F2R file '%s'", F2RFile );
+		return qfalse;
 	}
 
-	if ( !PC_Int_Parse( handle, &loopFrames ) ) {
-		return ( qfalse );
+	// Spirit tags and other effect data live inside this block.
+	if ( !UI_F2R_SkipBlock( handle ) ) {
+		PC_SourceError( handle, "unterminated animation block in F2R file '%s'", F2RFile );
+		return qfalse;
 	}
 
-	if ( !PC_Int_Parse( handle, &fps ) ) {
-		return ( qfalse );
+	if ( animNumber < 1 || animNumber > ANI_NUM || !UI_F2R_IsIdleAnimation( animNumber ) ) {
+		return qtrue;
 	}
 
-	if ( !PC_Int_Parse( handle, ( int * )&reversed ) ) {
-		return ( qfalse );
+	if ( F2RScript->animations[animNumber - 1] ) {
+		return qtrue;
 	}
 
-	if ( !PC_Int_Parse( handle, ( int * )&flipflop ) ) {
-		return ( qfalse );
+	if ( fps <= 0 ) {
+		Com_Printf( "^3Bad F2R animation %i in '%s': invalid fps %i\n", animNumber, F2RFile, fps );
+		return qtrue;
 	}
 
-	// we got a complete animation
-	// force the allocation of an F2RScript here if we don`'t have it yet
-	// we don't want to parse an F2R section yet though
-	if ( *F2RScript ) {
-		if ( ( *F2RScript )->numAnims + 1 > ANI_NUM ) {
-			Com_Printf( "More than %i animations in '%s'\n", ANI_NUM, F2RFile );
-			return ( qfalse );
-		}
-	} else {
-		*F2RScript = &F2RScripts[F2RParseDepth + F2RCount];
-
-		if ( F2RParseDepth == 0 ) {
-			F2RParseStartCount = F2RCount;
-		}
-
-		if ( F2RCount < MAX_F2R ) {
-
-			F2R_Init( *F2RScript );
-
-			if ( F2RScript ) {
-				Q_strncpyz( ( *F2RScript )->F2RFile, F2RFile, sizeof( ( *F2RScript )->F2RFile ) );
-				F2RCount++;
-			} else {
-				// FATAL
-				trap_Error( "ParseF2RFile_Animation: Failure. No F2RScript available for animations" );
-				return ( qfalse );
-			}
-		} else {
-			// FATAL
-			trap_Error( "ParseF2RFile_Animation: Failure. No F2RScript available for animations" );
-			return ( qfalse );
-		}
-	}
-
-	// allocate animation_t and add to F2RScript
 	animation = ( animation_t * )UI_Alloc( sizeof( animation_t ) );
+	if ( !animation ) {
+		Com_Printf( "^3F2R animation allocation failed: %s\n", F2RFile );
+		return qfalse;
+	}
 
-	// init animation
 	animation->animNumber = animNumber;
 	animation->firstFrame = firstFrame;
 	animation->numFrames  = numFrames;
@@ -489,160 +162,173 @@ qboolean ParseF2RFile_Animation( const int handle, const char *F2RFile, F2RDef_t
 	animation->reversed							  = reversed;
 	animation->flipflop							  = flipflop;
 
-	( *F2RScript )->animations[animNumber - 1] = animation;
+	F2RScript->animations[animNumber - 1] = animation;
+	F2RScript->numAnims++;
 
-	( *F2RScript )->numAnims++;
-
-	// parse our F2R section
-	F2RParseDepth++;
-
-	//	SetCurrentMemory( MEM_F2R );
-
-	if ( F2R_Parse( handle, *F2RScript, animNumber ) ) {
-		F2R_PostParse( *F2RScript );
-	}
-
-	F2RParseDepth--;
-
-	return ( qtrue );
+	return qtrue;
 }
 
 /*
 ===============
-ParseF2RFile_Animations
-
-  Parses "animations" section of F2R file
+UI_F2R_ParseAnimations
 ===============
 */
-qboolean ParseF2RFile_Animations( const int handle, const char *F2RFile, F2RDef_t **F2RScript ) {
+static qboolean UI_F2R_ParseAnimations( int handle, const char *F2RFile, F2RDef_t *F2RScript ) {
 	pc_token_t token;
 
-	if ( !trap_PC_ReadToken( handle, &token ) ) {
-		Com_Printf( "Corrupt animations section in F2R file '%s'\n", F2RFile );
-		return ( qfalse );
-	}
-
-	if ( token.string[0] != '{' ) {
-		Com_Printf( "Missing { in animations section of F2R file '%s'\n", F2RFile );
-		return ( qfalse );
+	if ( !trap_PC_ReadToken( handle, &token ) || token.string[0] != '{' ) {
+		PC_SourceError( handle, "missing '{' in animations section of F2R file '%s'", F2RFile );
+		return qfalse;
 	}
 
 	while ( 1 ) {
 		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			Com_Printf( "Corrupt animations section in F2R file '%s'\n", F2RFile );
-			return ( qfalse );
+			PC_SourceError( handle, "unexpected end of F2R file '%s'", F2RFile );
+			return qfalse;
 		}
 
 		if ( token.string[0] == '}' ) {
-			break;
+			return qtrue;
 		}
 
 		if ( token.type != TT_NUMBER ) {
 			PC_SourceError( handle, "expected integer but found %s", token.string );
-			return ( qfalse );
+			return qfalse;
 		}
 
-		if ( !ParseF2RFile_Animation( handle, F2RFile, F2RScript, token.intvalue ) ) {
-			return ( qfalse );
+		if ( !UI_F2R_ParseAnimation( handle, F2RFile, F2RScript, token.intvalue ) ) {
+			return qfalse;
 		}
 	}
-
-	return ( qtrue );
 }
 
 /*
 ===============
-ParseF2RFile
-	FIXME: this should always return qfalse if it doesn't parse properly, it isn't doing now
-		example: includefile missing/notfound bombs out and results in crash
-	TESTME: should be fixed now
+UI_ParseF2RFile
 ===============
 */
-F2RDef_t *Parse_F2RFile( const char *F2RFile ) {
+static F2RDef_t *UI_ParseF2RFile( const char *F2RFile ) {
 	pc_token_t token;
 	int		   handle;
-	F2RDef_t  *F2RScript = NULL;
+	F2RDef_t  *F2RScript;
+	qboolean   haveToken = qfalse;
+	qboolean   ok		 = qtrue;
 
 	handle = trap_PC_LoadSource( F2RFile );
-
 	if ( !handle ) {
-		return ( NULL );
+		return NULL;
 	}
 
-	while ( 1 ) {
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			if ( !F2RScript ) {
-				Com_Printf( "No valid script found in F2R file '%s'\n", F2RFile );
-				return ( NULL );
-			}
-			break;
-		}
+	if ( uiF2RCount >= MAX_F2R ) {
+		Com_Printf( "^3Too many F2R files; skipping '%s'\n", F2RFile );
+		trap_PC_FreeSource( handle );
+		return NULL;
+	}
+
+	F2RScript = &uiF2RScripts[uiF2RCount];
+	memset( F2RScript, 0, sizeof( *F2RScript ) );
+	Q_strncpyz( F2RScript->F2RFile, F2RFile, sizeof( F2RScript->F2RFile ) );
+
+	while ( ok && ( haveToken || trap_PC_ReadToken( handle, &token ) ) ) {
+		haveToken = qfalse;
 
 		if ( token.string[0] == '}' ) {
 			break;
 		}
 
-		if ( !Q_stricmp( token.string, "init" ) ) {
-			if ( !ParseF2RFile_Init( handle, F2RFile, &F2RScript ) ) {
-				break;
+		if ( !Q_stricmp( token.string, "animations" ) ) {
+			if ( !UI_F2R_ParseAnimations( handle, F2RFile, F2RScript ) ) {
+				ok = qfalse;
 			}
+			continue;
+		}
 
-		} else if ( !Q_stricmp( token.string, "animations" ) ) {
-			if ( !ParseF2RFile_Animations( handle, F2RFile, &F2RScript ) ) {
-				break;
+		// Skip sections such as init/client/spirittags that the UI does not use.
+		if ( trap_PC_ReadToken( handle, &token ) ) {
+			if ( token.string[0] == '{' ) {
+				if ( !UI_F2R_SkipBlock( handle ) ) {
+					ok = qfalse;
+				}
+			} else {
+				haveToken = qtrue;
 			}
+		} else {
+			break;
 		}
 	}
+
 	trap_PC_FreeSource( handle );
 
-	return ( F2RScript );
+	if ( !ok ) {
+		memset( F2RScript, 0, sizeof( *F2RScript ) );
+		return NULL;
+	}
+
+	uiF2RCount++;
+	return F2RScript;
 }
 
 /*
 ===============
-Load_F2RFile
+UI_LoadF2RFile
 ===============
 */
-F2RDef_t *Load_F2RFile( const char *modelFile ) {
+static F2RDef_t *UI_LoadF2RFile( const char *modelFile ) {
 	char F2RFile[256];
 	int	 i;
 
 	COM_StripExtension( modelFile, F2RFile, sizeof( F2RFile ) );
-
 	Q_strcat( F2RFile, sizeof( F2RFile ), ".f2r" );
 
-	// See if we already parsed this model once
-	// in case a model gets registered multiple times, this saves us some parsing
-	for ( i = 0; i < F2RCount + F2RParseDepth; i++ ) {
-		if ( !Q_stricmp( F2R_Get( i )->F2RFile, F2RFile ) ) {
-			return ( NULL );
+	// Avoid parsing the same file again when a model is registered twice.
+	for ( i = 0; i < uiF2RCount; i++ ) {
+		if ( !Q_stricmp( uiF2RScripts[i].F2RFile, F2RFile ) ) {
+			return NULL;
 		}
 	}
 
-	return ( Parse_F2RFile( F2RFile ) );
+	return UI_ParseF2RFile( F2RFile );
+}
+
+/*
+===============
+F2R_GetForModel
+===============
+*/
+F2RDef_t *F2R_GetForModel( qhandle_t model ) {
+	int i;
+
+	if ( !model ) {
+		return NULL;
+	}
+
+	for ( i = 0; i < uiF2RCount; i++ ) {
+		if ( uiF2RScripts[i].model == model ) {
+			return &uiF2RScripts[i];
+		}
+	}
+
+	return NULL;
 }
 
 /*
 ===============
 trap_R_RegisterModel
+
+Wrapper around trap_R_RealRegisterModel that also parses the matching F2R
+animation data.
 ===============
 */
 qhandle_t trap_R_RegisterModel( const char *name ) {
 	F2RDef_t *F2RScript;
+	qhandle_t model;
 
-	if ( ( F2RScript = Load_F2RFile( name ) ) != NULL ) {
-		F2RScript->model = trap_R_RealRegisterModel( name );
-		return ( F2RScript->model );
-	} else {
-		return ( trap_R_RealRegisterModel( name ) );
+	F2RScript = UI_LoadF2RFile( name );
+	model	  = trap_R_RealRegisterModel( name );
+
+	if ( F2RScript ) {
+		F2RScript->model = model;
 	}
+
+	return model;
 }
-
-/*
-===============
-Load_StandAloneF2RFile
-
-  This loads an F2R file and returns a pointer to it
-===============
-*/
-F2RDef_t *Load_StandAloneF2RFile( const char *F2RFile ) { return ( Parse_F2RFile( F2RFile ) ); }
