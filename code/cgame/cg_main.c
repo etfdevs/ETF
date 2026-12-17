@@ -173,6 +173,7 @@ static cvarLimitTable_t cvarLimitTable[] = {
 	{ &r_showTris, "r_showTris", 0, 0, 0, 0, 0, qfalse },
 	{ &r_showNormals, "r_showNormals", 0, 0, 0, 0, 0, qfalse },
 	{ &cg_shadows, "cg_shadows", 1, 0, 3, 0, 0, qfalse },
+	{ &cg_markTime, "cg_markTime", 20000, 0, -1, 0, 0, qfalse },
 	{ &rate, "rate", 3000, 2500, -1, 0, 0, qfalse },
 	{ &snaps, "snaps", 20, 20, -1, 0, 0, qfalse },
 	{ &cl_maxpackets, "cl_maxpackets", 40, 30, -1, 0, 0, qfalse },

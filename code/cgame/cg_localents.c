@@ -277,12 +277,16 @@ static void CG_AddFragment( localEntity_t *le ) {
 	}
 
 	// leave a mark
-	if ( le->leFlags & LEF_MARK_BLOOD ) {
-		VectorSet4( projection, 0, 0, -1, 16 + ( rand() & 31 ) );
-		trap_R_ProjectDecal( cgs.media.bloodMarkShader, 1, &trace.endpos, projection, colorWhite, 20000, 20000 >> 4 );
-	} else if ( le->leFlags & LEF_MARK_BURN ) {
-		VectorSet4( projection, 0, 0, -1, 8 + ( rand() & 15 ) );
-		trap_R_ProjectDecal( cgs.media.burnMarkShader, 1, &trace.endpos, projection, colorWhite, 20000, 20000 >> 4 );
+	if ( cg_markTime.integer > 0 ) {
+		if ( le->leFlags & LEF_MARK_BLOOD ) {
+			VectorSet4( projection, 0, 0, -1, 16 + ( rand() & 31 ) );
+			trap_R_ProjectDecal( cgs.media.bloodMarkShader, 1, &trace.endpos, projection, colorWhite,
+								 cg_markTime.integer, cg_markTime.integer >> 4 );
+		} else if ( le->leFlags & LEF_MARK_BURN ) {
+			VectorSet4( projection, 0, 0, -1, 8 + ( rand() & 15 ) );
+			trap_R_ProjectDecal( cgs.media.burnMarkShader, 1, &trace.endpos, projection, colorWhite,
+								 cg_markTime.integer, cg_markTime.integer >> 4 );
+		}
 	}
 
 	// Make a bounce sound

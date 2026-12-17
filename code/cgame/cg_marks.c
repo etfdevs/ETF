@@ -65,7 +65,7 @@ void CG_InitMarkPolys( void ) {
 	int i;
 	memset( cg_markPolys, 0, sizeof( cg_markPolys ) );
 
-	for ( i = 0; i < MAX_MARK_POLYS - 2; i++ ) {
+	for ( i = 0; i < MAX_MARK_POLYS - 1; i++ ) {
 		cg_markPolys[i].nextMark = &cg_markPolys[i + 1];
 	}
 	cg_freeMarkPolys = cg_markPolys;
@@ -160,12 +160,14 @@ void CG_OldMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, fl
 	vec5_t		   markPoints[MAX_MARK_POINTS];
 	int			   endtime, fadetime;
 
-	if ( !lifetime ) {
+	if ( lifetime <= 0 || radius <= 0 ) {
 		return;
 	}
 
 	// create the texture axis
-	VectorNormalize2( dir, axis[0] );
+	if ( VectorNormalize2( dir, axis[0] ) == 0.0f ) {
+		return;
+	}
 	VectorSubtract( vec3_origin, axis[0], projection );
 	projection[3] = radius;
 
@@ -174,7 +176,7 @@ void CG_OldMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, fl
 	CrossProduct( axis[0], axis[2], axis[1] );
 
 	/* push the origin out a bit */
-	VectorMA( origin, 0.5f, dir, pushedOrigin );
+	VectorMA( origin, 0.5f, axis[0], pushedOrigin );
 
 	/* create the full polygon */
 	for ( i = 0; i < 3; i++ ) {
@@ -261,7 +263,11 @@ CG_AddMarks
 void CG_AddMarks( void ) {
 	int			j;
 	markPoly_t *mp, *next;
-	float		fade;
+	float		fade, rgbFade, alphaFade;
+
+	if ( cg_markTime.integer <= 0 ) {
+		return;
+	}
 
 	for ( mp = cg_firstMarkPoly; mp; mp = next ) {
 		/* Check if it's time to remove this mark */
@@ -292,18 +298,20 @@ void CG_AddMarks( void ) {
 					}
 					break;
 				case LEMFT_ALPHA:
+					rgbFade = 0.0f;
 					if ( fade > 0.8f ) {
-						fade = ( fade - 0.8f ) * 5;
-						for ( j = 0; j < mp->poly.numVerts; j++ ) {
-							mp->verts[j].modulate[0] = mp->color[0] * fade;
-							mp->verts[j].modulate[1] = mp->color[1] * fade;
-							mp->verts[j].modulate[2] = mp->color[2] * fade;
-						}
-					} else if ( fade < 0.4 ) {
-						fade *= ( 1 / 0.4 );
-						for ( j = 0; j < mp->poly.numVerts; j++ ) {
-							mp->verts[j].modulate[3] = mp->color[3] * fade;
-						}
+						rgbFade = ( fade - 0.8f ) * 5.0f;
+					}
+					if ( fade < 0.4f ) {
+						alphaFade = fade * ( 1.0f / 0.4f );
+					} else {
+						alphaFade = 1.0f;
+					}
+					for ( j = 0; j < mp->poly.numVerts; j++ ) {
+						mp->verts[j].modulate[0] = mp->color[0] * rgbFade;
+						mp->verts[j].modulate[1] = mp->color[1] * rgbFade;
+						mp->verts[j].modulate[2] = mp->color[2] * rgbFade;
+						mp->verts[j].modulate[3] = mp->color[3] * alphaFade;
 					}
 					break;
 				case LEMFT_TEMP:
@@ -325,7 +333,7 @@ void CG_DecalMark( qhandle_t markShader, const vec3_t origin, vec4_t projection,
 		return;
 	}
 
-	if ( lifetime <= 0 ) {
+	if ( lifetime == 0 ) {
 		return;
 	}
 
@@ -371,16 +379,21 @@ qboolean CG_ShadowMark( const vec3_t origin, float radius, float height, float *
 	trap_CM_BoxTrace( &trace, origin, end, mins, maxs, 0, MASK_PLAYERSOLID );
 
 	// Check if the trace actually hit something
-	if ( trace.fraction == 1.0f ) {
+	if ( trace.fraction == 1.0f || trace.startsolid || trace.allsolid ) {
 		return qfalse;
 	}
 	*shadowPlane = trace.endpos[2] += 1;
+
+	// only blob shadows are drawn as a mark; stencil/projected shadows are handled by the renderer
+	if ( cg_shadows.integer != 1 ) {
+		return qtrue;
+	}
 
 	// fade the shadow out with height
 	color[0] = color[1] = color[2] = 1.0 - trace.fraction;
 	color[3]					   = 1.0f;
 	VectorSet4( projection, 0, 0, -1, radius );
-	trap_R_ProjectDecal( cgs.media.shadowMarkShader, 1, &trace.endpos, projection, color, 1, 0 );
+	trap_R_ProjectDecal( cgs.media.shadowMarkShader, 1, &trace.endpos, projection, color, -1, -1 );
 	return qtrue;
 }
 
@@ -391,7 +404,7 @@ qboolean CG_ShadowMark( const vec3_t origin, float radius, float height, float *
 void CG_ExplosionMark( const vec3_t origin, float radius, const vec4_t color ) {
 	vec4_t projection;
 
-	if ( !cg_markTime.integer ) {
+	if ( cg_markTime.integer <= 0 ) {
 		return;
 	}
 	VectorSet4( projection, 0, 0, -1, radius );
@@ -407,7 +420,7 @@ void CG_BulletMark( qhandle_t shader, const vec3_t origin, const vec3_t dir, flo
 	vec3_t markOrigin;
 	int	   totaltime, fadetime;
 
-	if ( !cg_markTime.integer ) {
+	if ( cg_markTime.integer <= 0 ) {
 		return;
 	}
 	totaltime = cg_markTime.integer;
@@ -416,5 +429,5 @@ void CG_BulletMark( qhandle_t shader, const vec3_t origin, const vec3_t dir, flo
 	projection[3] = radius;
 	VectorMA( origin, -0.5f, projection, markOrigin );
 
-	CG_DecalMark( shader, origin, projection, ETF_random() * 360, radius, color, totaltime, fadetime );
+	CG_DecalMark( shader, markOrigin, projection, ETF_random() * 360, radius, color, totaltime, fadetime );
 }

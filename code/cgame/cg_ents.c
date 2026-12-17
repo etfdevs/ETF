@@ -745,7 +745,7 @@ static void CG_SniperDot( centity_t *cent ) {
 		dotcolor[2] = dotcolours[team][2];
 		dotcolor[3] = 0.6f;
 
-		CG_DecalMark( cgs.media.sniperDot, origin, projection, 0, size, dotcolor, 1, 0 ); // keeg for sniper
+		CG_DecalMark( cgs.media.sniperDot, origin, projection, 0, size, dotcolor, -1, -1 ); // keeg for sniper
 		/*		CG_ETF_DrawDot(	cgs.media.sniperDot, origin, dir, 0,
 								dotcolours[team][0], dotcolours[team][1], dotcolours[team][2],
 								0.5f, size, cent->currentState.torsoAnim );
