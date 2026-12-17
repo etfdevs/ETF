@@ -99,8 +99,15 @@ int		   openMenuCount = 0;
 
 qboolean debugMode = qfalse;
 
-#define DOUBLE_CLICK_DELAY 300
+#define DOUBLE_CLICK_DELAY	  300
+#define PASSWORD_PREVIEW_TIME 1000
+#define PASSWORD_SHOW_TIME	  2000
 static int lastListBoxClickTime = 0;
+
+static qboolean Item_IsTextField( const itemDef_t *item ) {
+	return item && ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ||
+					 item->type == ITEM_TYPE_PASSWORDFIELD );
+}
 
 void	 Item_MouseLeave( itemDef_t *item );
 void	 Item_SetMouseOver( itemDef_t *item, qboolean focus );
@@ -1115,6 +1122,9 @@ itemDef_t *Menu_ClearFocus( menuDef_t *menu ) {
 		if ( menu->items[i]->window.flags & WINDOW_HASFOCUS ) {
 			ret = menu->items[i];
 			menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
+			if ( menu->items[i]->type == ITEM_TYPE_PASSWORDFIELD && menu->items[i]->typeData ) {
+				( ( editFieldDef_t * )menu->items[i]->typeData )->maskRevealUntil = 0;
+			}
 			if ( menu->items[i]->leaveFocus ) {
 				Item_RunScript( menu->items[i], menu->items[i]->leaveFocus );
 			}
@@ -1655,6 +1665,24 @@ void Script_Close( itemDef_t *item, const char **args ) {
 }
 
 void Script_CloseAll( itemDef_t *item, const char **args ) { Menus_CloseAll(); }
+
+// Briefly reveal every password field in the current menu.
+void Script_ShowPassword( itemDef_t *item, const char **args ) {
+	menuDef_t *menu = item ? ( menuDef_t * )item->parent : NULL;
+	int		   i;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *editItem = menu->items[i];
+		if ( editItem->type == ITEM_TYPE_PASSWORDFIELD && editItem->typeData ) {
+			editFieldDef_t *editPtr = ( editFieldDef_t * )editItem->typeData;
+			editPtr->maskShowUntil	= DC->realTime + PASSWORD_SHOW_TIME;
+		}
+	}
+}
 
 void Script_CloseAllOtherMenus( itemDef_t *item, const char **args ) {
 	int i;
@@ -2314,7 +2342,7 @@ void Script_SetEditFocus( itemDef_t *item, const char **args ) {
 
 	if ( String_Parse( args, &name ) ) {
 		editItem = Menu_FindItemByName( item->parent, name );
-		if ( editItem && ( editItem->type == ITEM_TYPE_EDITFIELD || editItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
+		if ( editItem && Item_IsTextField( editItem ) ) {
 			editFieldDef_t *editPtr = ( editFieldDef_t * )editItem->typeData;
 
 			Menu_ClearFocus( item->parent );
@@ -2386,6 +2414,7 @@ static const commandDef_t commandList[] = {
 														// djbob
 														// slothy from ET
 	{ "setEditFocus", &Script_SetEditFocus },
+	{ "showpassword", &Script_ShowPassword },
 	{ "conditionalopen", &Script_ConditionalOpen },		// DHM - Nerve:: cvar menu menu
 														// opens first menu if cvar is true[non-zero], second if false
 	{ "conditionalscript", &Script_ConditionalScript }, // as conditonalopen, but then executes scripts
@@ -3975,6 +4004,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 #endif
 
 			if ( key == 'h' - 'a' + 1 ) { // ctrl-h is backspace
+				if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+					editPtr->maskRevealUntil = 0;
+				}
 				if ( item->cursorPos > 0 ) {
 					memmove( &buff[item->cursorPos - 1], &buff[item->cursorPos], len + 1 - item->cursorPos );
 					item->cursorPos--;
@@ -4020,6 +4052,11 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			}
 			buff[MAX_EDITFIELD - 1] = '\0';
 
+			if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+				editPtr->maskRevealPos	 = item->cursorPos;
+				editPtr->maskRevealUntil = DC->realTime + PASSWORD_PREVIEW_TIME;
+			}
+
 			DC->setCVar( item->cvar, buff );
 
 			if ( item->cursorPos < len + 1 ) {
@@ -4030,6 +4067,10 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 			}
 
 		} else {
+
+			if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+				editPtr->maskRevealUntil = 0;
+			}
 
 			if ( key == K_DEL || key == K_KP_DEL ) {
 				if ( item->cursorPos < len ) {
@@ -4089,7 +4130,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 
 		if ( key == K_TAB || key == K_DOWNARROW || key == K_KP_DOWNARROW ) {
 			newItem = Menu_SetNextCursorItem( item->parent );
-			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
+			if ( newItem && Item_IsTextField( newItem ) ) {
 				g_editItem = newItem;
 			} else {
 				g_editingField = qfalse;
@@ -4099,7 +4140,7 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
 
 		if ( key == K_UPARROW || key == K_KP_UPARROW ) {
 			newItem = Menu_SetPrevCursorItem( item->parent );
-			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
+			if ( newItem && Item_IsTextField( newItem ) ) {
 				g_editItem = newItem;
 			} else {
 				g_editingField = qfalse;
@@ -4308,6 +4349,7 @@ qboolean Item_HandleKey( itemDef_t *item, int key, qboolean down ) {
 			break;
 		case ITEM_TYPE_EDITFIELD:
 		case ITEM_TYPE_NUMERICFIELD:
+		case ITEM_TYPE_PASSWORDFIELD:
 			// return Item_TextField_HandleKey(item, key);
 			return qfalse;
 			break;
@@ -4324,6 +4366,12 @@ qboolean Item_HandleKey( itemDef_t *item, int key, qboolean down ) {
 			return Item_Multi_HandleKey( item, key );
 			break;
 		case ITEM_TYPE_OWNERDRAW:
+			if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) {
+				rectDef_t hitRect = Item_GetHitRect( item );
+				if ( !Rect_ContainsPoint( &hitRect, DC->cursor.virtX, DC->cursor.virtY ) ) {
+					return qfalse;
+				}
+			}
 			return Item_OwnerDraw_HandleKey( item, key );
 			break;
 		case ITEM_TYPE_SLIDER:
@@ -4646,7 +4694,7 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 					if ( Rect_ContainsPoint( Item_CorrectedTextRect( item ), cursorX, cursorY ) ) {
 						Item_Action( item );
 					}
-				} else if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ) {
+				} else if ( Item_IsTextField( item ) ) {
 					if ( Rect_ContainsPoint( &hitRect, cursorX, cursorY ) ) {
 						item->cursorPos = 0;
 						g_editingField	= qtrue;
@@ -4686,7 +4734,7 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
 		case K_KP_ENTER:
 		case K_ENTER:
 			if ( item ) {
-				if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ) {
+				if ( Item_IsTextField( item ) ) {
 					item->cursorPos = 0;
 					g_editingField	= qtrue;
 					g_editItem		= item;
@@ -4778,7 +4826,8 @@ void Item_SetTextExtents( itemDef_t *item, int *width, int *height, const char *
 		// FIXME: djbob: think this is b0rking something up, need to review later
 		if (item->type == ITEM_TYPE_OWNERDRAW/* && (item->textalignment == ITEM_ALIGN_CENTER || item->textalignment == ITEM_ALIGN_RIGHT)*/) {
 			//			originalWidth += DC->ownerDrawWidth(item->window.ownerDraw, item->textscale, &parent->font);
-		} else if ( item->type == ITEM_TYPE_EDITFIELD && item->textalignment == ITEM_ALIGN_CENTER && item->cvar ) {
+		} else if ( ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_PASSWORDFIELD ) &&
+					item->textalignment == ITEM_ALIGN_CENTER && item->cvar ) {
 			char buff[256];
 			DC->getCVarString( item->cvar, buff, 256 );
 			// originalWidth += DC->textWidth(buff, item->textscale, 0, &parent->font);
@@ -4988,6 +5037,8 @@ void Item_Text_Paint( itemDef_t *item ) {
 	if ( item->text == NULL ) {
 		if ( item->cvar == NULL ) {
 			return;
+		} else if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+			textPtr = "";
 		} else {
 			DC->getCVarString( item->cvar, text, sizeof( text ) );
 			if ( item->window.flags & WINDOW_TEXTASINT ) {
@@ -5106,6 +5157,8 @@ void Item_MLText_Paint( itemDef_t *item ) {
 
 void Item_TextField_Paint( itemDef_t *item ) {
 	char			buff[1024];
+	char			masked[1024];
+	const char	   *drawBuff = buff;
 	vec4_t			newColor, lowLight;
 	int				offset;
 	menuDef_t	   *parent	= ( menuDef_t * )item->parent;
@@ -5150,17 +5203,37 @@ void Item_TextField_Paint( itemDef_t *item ) {
 		buff[end] = '\0';
 	}
 
+	if ( item->type == ITEM_TYPE_PASSWORDFIELD ) {
+		int		 len	 = ( int )strlen( buff );
+		qboolean showAll = ( DC->realTime < editPtr->maskShowUntil );
+		qboolean preview = !showAll && ( item->window.flags & WINDOW_HASFOCUS ) &&
+						   ( DC->realTime < editPtr->maskRevealUntil ) && editPtr->maskRevealPos >= 0;
+
+		if ( len > ( int )sizeof( masked ) - 1 ) {
+			len = ( int )sizeof( masked ) - 1;
+		}
+		for ( int i = 0; i < len; i++ ) {
+			if ( showAll || ( preview && i == editPtr->maskRevealPos && buff[i] != '^' ) ) {
+				masked[i] = buff[i];
+			} else {
+				masked[i] = '*';
+			}
+		}
+		masked[len] = '\0';
+		drawBuff	= masked;
+	}
+
 	offset = ( item->text && *item->text ) ? 8 : 0;
 	if ( item->window.flags & WINDOW_HASFOCUS && g_editingField ) {
 		char cursor = DC->getOverstrikeMode() ? '_' : '|';
 		DC->drawTextWithCursor( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale,
-								newColor, buff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset, cursor,
-								editPtr->maxPaintChars, item->textStyle,
+								newColor, drawBuff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset,
+								cursor, editPtr->maxPaintChars, item->textStyle,
 								( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
 								item->textalignment );
 	} else {
 		DC->drawText( item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor,
-					  buff + editPtr->paintOffset, 0, editPtr->maxPaintChars, item->textStyle,
+					  drawBuff + editPtr->paintOffset, 0, editPtr->maxPaintChars, item->textStyle,
 					  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ), item->textalignment );
 	}
 }
@@ -6265,6 +6338,7 @@ void Item_Paint( itemDef_t *item ) {
 			break;
 		case ITEM_TYPE_EDITFIELD:
 		case ITEM_TYPE_NUMERICFIELD:
+		case ITEM_TYPE_PASSWORDFIELD:
 			Item_TextField_Paint( item );
 			break;
 		case ITEM_TYPE_COMBO:
@@ -6744,6 +6818,7 @@ static editFieldDef_t *Item_ValidateEditFieldData( itemDef_t *item ) {
 			editPtr->maxVal		   = -1;
 			editPtr->defVal		   = -1;
 			editPtr->maxPaintChars = MAX_EDITFIELD;
+			editPtr->maskRevealPos = -1;
 			editPtr->scale		   = 1.0f;
 		}
 	}
@@ -6768,7 +6843,8 @@ void Item_ValidateTypeData( itemDef_t *item ) {
 	if ( item->type == ITEM_TYPE_LISTBOX ) {
 		Item_ValidateListBoxData( item );
 	} else if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ||
-				item->type == ITEM_TYPE_YESNO || item->type == ITEM_TYPE_SLIDER || item->type == ITEM_TYPE_TEXT ) {
+				item->type == ITEM_TYPE_PASSWORDFIELD || item->type == ITEM_TYPE_YESNO ||
+				item->type == ITEM_TYPE_SLIDER || item->type == ITEM_TYPE_TEXT ) {
 		Item_ValidateEditFieldData( item );
 	} else if ( item->type == ITEM_TYPE_MULTI ) {
 		Item_ValidateMultiData( item );

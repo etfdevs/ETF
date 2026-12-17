@@ -303,6 +303,9 @@ typedef struct editFieldDef_s {
 	int	  maxChars;		 // for edit fields
 	int	  maxPaintChars; // for edit fields
 	int	  paintOffset;	 //
+	int	  maskRevealPos; // password field: newest typed character index
+	int	  maskRevealUntil;
+	int	  maskShowUntil;
 
 	float scale; // slothy - for slider scale support
 } editFieldDef_t;
