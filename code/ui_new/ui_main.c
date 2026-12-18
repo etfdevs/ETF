@@ -87,8 +87,6 @@ configData_t configDataTable_General[] = {
 	{ "Draw Portal Skies", "cg_drawSkyPortal", -1, -1, -1, CONFIG_TYPE_YESNO },
 	{ "Sync Every Frame", "g_synchronousClients", -1, -1, -1, CONFIG_TYPE_YESNO },
 	{ "Identify Targets", "cg_drawCrosshairNames", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Team Overlay", "cg_drawTeamOverlay", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0,
-	  "off;0;upper right;1;lower right;2;lower left;3" },
 	{ "Dynamic Lights", "r_dynamiclight", -1, -1, -1, CONFIG_TYPE_YESNO },
 	{ "Ejecting Brass", "cg_brassTime", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "High;2500;Med;1250;Off;0" },
 	{ "Simple Items", "cg_simpleItems", -1, -1, -1, CONFIG_TYPE_YESNO },
@@ -3983,7 +3981,7 @@ static void UI_ETFReadSystemSettings( void ) {
 	trap_Cvar_SetValue( "ui_r_gamma", trap_Cvar_VariableValue( "r_gamma" ) );
 	trap_Cvar_SetValue( "ui_cg_viewsize", trap_Cvar_VariableValue( "cg_viewsize" ) );
 	trap_Cvar_SetValue( "ui_r_ignorehwgamma", trap_Cvar_VariableValue( "r_ignorehwgamma" ) );
-	trap_Cvar_SetValue( "ui_com_maxfps", trap_Cvar_VariableValue( "com_maxfps" ) );
+	trap_Cvar_SetValue( "ui_cl_maxfps", trap_Cvar_VariableValue( "cl_maxfps" ) );
 	trap_Cvar_SetValue( "ui_com_hunkmegs", trap_Cvar_VariableValue( "com_hunkmegs" ) );
 	trap_Cvar_SetValue( "ui_r_customwidth", trap_Cvar_VariableValue( "r_customwidth" ) );
 	trap_Cvar_SetValue( "ui_r_customheight", trap_Cvar_VariableValue( "r_customheight" ) );
@@ -4020,7 +4018,7 @@ static void UI_ETFApplySystemSettings( void ) {
 	trap_Cvar_SetValue( "r_gamma", trap_Cvar_VariableValue( "ui_r_gamma" ) );
 	trap_Cvar_SetValue( "cg_viewsize", trap_Cvar_VariableValue( "ui_cg_viewsize" ) );
 	trap_Cvar_SetValue( "r_ignorehwgamma", trap_Cvar_VariableValue( "ui_r_ignorehwgamma" ) );
-	trap_Cvar_SetValue( "com_maxfps", trap_Cvar_VariableValue( "ui_com_maxfps" ) );
+	trap_Cvar_SetValue( "cl_maxfps", trap_Cvar_VariableValue( "ui_cl_maxfps" ) );
 	trap_Cvar_SetValue( "com_hunkmegs", trap_Cvar_VariableValue( "ui_com_hunkmegs" ) );
 	trap_Cvar_SetValue( "r_customwidth", trap_Cvar_VariableValue( "ui_r_customwidth" ) );
 	trap_Cvar_SetValue( "r_customheight", trap_Cvar_VariableValue( "ui_r_customheight" ) );
