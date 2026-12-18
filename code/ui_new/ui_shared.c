@@ -1499,6 +1499,43 @@ itemDef_t *Menu_ClearFocus( menuDef_t *menu ) {
 	return ret;
 }
 
+static qboolean Menu_IsPersistentTopBar( const menuDef_t *menu ) {
+	return menu && menu->window.name && !Q_stricmp( menu->window.name, "ingame" );
+}
+
+// Reapply the remembered item focus when a menu becomes active again.
+static void Menu_RestoreFocus( menuDef_t *menu ) {
+	itemDef_t *focusItem;
+	int		   i;
+
+	if ( !menu ) {
+		return;
+	}
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		if ( menu->items[i]->window.flags & WINDOW_HASFOCUS ) {
+			return;
+		}
+	}
+	if ( menu->cursorItem < 0 || menu->cursorItem >= menu->itemCount ) {
+		return;
+	}
+	focusItem = menu->items[menu->cursorItem];
+	if ( !focusItem || ( focusItem->window.flags & ( WINDOW_DECORATION | WINDOW_HASFOCUS ) ) ||
+		 !( focusItem->window.flags & WINDOW_VISIBLE ) ) {
+		return;
+	}
+	if ( focusItem->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) && !Item_EnableShowViaCvar( focusItem, CVAR_ENABLE ) ) {
+		return;
+	}
+	if ( focusItem->showCvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( focusItem, CVAR_SHOW ) ) {
+		return;
+	}
+	focusItem->window.flags |= WINDOW_HASFOCUS;
+	if ( focusItem->onFocus ) {
+		Item_RunScript( focusItem, focusItem->onFocus );
+	}
+}
+
 qboolean IsVisible( int flags ) { return ( flags & WINDOW_VISIBLE && !( flags & WINDOW_FADINGOUT ) ); }
 
 static qboolean Rect_ContainsPoint( const rectDef_t *rect, float x, float y ) {
@@ -2534,9 +2571,12 @@ void Script_SetMenuFocus( itemDef_t *item, const char **args ) {
 	if ( String_Parse( args, &name ) ) {
 		menuDef_t *focusMenu = Menus_FindByName( name );
 
-		if ( focusMenu && !( focusMenu->window.flags & WINDOW_HASFOCUS ) ) {
-			Menu_ClearFocus( item->parent );
-			focusMenu->window.flags |= WINDOW_HASFOCUS;
+		if ( focusMenu ) {
+			if ( !( focusMenu->window.flags & WINDOW_HASFOCUS ) ) {
+				Menu_ClearFocus( item->parent );
+				focusMenu->window.flags |= WINDOW_HASFOCUS;
+			}
+			Menu_RestoreFocus( focusMenu );
 		}
 	}
 }
@@ -4831,8 +4871,15 @@ static void Display_CloseCinematics( void ) {
 void Menus_Activate( menuDef_t *menu ) {
 	int i;
 	int vis;
+
+	// Only the active menu (plus the persistent in-game top bar) should keep
+	// item-level focus/hover highlights while another menu is layered above it.
 	for ( i = 0; i < menuCount; i++ ) {
 		Menus[i].window.flags &= ~( WINDOW_HASFOCUS | WINDOW_MOUSEOVER );
+		if ( &Menus[i] == menu || Menu_IsPersistentTopBar( &Menus[i] ) ) {
+			continue;
+		}
+		Menu_ClearFocus( &Menus[i] );
 	}
 
 	vis = menu->window.flags & WINDOW_VISIBLE;
@@ -4842,6 +4889,7 @@ void Menus_Activate( menuDef_t *menu ) {
 		item.parent = menu;
 		Item_RunScript( &item, menu->onOpen );
 	}
+	Menu_RestoreFocus( menu );
 
 	if ( menu->soundName && *menu->soundName ) {
 		//		DC->stopBackgroundTrack();					// you don't want to do this since it will reset s_rawend
@@ -6203,10 +6251,15 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 			}
 
 			if ( i == item->cursorPos && !listPtr->notselectable ) {
-				float rowWidth = item->window.rect.w - Item_ListBox_ScrollbarWidth( item ) - 4;
-				DC->fillRect( x + 2, y + 2, rowWidth, listPtr->elementHeight, item->window.outlineColor );
+				float rowWidth	= item->window.rect.w - Item_ListBox_ScrollbarWidth( item ) - 4;
+				float rowHeight = listPtr->elementHeight - 2.f;
+
+				if ( rowHeight < 2.f ) {
+					rowHeight = 2.f;
+				}
+				DC->fillRect( x + 2, y + 1, rowWidth, rowHeight, item->window.outlineColor );
 				if ( configData->type == CONFIG_TYPE_BIND && g_waitingForKey ) {
-					DC->drawRect( x + 2, y + 2, rowWidth, listPtr->elementHeight, 1, item->window.borderColor );
+					DC->drawRect( x + 2, y + 1, rowWidth, rowHeight, 1, item->window.borderColor );
 				}
 			}
 
@@ -6885,7 +6938,46 @@ void Item_Init( itemDef_t *item ) {
 	Window_Init( &item->window );
 }
 
-void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) {
+static qboolean Menu_ItemAcceptsMouse( itemDef_t *item ) {
+	if ( !item ) {
+		return qfalse;
+	}
+	if ( !( item->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) || !IsVisible( item->window.flags ) ) {
+		return qfalse;
+	}
+	if ( item->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) && !Item_EnableShowViaCvar( item, CVAR_ENABLE ) ) {
+		return qfalse;
+	}
+	if ( item->showCvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( item, CVAR_SHOW ) ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static qboolean Menu_ItemHitByMouse( itemDef_t *item, float x, float y ) {
+	rectDef_t hitRect;
+
+	if ( !item ) {
+		return qfalse;
+	}
+	hitRect = Item_GetHitRect( item );
+	if ( !Rect_ContainsPoint( &hitRect, x, y ) ) {
+		return qfalse;
+	}
+	if ( item->type == ITEM_TYPE_TEXT && item->text && !Rect_ContainsPoint( Item_CorrectedTextRect( item ), x, y ) ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+static void Menu_ClearItemMouseOver( itemDef_t *item ) {
+	if ( item && ( item->window.flags & WINDOW_MOUSEOVER ) ) {
+		Item_MouseLeave( item );
+		Item_SetMouseOver( item, qfalse );
+	}
+}
+
+static void Menu_HandleMouseMoveInternal( menuDef_t *menu, float x, float y, qboolean allowHover ) {
 	int		   i;
 	qboolean   focusSet = qfalse;
 	itemDef_t *item;
@@ -6910,52 +7002,60 @@ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) {
 	for ( i = 0; i < menu->itemCount; i++ ) {
 		item = menu->items[i];
 
-		if ( !( item->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) || !IsVisible( item->window.flags ) ) {
-			if ( item->window.flags & WINDOW_MOUSEOVER ) {
-				Item_MouseLeave( item );
-				Item_SetMouseOver( item, qfalse );
-			}
+		if ( !allowHover || !Menu_ItemAcceptsMouse( item ) || !Menu_ItemHitByMouse( item, x, y ) ) {
+			Menu_ClearItemMouseOver( item );
 			continue;
 		}
 
-		// items can be enabled and disabled based on cvars
-		if ( item->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) && !Item_EnableShowViaCvar( item, CVAR_ENABLE ) ) {
-			if ( item->window.flags & WINDOW_MOUSEOVER ) {
-				Item_MouseLeave( item );
-				Item_SetMouseOver( item, qfalse );
-			}
-			continue;
-		}
+		Item_MouseEnter( item, x, y );
 
-		if ( item->showCvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( item, CVAR_SHOW ) ) {
-			if ( item->window.flags & WINDOW_MOUSEOVER ) {
-				Item_MouseLeave( item );
-				Item_SetMouseOver( item, qfalse );
+		// if item is not a decoration see if it can take focus; keep looking
+		// past decorations so overlapping buttons are still focusable.
+		// An already-focused item still counts as consuming focus so trailing
+		// full-screen hit items do not steal focus from it on the next move.
+		if ( !focusSet ) {
+			if ( item->window.flags & WINDOW_HASFOCUS ) {
+				focusSet = qtrue;
+			} else {
+				focusSet = Item_SetFocus( item, x, y );
 			}
-			continue;
-		}
-
-		rectDef_t hitRect = Item_GetHitRect( item );
-		if ( Rect_ContainsPoint( &hitRect, x, y ) && ( item->type != ITEM_TYPE_TEXT || !item->text ||
-													   Rect_ContainsPoint( Item_CorrectedTextRect( item ), x, y ) ) ) {
-			Item_MouseEnter( item, x, y );
-
-			// if item is not a decoration see if it can take focus; keep looking
-			// past decorations so overlapping buttons are still focusable.
-			// An already-focused item still counts as consuming focus so trailing
-			// full-screen hit items do not steal focus from it on the next move.
-			if ( !focusSet ) {
-				if ( item->window.flags & WINDOW_HASFOCUS ) {
-					focusSet = qtrue;
-				} else {
-					focusSet = Item_SetFocus( item, x, y );
-				}
-			}
-		} else if ( item->window.flags & WINDOW_MOUSEOVER ) {
-			Item_MouseLeave( item );
-			Item_SetMouseOver( item, qfalse );
 		}
 	}
+}
+
+void Menu_HandleMouseMove( menuDef_t *menu, float x, float y ) { Menu_HandleMouseMoveInternal( menu, x, y, qtrue ); }
+
+static qboolean Menu_HasMouseTarget( menuDef_t *menu, float x, float y ) {
+	int i;
+
+	if ( !menu || !( menu->window.flags & ( WINDOW_VISIBLE | WINDOW_FORCED ) ) ) {
+		return qfalse;
+	}
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+		if ( Menu_ItemAcceptsMouse( item ) && Menu_ItemHitByMouse( item, x, y ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// Menus paint in list order, with drawAlwaysOnTop menus painted last. Walk the
+// same order in reverse so the topmost menu under the cursor owns hover input.
+static menuDef_t *Menu_GetTopmostMenuAt( float x, float y ) {
+	int i;
+
+	for ( i = menuCount - 1; i >= 0; i-- ) {
+		if ( ( Menus[i].window.flags & WINDOW_DRAWALWAYSONTOP ) && Menu_HasMouseTarget( &Menus[i], x, y ) ) {
+			return &Menus[i];
+		}
+	}
+	for ( i = menuCount - 1; i >= 0; i-- ) {
+		if ( !( Menus[i].window.flags & WINDOW_DRAWALWAYSONTOP ) && Menu_HasMouseTarget( &Menus[i], x, y ) ) {
+			return &Menus[i];
+		}
+	}
+	return NULL;
 }
 
 void Menu_Paint( menuDef_t *menu, qboolean forcePaint ) {
@@ -9238,16 +9338,18 @@ qboolean Display_MouseMove( void *p, int x, int y ) {
 	menuDef_t *menu = p;
 
 	if ( menu == NULL ) {
-		menu = Menu_GetFocused();
+		menuDef_t *owner = NULL;
 
-		if ( menu ) {
-			if ( menu->window.flags & WINDOW_POPUP ) {
-				Menu_HandleMouseMove( menu, x, y );
-				return qtrue;
+		menu = Menu_GetFocused();
+		if ( menu && ( menu->window.flags & WINDOW_POPUP ) ) {
+			for ( i = 0; i < menuCount; i++ ) {
+				Menu_HandleMouseMoveInternal( &Menus[i], x, y, &Menus[i] == menu );
 			}
+			return qtrue;
 		}
+		owner = Menu_GetTopmostMenuAt( x, y );
 		for ( i = 0; i < menuCount; i++ ) {
-			Menu_HandleMouseMove( &Menus[i], x, y );
+			Menu_HandleMouseMoveInternal( &Menus[i], x, y, &Menus[i] == owner );
 		}
 	} else {
 		int xlocked = 0;
