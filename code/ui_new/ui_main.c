@@ -4847,9 +4847,24 @@ static void UI_RunMenuScript( const char **args ) {
 			int classnum;
 			if ( Int_Parse( args, &classnum ) ) {
 				uiInfo.Q3F_SelectedClass = classnum;
+				if ( classnum > 0 && classnum < Q3F_CLASS_MAX ) {
+					trap_Cvar_Set( "ui_class_selected", va( "%d", classnum - 1 ) );
+				}
 			} else {
 				Com_Printf( "Warning: setClassConfigNum requires a parameter\n" );
 			}
+		} else if ( Q_stricmp( name, "openClassConfigs" ) == 0 ) {
+			char buffer[32];
+			int	 index;
+
+			trap_Cvar_VariableStringBuffer( "ui_class_selected", buffer, sizeof( buffer ) );
+			index = Q_atoi( buffer );
+			if ( index < 0 || index >= Q3F_CLASS_MAX - 1 ) {
+				index = 0;
+			}
+			uiInfo.Q3F_SelectedClass = index + 1;
+			trap_Cvar_Set( "ui_class_selected", va( "%d", index ) );
+			Menu_SetFeederSelection( NULL, FEEDER_CLASS_CONFIGS, index, "menu_classes" );
 		} else if ( Q_stricmp( name, "applySystemSettings" ) == 0 ) {
 			UI_ApplySystemSettings();
 		} else if ( Q_stricmp( name, "ETFapplySystemSettings" ) == 0 ) {
@@ -7147,6 +7162,7 @@ static void UI_FeederSelection( float feederID, int index ) {
 	} else if ( feederID == FEEDER_CLASS_CONFIGS ) {
 		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
 			uiInfo.Q3F_SelectedClass = index + 1;
+			trap_Cvar_Set( "ui_class_selected", va( "%d", index ) );
 		}
 	} else if ( feederID == FEEDER_SYSTEM ) {
 		if ( index >= 0 && index < uiInfo.Q3F_CurrentSystemTable_Size ) {
