@@ -147,24 +147,50 @@ configData_t configDataTable_Shoot[] = {
 
 int configDataTable_Shoot_Size = sizeof( configDataTable_Shoot ) / sizeof( configData_t );
 
+configData_t configDataTable_Class[] = {
+	{ "Special Ability", "special", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Secondary Ability", "special2", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Build Menu", "build", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Destroy Menu", "destroy", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Supply Menu", "supply", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Lay Charge", "charge", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Charge", "togglecharge", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Sentry", "togglesentry", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Supply", "togglesupply", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Detonate Pipes", "detpipe", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Scanner", "scanner", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Disguise Menu", "disguise", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Invisibility", "invisible", -1, -1, -1, CONFIG_TYPE_BIND },
+};
+
+int configDataTable_Class_Size = sizeof( configDataTable_Class ) / sizeof( configData_t );
+
+configData_t configDataTable_Gestures[] = {
+	{ "Taunt", "+taunt", -1, -1, -1, CONFIG_TYPE_BIND }, { "Beacon", "+beacon", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Look", "+look", -1, -1, -1, CONFIG_TYPE_BIND },	 { "Stop", "+stop", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Point", "+point", -1, -1, -1, CONFIG_TYPE_BIND }, { "Yes", "+yes", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "No", "+no", -1, -1, -1, CONFIG_TYPE_BIND },
+};
+
+int configDataTable_Gestures_Size = sizeof( configDataTable_Gestures ) / sizeof( configData_t );
+
 configData_t configDataTable_Misc[] = {
 	{ "Change Class", "changeclass", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Change Team", "changeteam", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Special", "special", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Special2", "special2", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Zoom", "+newzoom", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Discard Ammo", "discard", -1, -1, -1, CONFIG_TYPE_BIND },
-	//	{"Drop Ammo Menu",			"dropammo menu",		-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Inventory",				"inventory",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"HE Charge",				"charge menu",			-1, -1, -1, CONFIG_TYPE_BIND},
 	{ "Get Flaginfo", "flaginfo", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Drop Flag", "dropflag", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Scores (toggle)", "+scores", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Scores (hold)", "+alias score", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Inventory", "inventory", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Console", "toggleconsole", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Toggle Game Menu", "togglemenu", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Ready Up", "ready", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Unready", "unready", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Screenshot (TGA)", "screenshot_etf", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Screenshot (JPG)", "screenshotJPEG_etf", -1, -1, -1, CONFIG_TYPE_BIND }, // keeg
 	{ "Record Demo", "record_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	//	{"Use Item",				"+button2",				-1, -1, -1, CONFIG_TYPE_BIND},
 	//	{"Scoreboard Down",			"hudscript scrolldown scoreboard scoreboard",	-1, -1, -1, CONFIG_TYPE_BIND},
 	//	{"Scoreboard Up",			"hudscript scrollup scoreboard scoreboard",		-1, -1, -1, CONFIG_TYPE_BIND},
 	{ "Quick Menu", "+quickmenu", -1, -1, -1, CONFIG_TYPE_BIND },
@@ -178,15 +204,8 @@ configData_t configDataTable_Coms[] = {
 	{ "Call Medic", "saveme", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Talk (global)", "messagemode_etf", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Talk (team)", "messagemode2_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	//	{"Talk (target)",		"messagemode3_etf",	-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Talk (attacker)",		"messagemode4_etf",	-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Taunt",				"+button3",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Wave No",				"+button5",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Wave Yes",			"+button6",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Look",				"+button7",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Becon",				"+button8",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Stop",				"+button9",			-1, -1, -1, CONFIG_TYPE_BIND},
-	//	{"Point",				"+button10",		-1, -1, -1, CONFIG_TYPE_BIND},
+	{ "Talk (target)", "messagemode3_etf", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Talk (attacker)", "messagemode4_etf", -1, -1, -1, CONFIG_TYPE_BIND },
 };
 
 int configDataTable_Coms_Size = sizeof( configDataTable_Coms ) / sizeof( configData_t );
@@ -3927,11 +3946,21 @@ static void UI_ApplyBindingTable( configData_t *start, int size ) {
 	}
 }
 
-configData_t *configDataTableList[] = { configDataTable_Move, configDataTable_Shoot, configDataTable_Misc,
-										configDataTable_Coms, NULL };
+configData_t *configDataTableList[] = { configDataTable_Move,
+										configDataTable_Shoot,
+										configDataTable_Class,
+										configDataTable_Gestures,
+										configDataTable_Misc,
+										configDataTable_Coms,
+										NULL };
 
-int *configDataTableList_size[] = { &configDataTable_Move_Size, &configDataTable_Shoot_Size, &configDataTable_Misc_Size,
-									&configDataTable_Coms_Size, NULL };
+int *configDataTableList_size[] = { &configDataTable_Move_Size,
+									&configDataTable_Shoot_Size,
+									&configDataTable_Class_Size,
+									&configDataTable_Gestures_Size,
+									&configDataTable_Misc_Size,
+									&configDataTable_Coms_Size,
+									NULL };
 
 configData_t *systemDataTableList[] = { systemDataTable_Graphics, systemDataTable_Display, systemDataTable_Sound,
 										systemDataTable_Network, NULL };
@@ -3988,6 +4017,41 @@ static void UI_ETFReadSystemSettings( void ) {
 
 	trap_Cvar_VariableStringBuffer( "r_textureMode", buf, sizeof( buf ) );
 	trap_Cvar_Set( "ui_r_textureMode", buf );
+
+	if ( engine_is_ete ) {
+		int presentBits = ( int )trap_Cvar_VariableValue( "r_presentBits" );
+
+		if ( presentBits <= 0 ) {
+			presentBits = 24;
+		}
+		trap_Cvar_SetValue( "ui_r_noborder", trap_Cvar_VariableValue( "r_noborder" ) );
+		trap_Cvar_SetValue( "ui_r_customaspect", trap_Cvar_VariableValue( "r_customAspect" ) );
+		trap_Cvar_SetValue( "ui_r_displayRefresh", trap_Cvar_VariableValue( "r_displayRefresh" ) );
+		trap_Cvar_SetValue( "ui_r_swapInterval", trap_Cvar_VariableValue( "r_swapInterval" ) );
+		trap_Cvar_VariableStringBuffer( "cl_renderer", buf, sizeof( buf ) );
+		trap_Cvar_Set( "ui_cl_renderer", buf );
+		trap_Cvar_SetValue( "ui_r_stencilbits", trap_Cvar_VariableValue( "r_stencilbits" ) );
+		trap_Cvar_SetValue( "ui_r_dither", trap_Cvar_VariableValue( "r_dither" ) );
+		trap_Cvar_SetValue( "ui_r_presentBits", presentBits );
+		trap_Cvar_SetValue( "ui_r_fbo", trap_Cvar_VariableValue( "r_fbo" ) );
+		trap_Cvar_SetValue( "ui_r_detailtextures", trap_Cvar_VariableValue( "r_detailtextures" ) );
+		trap_Cvar_SetValue( "ui_r_ext_texture_filter_anisotropic",
+							trap_Cvar_VariableValue( "r_ext_texture_filter_anisotropic" ) );
+		trap_Cvar_SetValue( "ui_r_ext_max_anisotropy", trap_Cvar_VariableValue( "r_ext_max_anisotropy" ) );
+		trap_Cvar_SetValue( "ui_r_ext_multisample", trap_Cvar_VariableValue( "r_ext_multisample" ) );
+		trap_Cvar_SetValue( "ui_r_ext_supersample", trap_Cvar_VariableValue( "r_ext_supersample" ) );
+		trap_Cvar_SetValue( "ui_r_vbo", trap_Cvar_VariableValue( "r_vbo" ) );
+		trap_Cvar_SetValue( "ui_r_dlightMode", trap_Cvar_VariableValue( "r_dlightMode" ) );
+		trap_Cvar_SetValue( "ui_cg_shadows", trap_Cvar_VariableValue( "cg_shadows" ) );
+		trap_Cvar_SetValue( "ui_r_bloom", trap_Cvar_VariableValue( "r_bloom" ) );
+		trap_Cvar_SetValue( "ui_r_hdr", trap_Cvar_VariableValue( "r_hdr" ) );
+		trap_Cvar_SetValue( "ui_r_greyscale", trap_Cvar_VariableValue( "r_greyscale" ) );
+		trap_Cvar_SetValue( "ui_r_renderScale", trap_Cvar_VariableValue( "r_renderScale" ) );
+		trap_Cvar_SetValue( "ui_r_renderWidth", trap_Cvar_VariableValue( "r_renderWidth" ) );
+		trap_Cvar_SetValue( "ui_r_renderHeight", trap_Cvar_VariableValue( "r_renderHeight" ) );
+		trap_Cvar_SetValue( "ui_r_aviMotionJpegQuality", trap_Cvar_VariableValue( "r_aviMotionJpegQuality" ) );
+		trap_Cvar_SetValue( "ui_r_screenshotJpegQuality", trap_Cvar_VariableValue( "r_screenshotJpegQuality" ) );
+	}
 	/*
 		value = trap_Cvar_VariableValue(configData->command);
 		trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
@@ -4025,6 +4089,36 @@ static void UI_ETFApplySystemSettings( void ) {
 
 	trap_Cvar_VariableStringBuffer( "ui_r_textureMode", buf, sizeof( buf ) );
 	trap_Cvar_Set( "r_textureMode", buf );
+
+	if ( engine_is_ete ) {
+		trap_Cvar_SetValue( "r_noborder", trap_Cvar_VariableValue( "ui_r_noborder" ) );
+		trap_Cvar_SetValue( "r_customAspect", trap_Cvar_VariableValue( "ui_r_customaspect" ) );
+		trap_Cvar_SetValue( "r_displayRefresh", trap_Cvar_VariableValue( "ui_r_displayRefresh" ) );
+		trap_Cvar_SetValue( "r_swapInterval", trap_Cvar_VariableValue( "ui_r_swapInterval" ) );
+		trap_Cvar_VariableStringBuffer( "ui_cl_renderer", buf, sizeof( buf ) );
+		trap_Cvar_Set( "cl_renderer", buf );
+		trap_Cvar_SetValue( "r_stencilbits", trap_Cvar_VariableValue( "ui_r_stencilbits" ) );
+		trap_Cvar_SetValue( "r_dither", trap_Cvar_VariableValue( "ui_r_dither" ) );
+		trap_Cvar_SetValue( "r_presentBits", trap_Cvar_VariableValue( "ui_r_presentBits" ) );
+		trap_Cvar_SetValue( "r_fbo", trap_Cvar_VariableValue( "ui_r_fbo" ) );
+		trap_Cvar_SetValue( "r_detailtextures", trap_Cvar_VariableValue( "ui_r_detailtextures" ) );
+		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic",
+							trap_Cvar_VariableValue( "ui_r_ext_texture_filter_anisotropic" ) );
+		trap_Cvar_SetValue( "r_ext_max_anisotropy", trap_Cvar_VariableValue( "ui_r_ext_max_anisotropy" ) );
+		trap_Cvar_SetValue( "r_ext_multisample", trap_Cvar_VariableValue( "ui_r_ext_multisample" ) );
+		trap_Cvar_SetValue( "r_ext_supersample", trap_Cvar_VariableValue( "ui_r_ext_supersample" ) );
+		trap_Cvar_SetValue( "r_vbo", trap_Cvar_VariableValue( "ui_r_vbo" ) );
+		trap_Cvar_SetValue( "r_dlightMode", trap_Cvar_VariableValue( "ui_r_dlightMode" ) );
+		trap_Cvar_SetValue( "cg_shadows", trap_Cvar_VariableValue( "ui_cg_shadows" ) );
+		trap_Cvar_SetValue( "r_bloom", trap_Cvar_VariableValue( "ui_r_bloom" ) );
+		trap_Cvar_SetValue( "r_hdr", trap_Cvar_VariableValue( "ui_r_hdr" ) );
+		trap_Cvar_SetValue( "r_greyscale", trap_Cvar_VariableValue( "ui_r_greyscale" ) );
+		trap_Cvar_SetValue( "r_renderScale", trap_Cvar_VariableValue( "ui_r_renderScale" ) );
+		trap_Cvar_SetValue( "r_renderWidth", trap_Cvar_VariableValue( "ui_r_renderWidth" ) );
+		trap_Cvar_SetValue( "r_renderHeight", trap_Cvar_VariableValue( "ui_r_renderHeight" ) );
+		trap_Cvar_SetValue( "r_aviMotionJpegQuality", trap_Cvar_VariableValue( "ui_r_aviMotionJpegQuality" ) );
+		trap_Cvar_SetValue( "r_screenshotJpegQuality", trap_Cvar_VariableValue( "ui_r_screenshotJpegQuality" ) );
+	}
 }
 
 static void UI_ApplySystemSettings( void ) {
@@ -4176,6 +4270,7 @@ static qboolean UI_OnBindingPage( void ) {
 
 	trap_Cvar_VariableStringBuffer( "ui_shell_page", page, sizeof( page ) );
 	return ( !Q_stricmp( page, "page_setup_controls_move" ) || !Q_stricmp( page, "page_setup_controls_shoot" ) ||
+			 !Q_stricmp( page, "page_setup_controls_class" ) || !Q_stricmp( page, "page_setup_controls_gestures" ) ||
 			 !Q_stricmp( page, "page_setup_controls_misc" ) || !Q_stricmp( page, "page_setup_controls_coms" ) )
 			   ? qtrue
 			   : qfalse;
@@ -4701,6 +4796,8 @@ static void UI_RunMenuScript( const char **args ) {
 			uiInfo.ETF_CurrentBindingTable_Pos = 0;
 			uiInfo.ETF_CurBindMove			   = 0;
 			uiInfo.ETF_CurBindShoot			   = 0;
+			uiInfo.ETF_CurBindClass			   = 0;
+			uiInfo.ETF_CurBindGestures		   = 0;
 			uiInfo.ETF_CurBindMisc			   = 0;
 			uiInfo.ETF_CurBindComs			   = 0;
 			// uiInfo.ETF_CurrentBindingTable = NULL;
@@ -4716,6 +4813,14 @@ static void UI_RunMenuScript( const char **args ) {
 					case BINDING_TABLE_SHOOT:
 						uiInfo.ETF_CurrentBindingTable		= configDataTable_Shoot;
 						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Shoot_Size;
+						break;
+					case BINDING_TABLE_CLASS:
+						uiInfo.ETF_CurrentBindingTable		= configDataTable_Class;
+						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Class_Size;
+						break;
+					case BINDING_TABLE_GESTURES:
+						uiInfo.ETF_CurrentBindingTable		= configDataTable_Gestures;
+						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Gestures_Size;
 						break;
 					case BINDING_TABLE_MISC:
 						uiInfo.ETF_CurrentBindingTable		= configDataTable_Misc;
@@ -4778,6 +4883,16 @@ static void UI_RunMenuScript( const char **args ) {
 						uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindShoot;
 						uiInfo.ETF_CurrentBindingTable		= configDataTable_Shoot;
 						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Shoot_Size;
+						break;
+					case FEEDER_BIND_CLASS:
+						uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindClass;
+						uiInfo.ETF_CurrentBindingTable		= configDataTable_Class;
+						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Class_Size;
+						break;
+					case FEEDER_BIND_GESTURES:
+						uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindGestures;
+						uiInfo.ETF_CurrentBindingTable		= configDataTable_Gestures;
+						uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Gestures_Size;
 						break;
 					case FEEDER_BIND_MISC:
 						uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindMisc;
@@ -6117,6 +6232,10 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		return configDataTable_Move_Size;
 	} else if ( feederID == FEEDER_BIND_SHOOT ) {
 		return configDataTable_Shoot_Size;
+	} else if ( feederID == FEEDER_BIND_CLASS ) {
+		return configDataTable_Class_Size;
+	} else if ( feederID == FEEDER_BIND_GESTURES ) {
+		return configDataTable_Gestures_Size;
 	} else if ( feederID == FEEDER_BIND_MISC ) {
 		return configDataTable_Misc_Size;
 	} else if ( feederID == FEEDER_BIND_COMS ) {
@@ -6268,6 +6387,14 @@ static configData_t *UI_FeederItemInfo( float feederID, int index, itemDef_t *it
 	} else if ( feederID == FEEDER_BIND_SHOOT ) {
 		if ( index >= 0 && index < configDataTable_Shoot_Size ) {
 			return &configDataTable_Shoot[index];
+		}
+	} else if ( feederID == FEEDER_BIND_CLASS ) {
+		if ( index >= 0 && index < configDataTable_Class_Size ) {
+			return &configDataTable_Class[index];
+		}
+	} else if ( feederID == FEEDER_BIND_GESTURES ) {
+		if ( index >= 0 && index < configDataTable_Gestures_Size ) {
+			return &configDataTable_Gestures[index];
 		}
 	} else if ( feederID == FEEDER_BIND_MISC ) {
 		if ( index >= 0 && index < configDataTable_Misc_Size ) {
@@ -7144,6 +7271,20 @@ static void UI_FeederSelection( float feederID, int index ) {
 			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindShoot;
 			uiInfo.ETF_CurrentBindingTable		= configDataTable_Shoot;
 			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Shoot_Size;
+		}
+	} else if ( feederID == FEEDER_BIND_CLASS ) {
+		if ( index >= 0 && index < configDataTable_Class_Size ) {
+			uiInfo.ETF_CurBindClass				= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindClass;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Class;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Class_Size;
+		}
+	} else if ( feederID == FEEDER_BIND_GESTURES ) {
+		if ( index >= 0 && index < configDataTable_Gestures_Size ) {
+			uiInfo.ETF_CurBindGestures			= index;
+			uiInfo.ETF_CurrentBindingTable_Pos	= uiInfo.ETF_CurBindGestures;
+			uiInfo.ETF_CurrentBindingTable		= configDataTable_Gestures;
+			uiInfo.ETF_CurrentBindingTable_Size = configDataTable_Gestures_Size;
 		}
 	} else if ( feederID == FEEDER_BIND_MISC ) {
 		if ( index >= 0 && index < configDataTable_Misc_Size ) {

@@ -344,6 +344,8 @@ typedef struct {
 	// slothy
 	int ETF_CurBindMove;
 	int ETF_CurBindShoot;
+	int ETF_CurBindClass;
+	int ETF_CurBindGestures;
 	int ETF_CurBindMisc;
 	int ETF_CurBindComs;
 	// slothy

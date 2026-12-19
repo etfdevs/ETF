@@ -128,6 +128,8 @@ If you have questions concerning this license or the applicable additional terms
 #define FEEDER_BIND_SHOOT				34
 #define FEEDER_BIND_MISC				35
 #define FEEDER_BIND_COMS				36
+#define FEEDER_BIND_CLASS				37
+#define FEEDER_BIND_GESTURES			38
 
 #define FEEDER_WEAPONINFO				40
 #define FEEDER_WEAPONS  				41
@@ -504,6 +506,8 @@ If you have questions concerning this license or the applicable additional terms
 #define BINDING_TABLE_SHOOT	2
 #define BINDING_TABLE_MISC	3
 #define BINDING_TABLE_COMS	4
+#define BINDING_TABLE_CLASS	5
+#define BINDING_TABLE_GESTURES	6
 
 #define SYSTEM_TABLE_GRAPHICS	0
 #define SYSTEM_TABLE_DISPLAY	1

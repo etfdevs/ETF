@@ -2862,7 +2862,7 @@ void Item_RunScript( itemDef_t *item, const char *s ) {
 }
 
 qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
-	char		script[1024];
+	char		script[4096];
 	const char *p;
 	const char *scriptText = NULL;
 	const char *testCvar   = NULL;
