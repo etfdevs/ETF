@@ -455,26 +455,14 @@ static void AssetCache( void ) {
 	int				n;
 	uiClientState_t cstate;
 
-	uiInfo.uiDC.Assets.fxBasePic		   = trap_R_RegisterShaderNoMip( ART_FX_BASE );
-	uiInfo.uiDC.Assets.fxPic[0]			   = trap_R_RegisterShaderNoMip( ART_FX_RED );
-	uiInfo.uiDC.Assets.fxPic[1]			   = trap_R_RegisterShaderNoMip( ART_FX_YELLOW );
-	uiInfo.uiDC.Assets.fxPic[2]			   = trap_R_RegisterShaderNoMip( ART_FX_GREEN );
-	uiInfo.uiDC.Assets.fxPic[3]			   = trap_R_RegisterShaderNoMip( ART_FX_TEAL );
-	uiInfo.uiDC.Assets.fxPic[4]			   = trap_R_RegisterShaderNoMip( ART_FX_BLUE );
-	uiInfo.uiDC.Assets.fxPic[5]			   = trap_R_RegisterShaderNoMip( ART_FX_CYAN );
-	uiInfo.uiDC.Assets.fxPic[6]			   = trap_R_RegisterShaderNoMip( ART_FX_WHITE );
-	uiInfo.uiDC.Assets.scrollBar		   = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR );
-	uiInfo.uiDC.Assets.scrollBar_hor	   = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_HOR );
-	uiInfo.uiDC.Assets.scrollBarArrowDown  = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWDOWN );
-	uiInfo.uiDC.Assets.scrollBarArrowUp	   = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWUP );
-	uiInfo.uiDC.Assets.scrollBarArrowLeft  = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWLEFT );
-	uiInfo.uiDC.Assets.scrollBarArrowRight = trap_R_RegisterShaderNoMip( ASSET_SCROLLBAR_ARROWRIGHT );
-	uiInfo.uiDC.Assets.scrollBarThumb	   = trap_R_RegisterShaderNoMip( ASSET_SCROLL_THUMB );
-
-	uiInfo.uiDC.Assets.sliderBar	  = trap_R_RegisterShaderNoMip( ASSET_SLIDER_BAR );
-	uiInfo.uiDC.Assets.sliderThumb	  = trap_R_RegisterShaderNoMip( ASSET_SLIDER_THUMB );
-	uiInfo.uiDC.Assets.sliderEndLeft  = trap_R_RegisterShaderNoMip( ASSET_SLIDER_END_L );
-	uiInfo.uiDC.Assets.sliderEndRight = trap_R_RegisterShaderNoMip( ASSET_SLIDER_END_R );
+	uiInfo.uiDC.Assets.fxBasePic = trap_R_RegisterShaderNoMip( ART_FX_BASE );
+	uiInfo.uiDC.Assets.fxPic[0]	 = trap_R_RegisterShaderNoMip( ART_FX_RED );
+	uiInfo.uiDC.Assets.fxPic[1]	 = trap_R_RegisterShaderNoMip( ART_FX_YELLOW );
+	uiInfo.uiDC.Assets.fxPic[2]	 = trap_R_RegisterShaderNoMip( ART_FX_GREEN );
+	uiInfo.uiDC.Assets.fxPic[3]	 = trap_R_RegisterShaderNoMip( ART_FX_TEAL );
+	uiInfo.uiDC.Assets.fxPic[4]	 = trap_R_RegisterShaderNoMip( ART_FX_BLUE );
+	uiInfo.uiDC.Assets.fxPic[5]	 = trap_R_RegisterShaderNoMip( ART_FX_CYAN );
+	uiInfo.uiDC.Assets.fxPic[6]	 = trap_R_RegisterShaderNoMip( ART_FX_WHITE );
 
 	uiInfo.uiDC.Assets.LEDoff = trap_R_RegisterShaderNoMip( ASSET_LED_OFF );
 	uiInfo.uiDC.Assets.LEDon  = trap_R_RegisterShaderNoMip( ASSET_LED_ON );
@@ -531,11 +519,15 @@ static void AssetCache( void ) {
 	uiInfo.uiDC.Assets.btnmid[1]   = trap_R_RegisterShaderNoMip( ASSET_BUTTONMIDHI );
 	uiInfo.uiDC.Assets.btnright[1] = trap_R_RegisterShaderNoMip( ASSET_BUTTONRIGHTHI );
 
-	uiInfo.uiDC.Assets.lock		 = trap_R_RegisterShaderNoMip( "ui/gfx/lock" );
-	uiInfo.uiDC.Assets.pureon	 = trap_R_RegisterShaderNoMip( "ui/gfx/pure_on" );
-	uiInfo.uiDC.Assets.pureoff	 = trap_R_RegisterShaderNoMip( "ui/gfx/pure_off" );
-	uiInfo.uiDC.Assets.favstar	 = trap_R_RegisterShaderNoMip( "ui/gfx/fav_star" );
-	uiInfo.uiDC.Assets.sortArrow = trap_R_RegisterShaderNoMip( "ui/gfx/sort_arrow" );
+	uiInfo.uiDC.Assets.lock				= trap_R_RegisterShaderNoMip( "ui/gfx/lock" );
+	uiInfo.uiDC.Assets.pureon			= trap_R_RegisterShaderNoMip( "ui/gfx/pure_on" );
+	uiInfo.uiDC.Assets.pureoff			= trap_R_RegisterShaderNoMip( "ui/gfx/pure_off" );
+	uiInfo.uiDC.Assets.favstar			= trap_R_RegisterShaderNoMip( "ui/gfx/fav_star" );
+	uiInfo.uiDC.Assets.sortArrow		= trap_R_RegisterShaderNoMip( "ui/gfx/sort_arrow" );
+	uiInfo.uiDC.Assets.scrollArrowRight = trap_R_RegisterShaderNoMip( "ui/gfx/scroll_arrow_right" );
+	// Legacy fallback artwork still used by the connect and loading screens.
+	uiInfo.uiDC.Assets.unknownMap	   = trap_R_RegisterShaderNoMip( "menu/art/unknownmap" );
+	uiInfo.uiDC.Assets.unknownMapSmall = trap_R_RegisterShaderNoMip( "menu/art/unknownmap_sm" );
 
 	uiInfo.uiDC.Assets.xammo = trap_R_RegisterShaderNoMip( "ui/gfx/hud/x_ammo.tga" ); // ui\gfx\hud
 
@@ -1549,6 +1541,28 @@ static void UI_DrawPreviewCinematic( rectDef_t *rect, float scale, vec4_t color 
 uiInfo.uiDC.Assets.fxPic[uiInfo.effectsColor] );
 }*/
 
+static void UI_DrawNoMapPreview( rectDef_t *rect ) {
+	const char *label = "NO MAP PREVIEW";
+	vec4_t		tile  = { .025f, .033f, .044f, .95f };
+	vec4_t		text  = { .52f, .57f, .63f, 1.f };
+	float		scale = .20f, width, height;
+
+	if ( !rect || rect->w <= 0.f || rect->h <= 0.f ) {
+		return;
+	}
+
+	UI_FillRect( rect->x, rect->y, rect->w, rect->h, tile );
+
+	width = Text_Width( label, scale, 0, NULL );
+	while ( scale > .12f && width > rect->w - 12.f ) {
+		scale -= .02f;
+		width = Text_Width( label, scale, 0, NULL );
+	}
+	height = Text_Height( label, scale, 0, NULL );
+	Text_Paint( rect->x + rect->w * .5f, rect->y + ( rect->h + height ) * .5f - 1.f, scale, text, label, 0, 0,
+				ITEM_TEXTSTYLE_NORMAL, NULL, ITEM_ALIGN_CENTER );
+}
+
 static void UI_DrawMapPreview( rectDef_t *rect, float scale, vec4_t color, qboolean net ) {
 	int map = ( net ) ? ui_currentNetMap.integer : ui_currentMap.integer;
 	if ( map < 0 || map > uiInfo.mapCount ) {
@@ -1569,7 +1583,7 @@ static void UI_DrawMapPreview( rectDef_t *rect, float scale, vec4_t color, qbool
 	if ( uiInfo.mapList[map].levelShot > 0 ) {
 		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.mapList[map].levelShot );
 	} else {
-		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, trap_R_RegisterShaderNoMip( "menu/art/unknownmap_sm" ) );
+		UI_DrawNoMapPreview( rect );
 	}
 }
 
@@ -1619,7 +1633,7 @@ static void UI_DrawNetMapPreview( rectDef_t *rect, float scale, vec4_t color ) {
 	if ( uiInfo.serverStatus.currentServerPreview > 0 ) {
 		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.serverStatus.currentServerPreview );
 	} else {
-		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, trap_R_RegisterShaderNoMip( "menu/art/unknownmap_sm" ) );
+		UI_DrawNoMapPreview( rect );
 	}
 }
 
@@ -3708,6 +3722,7 @@ static void UI_LoadMovies( void ) {
 			moviename += len + 1;
 		}
 	}
+	trap_Cvar_Set( "ui_moviesStatus", uiInfo.movieCount > 0 ? "" : "No movies available." );
 }
 
 /*
@@ -3835,6 +3850,7 @@ static void UI_LoadDemos( void ) {
 	uiInfo.loadedDemos = 0;
 	memset( uiInfo.demoList, 0, sizeof( uiInfo.demoList ) );
 	UI_LoadDemosInDirectory( &loadDemoContext, DEMO_DIRECTORY );
+	trap_Cvar_Set( "ui_demosStatus", uiInfo.demoCount > 0 ? "" : "No recorded demos found." );
 }
 
 #if 0
@@ -4537,6 +4553,9 @@ static void UI_RunMenuScript( const char **args ) {
 		} else if ( Q_stricmp( name, "LoadMods" ) == 0 ) {
 			UI_LoadMods();
 		} else if ( Q_stricmp( name, "playMovie" ) == 0 ) {
+			if ( uiInfo.movieCount <= 0 || uiInfo.movieIndex < 0 || uiInfo.movieIndex >= uiInfo.movieCount ) {
+				return;
+			}
 			if ( uiInfo.previewMovie >= 0 ) {
 				trap_CIN_StopCinematic( uiInfo.previewMovie );
 			}
@@ -4586,6 +4605,9 @@ static void UI_RunMenuScript( const char **args ) {
 			trap_Cvar_Set( "fs_game", uiInfo.modList[uiInfo.modIndex].modName );
 			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
 		} else if ( Q_stricmp( name, "RunDemo" ) == 0 ) {
+			if ( uiInfo.demoCount <= 0 || uiInfo.demoIndex < 0 || uiInfo.demoIndex >= uiInfo.demoCount ) {
+				return;
+			}
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "demo \"%s\"\n", uiInfo.demoList[uiInfo.demoIndex] ) );
 		} else if ( Q_stricmp( name, "Quake3" ) == 0 ) {
 			trap_Cvar_Set( "fs_game", "" );
@@ -6203,9 +6225,11 @@ static void UI_BuildFindPlayerList( qboolean force ) {
 		Q_CleanStr( uiInfo.findPlayerName );
 		// should have a string of some length
 		if ( !strlen( uiInfo.findPlayerName ) ) {
+			trap_Cvar_Set( "ui_findPlayerStatus", "Enter a player name and press SEARCH." );
 			uiInfo.nextFindPlayerRefresh = 0;
 			return;
 		}
+		trap_Cvar_Set( "ui_findPlayerStatus", "" );
 		// set resend time
 		resend = ui_serverStatusTimeOut.integer / 2 - 10;
 		if ( resend < 50 ) {
@@ -9666,9 +9690,11 @@ void HUD_DrawMapLvlShot( rectDef_t *rect ) {
 		mInfo->levelShot = trap_R_RegisterShaderNoMip( mInfo->imageName );
 	}
 
-	UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h,
-					  mInfo && mInfo->levelShot > 0 ? mInfo->levelShot
-													: trap_R_RegisterShaderNoMip( "menu/art/unknownmap_sm" ) );
+	if ( mInfo && mInfo->levelShot > 0 ) {
+		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, mInfo->levelShot );
+	} else {
+		UI_DrawNoMapPreview( rect );
+	}
 }
 
 void HUD_DrawMapName( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment, float text_x,
@@ -10140,9 +10166,11 @@ void HUD_DrawMapVoteLevelshot( rectDef_t *rect ) {
 			mInfo->levelShot = trap_R_RegisterShaderNoMip( mInfo->imageName );
 		}
 	}
-	UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h,
-					  mInfo && mInfo->levelShot > 0 ? mInfo->levelShot
-													: trap_R_RegisterShaderNoMip( "menu/art/unknownmap_sm" ) );
+	if ( mInfo && mInfo->levelShot > 0 ) {
+		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, mInfo->levelShot );
+	} else {
+		UI_DrawNoMapPreview( rect );
+	}
 }
 
 void HUD_DrawVoteMapInfoBlurb( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment,

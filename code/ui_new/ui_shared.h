@@ -565,6 +565,9 @@ typedef struct {
 	qhandle_t pureoff;
 	qhandle_t favstar;
 	qhandle_t sortArrow;
+	qhandle_t scrollArrowRight;
+	qhandle_t unknownMap;
+	qhandle_t unknownMapSmall;
 
 	qhandle_t xammo;
 } cachedAssets_t;

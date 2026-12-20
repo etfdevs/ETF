@@ -3381,9 +3381,9 @@ static int Item_Slider_OverSlider( itemDef_t *item, float x, float y ) {
 	if ( !item ) {
 		return 0;
 	}
-	r.x = Item_Slider_ThumbPosition( item, 1 );
+	r.x = Item_Slider_ThumbPosition( item, 1 ) - 6.f;
 	r.y = item->window.rect.y + 2;
-	r.w = SLIDER_THUMB_WIDTH;
+	r.w = 12.f;
 	r.h = SLIDER_THUMB_HEIGHT;
 
 	if ( Rect_ContainsPoint( &r, x, y ) ) {
@@ -5899,7 +5899,16 @@ static void Item_Slider_DrawValue( itemDef_t *item ) {
 }
 
 void Item_Slider_Paint( itemDef_t *item, float scale ) {
-	float x, y;
+	menuDef_t  *parent = item ? ( menuDef_t * )item->parent : NULL;
+	float		x, y;
+	float		trackX, trackY, trackW, trackH, thumbPos, thumbX, thumbY;
+	float		totalW = SLIDER_END_WIDTH + SLIDER_WIDTH + SLIDER_END_WIDTH;
+	const float thumbW = 8.f, thumbH = SLIDER_THUMB_HEIGHT - 2.f;
+	vec4_t		trackBg	  = { .030f, .040f, .054f, .92f };
+	vec4_t		trackEdge = { .28f, .34f, .40f, .65f };
+	vec4_t		accent	  = { .77f, .23f, .20f, .72f };
+	vec4_t		thumbFill = { .93f, .90f, .84f, 1.f };
+	vec4_t		thumbEdge = { .10f, .13f, .16f, .90f };
 
 	y = item->window.rect.y + 2;
 	if ( item->text ) {
@@ -5909,13 +5918,40 @@ void Item_Slider_Paint( itemDef_t *item, float scale ) {
 		x = item->window.rect.x;
 	}
 
-	DC->drawHandlePic( x, y, SLIDER_END_WIDTH, SLIDER_HEIGHT, DC->Assets.sliderEndLeft );
-	DC->drawHandlePic( x + SLIDER_END_WIDTH, y, SLIDER_WIDTH, SLIDER_HEIGHT, DC->Assets.sliderBar );
-	DC->drawHandlePic( x + SLIDER_END_WIDTH + SLIDER_WIDTH, y, SLIDER_END_WIDTH, SLIDER_HEIGHT,
-					   DC->Assets.sliderEndRight );
+	if ( parent ) {
+		accent[0] = parent->focusColor[0];
+		accent[1] = parent->focusColor[1];
+		accent[2] = parent->focusColor[2];
+	}
 
-	x = Item_Slider_ThumbPosition( item, scale );
-	DC->drawHandlePic( x, y, SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT, DC->Assets.sliderThumb );
+	trackX = x + 1.f;
+	trackY = y + 5.f;
+	trackW = totalW - 2.f;
+	trackH = 6.f;
+
+	DC->fillRect( trackX, trackY, trackW, trackH, trackBg );
+	DC->drawRect( trackX, trackY, trackW, trackH, 1.f, trackEdge );
+
+	thumbPos = Item_Slider_ThumbPosition( item, scale );
+	thumbX	 = thumbPos - thumbW * 0.5f;
+	thumbY	 = y + 1.f;
+	if ( thumbX < trackX ) {
+		thumbX = trackX;
+	} else if ( thumbX + thumbW > trackX + trackW ) {
+		thumbX = trackX + trackW - thumbW;
+	}
+	{
+		float fillW = thumbX + thumbW * 0.5f - ( trackX + 1.f );
+		if ( fillW > trackW - 2.f ) {
+			fillW = trackW - 2.f;
+		}
+		if ( fillW > 0.f ) {
+			DC->fillRect( trackX + 1.f, trackY + 1.f, fillW, trackH - 2.f, accent );
+		}
+	}
+	DC->fillRect( thumbX, thumbY, thumbW, thumbH, thumbFill );
+	DC->drawRect( thumbX, thumbY, thumbW, thumbH, 1.f, thumbEdge );
+
 	Item_Slider_DrawValue( item );
 }
 
@@ -6143,6 +6179,59 @@ const char *Item_Listbox_FeederTextForControl_TextList( int column, const config
 	return "Custom";
 }
 
+static void UI_DrawFlatScrollbarArrow( float x, float y, float w, float h, qhandle_t arrow, qboolean flipX,
+									   qboolean flipY, const vec4_t color ) {
+	if ( !arrow ) {
+		return;
+	}
+	DC->setColor( color );
+	DC->drawHandlePic( x, y, flipX ? -w : w, flipY ? -h : h, arrow );
+	DC->setColor( NULL );
+}
+
+// Flat scrollbar palette drawing. Both orientations use the same colors and
+// geometry; current list boxes use the vertical path while the helper keeps the
+// horizontal path ready for horizontal lists and sliders.
+static void UI_DrawFlatScrollbar( float x, float y, float w, float h, qboolean horizontal, float thumbPos,
+								  const vec4_t accent ) {
+	vec4_t track	= { .030f, .040f, .054f, .92f };
+	vec4_t edge		= { .20f, .26f, .32f, .65f };
+	vec4_t arrowClr = { .52f, .57f, .63f, 1.f };
+	vec4_t thumbClr = { accent[0], accent[1], accent[2], .92f };
+	float  arrowW, arrowH, crossInset = 4.f, axisInset = 2.f, thumbLen = SCROLLBAR_SIZE - axisInset * 2.f;
+
+	if ( !DC || w <= 0.f || h <= 0.f ) {
+		return;
+	}
+
+	DC->fillRect( x, y, w, h, track );
+	DC->drawRect( x, y, w, h, 1.f, edge );
+
+	if ( horizontal ) {
+		arrowW = 5.f;
+		arrowH = 6.f;
+		UI_DrawFlatScrollbarArrow( x + ( SCROLLBAR_SIZE - arrowW ) * 0.5f, y + ( h - arrowH ) * 0.5f, arrowW, arrowH,
+								   DC->Assets.scrollArrowRight, qtrue, qfalse, arrowClr );
+		UI_DrawFlatScrollbarArrow( x + w - SCROLLBAR_SIZE + ( SCROLLBAR_SIZE - arrowW ) * 0.5f,
+								   y + ( h - arrowH ) * 0.5f, arrowW, arrowH, DC->Assets.scrollArrowRight, qfalse,
+								   qfalse, arrowClr );
+		if ( h - crossInset * 2.f >= 2.f ) {
+			DC->fillRect( thumbPos + axisInset, y + crossInset, thumbLen, h - crossInset * 2.f, thumbClr );
+		}
+	} else {
+		arrowW = 6.f;
+		arrowH = 5.f;
+		UI_DrawFlatScrollbarArrow( x + ( w - arrowW ) * 0.5f, y + ( SCROLLBAR_SIZE - arrowH ) * 0.5f, arrowW, arrowH,
+								   DC->Assets.sortArrow, qfalse, qfalse, arrowClr );
+		UI_DrawFlatScrollbarArrow( x + ( w - arrowW ) * 0.5f,
+								   y + h - SCROLLBAR_SIZE + ( SCROLLBAR_SIZE - arrowH ) * 0.5f, arrowW, arrowH,
+								   DC->Assets.sortArrow, qfalse, qtrue, arrowClr );
+		if ( w - crossInset * 2.f >= 2.f ) {
+			DC->fillRect( x + crossInset, thumbPos + axisInset, w - crossInset * 2.f, thumbLen, thumbClr );
+		}
+	}
+}
+
 void Item_ListBox_Paint( itemDef_t *item ) {
 	float		  x, y, size, count, i, thumb;
 	qhandle_t	  image;
@@ -6278,22 +6367,26 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 	}
 
 	if ( Item_ListBox_ScrollbarWidth( item ) > 0.f ) {
-		// draw scrollbar to right side of the window, below the optional header
-		x = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE - 1;
-		y = item->window.rect.y + headerH + 1;
-		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowUp );
-		y += SCROLLBAR_SIZE - 1;
+		float  sbX = item->window.rect.x + item->window.rect.w - SCROLLBAR_SIZE - 1.f;
+		float  sbY = item->window.rect.y + headerH + 1.f;
+		float  sbH = item->window.rect.h - headerH - 2.f;
+		float  margin;
+		vec4_t accent = { .77f, .23f, .20f, .92f };
 
-		size = item->window.rect.h - headerH - ( SCROLLBAR_SIZE * 2 );
-		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, size + 1, DC->Assets.scrollBar );
-		y += size - 1;
-		DC->drawHandlePic( x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowDown );
-		// thumb
-		thumb = Item_ListBox_ThumbDrawPosition( item );
-		if ( thumb > y - SCROLLBAR_SIZE - 1 ) {
-			thumb = y - SCROLLBAR_SIZE - 1;
+		if ( parent ) {
+			accent[0] = parent->focusColor[0];
+			accent[1] = parent->focusColor[1];
+			accent[2] = parent->focusColor[2];
 		}
-		DC->drawHandlePic( x, thumb, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarThumb );
+		thumb  = Item_ListBox_ThumbDrawPosition( item );
+		margin = SCROLLBAR_SIZE * 2.f + 1.f;
+		if ( thumb > sbY + sbH - margin ) {
+			thumb = sbY + sbH - margin;
+		}
+		if ( thumb < sbY + SCROLLBAR_SIZE ) {
+			thumb = sbY + SCROLLBAR_SIZE;
+		}
+		UI_DrawFlatScrollbar( sbX, sbY, SCROLLBAR_SIZE, sbH, qfalse, thumb, accent );
 	}
 
 	// adjust size for item painting
