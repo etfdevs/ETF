@@ -8368,6 +8368,15 @@ void UI_UpdateCvars( void ) {
 			if ( cv->modificationCount != cv->vmCvar->modificationCount ) {
 				cv->modificationCount = cv->vmCvar->modificationCount;
 
+				if ( cv->vmCvar == &ui_drawCrosshair ) {
+					int crosshair = ui_drawCrosshair.integer;
+
+					if ( crosshair < 0 ) {
+						crosshair = 0;
+					}
+					uiInfo.currentCrosshair = crosshair % NUM_CROSSHAIRS;
+				}
+
 				// OSP
 				if ( cv->vmCvar == &cg_crosshairColor || cv->vmCvar == &cg_crosshairAlpha ) {
 					BG_setCrosshair( cg_crosshairColor.string, uiInfo.xhairColor, cg_crosshairAlpha.value,
