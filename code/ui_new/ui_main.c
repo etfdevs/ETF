@@ -531,10 +531,11 @@ static void AssetCache( void ) {
 	uiInfo.uiDC.Assets.btnmid[1]   = trap_R_RegisterShaderNoMip( ASSET_BUTTONMIDHI );
 	uiInfo.uiDC.Assets.btnright[1] = trap_R_RegisterShaderNoMip( ASSET_BUTTONRIGHTHI );
 
-	uiInfo.uiDC.Assets.lock	   = trap_R_RegisterShaderNoMip( "ui/gfx/lock" );
-	uiInfo.uiDC.Assets.pureon  = trap_R_RegisterShaderNoMip( "ui/gfx/pure_on" );
-	uiInfo.uiDC.Assets.pureoff = trap_R_RegisterShaderNoMip( "ui/gfx/pure_off" );
-	uiInfo.uiDC.Assets.favstar = trap_R_RegisterShaderNoMip( "ui/gfx/fav_star" );
+	uiInfo.uiDC.Assets.lock		 = trap_R_RegisterShaderNoMip( "ui/gfx/lock" );
+	uiInfo.uiDC.Assets.pureon	 = trap_R_RegisterShaderNoMip( "ui/gfx/pure_on" );
+	uiInfo.uiDC.Assets.pureoff	 = trap_R_RegisterShaderNoMip( "ui/gfx/pure_off" );
+	uiInfo.uiDC.Assets.favstar	 = trap_R_RegisterShaderNoMip( "ui/gfx/fav_star" );
+	uiInfo.uiDC.Assets.sortArrow = trap_R_RegisterShaderNoMip( "ui/gfx/sort_arrow" );
 
 	uiInfo.uiDC.Assets.xammo = trap_R_RegisterShaderNoMip( "ui/gfx/hud/x_ammo.tga" ); // ui\gfx\hud
 

@@ -6246,22 +6246,24 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 							  titleChars, item->textStyle, parentfont, ITEM_ALIGN_LEFT );
 			}
 			if ( active ) {
-				float arrowX = tx;
-				float arrowY = item->window.rect.y + ( headerH - 6.f ) * 0.5f;
-				int	  k;
+				const float arrowW = 7.f;
+				const float arrowH = 6.f;
+				float		arrowX = tx;
+				float		arrowY = item->window.rect.y + ( headerH - arrowH ) * 0.5f;
 
 				if ( titleChars > 0 && DC->textWidth ) {
 					arrowX += DC->textWidth( title, item->textscale * 0.75f, titleChars, parentfont ) + 4.f;
 				}
-				if ( arrowX + 7.f > tx + cols[j].width - 1.f ) {
-					arrowX = tx + cols[j].width - 8.f;
+				if ( arrowX + arrowW > tx + cols[j].width - 1.f ) {
+					arrowX = tx + cols[j].width - arrowW - 1.f;
 				}
 				if ( arrowX < tx ) {
 					arrowX = tx;
 				}
-				for ( k = 0; k < 4; k++ ) {
-					float rowW = activeSortDir ? ( 7.f - 2.f * k ) : ( 1.f + 2.f * k );
-					DC->fillRect( arrowX + ( 7.f - rowW ) * 0.5f, arrowY + k * 1.5f, rowW, 1.5f, parent->focusColor );
+				if ( DC->Assets.sortArrow ) {
+					DC->setColor( parent->focusColor );
+					DC->drawHandlePic( arrowX, arrowY, arrowW, activeSortDir ? -arrowH : arrowH, DC->Assets.sortArrow );
+					DC->setColor( NULL );
 				}
 				DC->fillRect( tx, item->window.rect.y + headerH - 2.f, ( float )cols[j].width, 2.f,
 							  parent->focusColor );
