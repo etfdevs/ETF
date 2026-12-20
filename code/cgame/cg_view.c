@@ -1072,7 +1072,6 @@ static int CG_CalcViewValues( void ) {
 	cg.bobfracsin = fabs( sin( ( ps->bobCycle & 127 ) / 127.0 * M_PI ) );
 	cg.xyspeed	  = sqrt( ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1] );
 
-	VectorCopy( cg.view_org, cg.refdef.vieworg );
 	VectorCopy( ps->viewangles, cg.refdefViewAngles );
 
 	if ( cg_cameraOrbit.integer ) {
@@ -1082,7 +1081,8 @@ static int CG_CalcViewValues( void ) {
 		}
 	}
 
-	// add error decay
+	// add error decay to the shared view origin so the rendered player model
+	// (which follows cg.view_org) does not swing relative to the camera
 	if ( cg_errorDecay.value > 0 ) {
 		int	  t;
 		float f;
@@ -1090,11 +1090,13 @@ static int CG_CalcViewValues( void ) {
 		t = cg.time - cg.predictedErrorTime;
 		f = ( cg_errorDecay.value - t ) / cg_errorDecay.value;
 		if ( f > 0 && f < 1 ) {
-			VectorMA( cg.refdef.vieworg, f, cg.predictedError, cg.refdef.vieworg );
+			VectorMA( cg.view_org, f, cg.predictedError, cg.view_org );
 		} else {
 			cg.predictedErrorTime = 0;
 		}
 	}
+
+	VectorCopy( cg.view_org, cg.refdef.vieworg );
 
 	if ( cg.renderingFlyBy ) {
 		CG_Q3F_OffsetFlyBy();

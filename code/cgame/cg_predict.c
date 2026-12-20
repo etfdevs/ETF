@@ -683,6 +683,7 @@ void CG_PredictPlayerState( void ) {
 	// non-predicting local movement will grab the latest angles
 	if ( cg_nopredict.integer || cgs.synchronousClients ) {
 		CG_InterpolatePlayerState( qtrue );
+		VectorCopy( cg.predictedPlayerState.origin, cg.view_org );
 		CG_UpdateReloadMeter( &cg.predictedPlayerState, qfalse );
 		return;
 	}
@@ -1057,18 +1058,21 @@ void CG_PredictPlayerState( void ) {
 	}
 
 	// Need to interp with pmove_fixed to avoid effective 1/pmove_msec fps.
+	// Both the view and the local predicted model use cg.view_org, so this
+	// also smooths third-person movement without desyncing the model.
 	if ( cgs.pmove_fixed ) {
 		if ( ( cg_pmove.retflags & PMRF_PMOVE_PARTIAL ) == 0 ) { // New full frame
 			VectorCopy( oldPlayerState.origin, cg.last_pmove_fixed );
 		}
 
-		// We can be very conservative about when we choose to stitch.
-		// Note with thirdperson check cannot use cg.renderingThirdPerson call here as its set after this function is
-		// called in CG_DrawActiveFrame
+		// We can be very conservative about when we choose to stitch.  Allow
+		// for fast movement (such as conc jumps) and non-default pmove_msec
+		// instead of disabling smoothing above 16 units per frame.
 		if ( cg_pmovesmooth.integer &&
 			 cg.predictedPlayerState.commandTime - oldPlayerState.commandTime <= cgs.pmove_msec &&
-			 DistanceSquared( cg.predictedPlayerState.origin, cg.last_pmove_fixed ) < SQR( 16 ) &&
-			 !cg.thisFrameTeleport && !cg_thirdPerson.integer && !( cg.predictedPlayerState.pm_flags & PMF_CHASE ) ) {
+			 DistanceSquared( cg.predictedPlayerState.origin, cg.last_pmove_fixed ) <
+				 SQR( 16.0f * cgs.pmove_msec / 8.0f ) &&
+			 !cg.thisFrameTeleport && !( cg.predictedPlayerState.pm_flags & PMF_CHASE ) ) {
 			vec3_t diff;
 			float  dt = 1 + ( cg.predictedPlayerState.commandTime % cgs.pmove_msec );
 			dt /= 1.0 * cgs.pmove_msec;

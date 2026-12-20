@@ -1597,6 +1597,14 @@ CG_CalcEntityLerpPositions
 static void CG_CalcEntityLerpPositions( centity_t *cent ) {
 	int timeshift = 0; // how far forward projectiles will be extrapolated
 
+	// The local predicted model follows the same smoothed/error-decayed origin
+	// as the view so third-person camera and model stay locked together.
+	if ( cent == &cg.predictedPlayerEntity ) {
+		VectorCopy( cg.view_org, cent->lerpOrigin );
+		BG_EvaluateTrajectory( &cent->currentState.apos, cg.time, cent->lerpAngles );
+		return;
+	}
+
 	if ( cent->interpolate && cent->currentState.pos.trType == TR_INTERPOLATE ) {
 		CG_InterpolateEntityPosition( cent );
 		return;
