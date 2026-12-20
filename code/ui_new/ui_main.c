@@ -2378,6 +2378,143 @@ static void UI_Q3F_DrawFlagBack( rectDef_t *rect ) {
 	trap_R_RenderScene( &refdef );
 }
 
+#define UI_FORT_MODEL_SPIN_MS 45000
+
+/*
+================
+UI_ETF_DrawFortModel
+
+Renders the home-screen fortress logo model as a slowly spinning,
+shaded 3D emblem centered in the shell's right-hand area.
+================
+*/
+static void UI_ETF_DrawFortModel( rectDef_t *rect, vec4_t color ) {
+	static qhandle_t fortModel		= 0;
+	static qboolean	 fortModelTried = qfalse;
+	static qhandle_t fortFallback	= 0;
+	refdef_t		 refdef;
+	refEntity_t		 ent;
+	vec3_t			 mins, maxs, localCenter, origin, lightOrigin;
+	float			 x, y, w, h;
+	float			 tiltRad = 18.0f * ( float )M_PI / 180.0f;
+	float			 spinRad;
+	float			 ct, st, cs, ss;
+	float			 halfWidth, halfDepth, halfHeight, halfW, halfH;
+	float			 aspect, tanHalfX, tanHalfY, dist, distWidth;
+	float			 cx, cy, cz;
+
+	if ( !rect ) {
+		return;
+	}
+
+	if ( !fortModelTried ) {
+		fortModelTried = qtrue;
+		fortModel	   = trap_R_RegisterModel( "models/menu/etf_fort.md3" );
+	}
+
+	if ( !fortModel ) {
+		if ( !fortFallback ) {
+			fortFallback = trap_R_RegisterShaderNoMip( "ui/gfx/etf_fortress" );
+		}
+		if ( fortFallback ) {
+			uiInfo.uiDC.setColor( color );
+			uiInfo.uiDC.drawHandlePic( rect->x, rect->y, rect->w, rect->h, fortFallback );
+			uiInfo.uiDC.setColor( NULL );
+		}
+		return;
+	}
+
+	x = rect->x;
+	y = rect->y;
+	w = rect->w;
+	h = rect->h;
+	UI_AdjustFrom640( &x, &y, &w, &h );
+	if ( w <= 0.0f || h <= 0.0f ) {
+		return;
+	}
+
+	memset( &refdef, 0, sizeof( refdef ) );
+	refdef.rdflags = RDF_NOWORLDMODEL;
+	AxisClear( refdef.viewaxis );
+	refdef.x	  = x;
+	refdef.y	  = y;
+	refdef.width  = w;
+	refdef.height = h;
+	refdef.fov_y  = 30.0f;
+	refdef.fov_x =
+		( float )( 180.0 / M_PI ) * 2.0f * atanf( tanf( refdef.fov_y * 0.5f * ( float )M_PI / 180.0f ) * ( w / h ) );
+	refdef.time = uiInfo.uiDC.realTime;
+
+	uiInfo.uiDC.modelBounds( fortModel, mins, maxs );
+	localCenter[0] = 0.5f * ( mins[0] + maxs[0] );
+	localCenter[1] = 0.5f * ( mins[1] + maxs[1] );
+	localCenter[2] = 0.5f * ( mins[2] + maxs[2] );
+	halfWidth	   = 0.5f * ( maxs[0] - mins[0] );
+	halfDepth	   = 0.5f * ( maxs[1] - mins[1] );
+	halfHeight	   = 0.5f * ( maxs[2] - mins[2] );
+
+	ct = cosf( tiltRad );
+	st = sinf( tiltRad );
+	// Start with the red badge facing the viewer and spin slowly around the tower's vertical axis.
+	spinRad = ( 172.5f - ( float )( uiInfo.uiDC.realTime % UI_FORT_MODEL_SPIN_MS ) *
+							 ( 360.0f / ( float )UI_FORT_MODEL_SPIN_MS ) ) *
+			  ( float )M_PI / 180.0f;
+	cs		= cosf( spinRad );
+	ss		= sinf( spinRad );
+
+	memset( &ent, 0, sizeof( ent ) );
+	ent.hModel = fortModel;
+	// Local X/Y/Z axes, tilted slightly toward the camera and spun around local Z.
+	ent.axis[0][0] = ct * cs;
+	ent.axis[0][1] = ss;
+	ent.axis[0][2] = st * cs;
+	ent.axis[1][0] = -ct * ss;
+	ent.axis[1][1] = cs;
+	ent.axis[1][2] = -st * ss;
+	ent.axis[2][0] = -st;
+	ent.axis[2][1] = 0.0f;
+	ent.axis[2][2] = ct;
+
+	aspect	  = w / h;
+	tanHalfY  = tanf( refdef.fov_y * 0.5f * ( float )M_PI / 180.0f );
+	tanHalfX  = tanHalfY * aspect;
+	halfW	  = halfWidth > halfDepth ? halfWidth : halfDepth;
+	halfH	  = halfHeight * ct + halfW * st;
+	dist	  = halfH / ( 0.84f * tanHalfY );
+	distWidth = halfW / ( 0.84f * tanHalfX );
+	if ( distWidth > dist ) {
+		dist = distWidth;
+	}
+
+	cx		  = localCenter[0];
+	cy		  = localCenter[1];
+	cz		  = localCenter[2];
+	origin[0] = dist - ( ent.axis[0][0] * cx + ent.axis[1][0] * cy + ent.axis[2][0] * cz );
+	origin[1] = -( ent.axis[0][1] * cx + ent.axis[1][1] * cy + ent.axis[2][1] * cz );
+	origin[2] = -( ent.axis[0][2] * cx + ent.axis[1][2] * cy + ent.axis[2][2] * cz );
+
+	VectorCopy( origin, ent.origin );
+	VectorCopy( origin, ent.oldorigin );
+	VectorCopy( origin, ent.lightingOrigin );
+	ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
+	ent.renderfx																  = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+
+	trap_R_ClearScene();
+	trap_R_AddRefEntityToScene( &ent );
+
+	// Soft key and fill lights keep the badges readable while preserving the dark watermark look.
+	lightOrigin[0] = dist - 100.0f;
+	lightOrigin[1] = 90.0f;
+	lightOrigin[2] = 100.0f;
+	trap_R_AddLightToScene( lightOrigin, 500.0f, 1.0f, 0.32f, 0.36f, 0.44f, 0, 0 );
+	lightOrigin[0] = dist - 60.0f;
+	lightOrigin[1] = -100.0f;
+	lightOrigin[2] = 20.0f;
+	trap_R_AddLightToScene( lightOrigin, 460.0f, 1.0f, 0.12f, 0.15f, 0.20f, 0, 0 );
+
+	trap_R_RenderScene( &refdef );
+}
+
 static void UI_Q3F_DrawBackModels( rectDef_t *rect ) {
 	refdef_t	refdef;
 	refEntity_t ent;
@@ -2870,6 +3007,9 @@ static void UI_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, f
 		// RR2DO2
 		case UI_FORT_BACKMODELS:
 			UI_Q3F_DrawBackModels( &rect );
+			break;
+		case UI_FORT_MODEL:
+			UI_ETF_DrawFortModel( &rect, color );
 			break;
 		case UI_SERVERREFRESHPROGRESS:
 			UI_Q3F_DrawServerRefreshProgress( &rect, color, shader );
@@ -5344,6 +5484,11 @@ static void UI_RunMenuScript( const char **args ) {
 #ifdef CGAME
 			CG_Q3F_MenuCancel( qfalse );
 #endif
+		} else if ( Q_stricmp( name, "openURL" ) == 0 ) {
+			const char *url;
+			if ( String_Parse( args, &url ) && url && url[0] ) {
+				trap_openURL( url );
+			}
 		} else if ( Q_stricmp( name, "playGrenSound" ) == 0 ) {
 			char buffer[1024];
 			trap_Cvar_VariableStringBuffer( "cg_grenadePrimeSound", buffer, 1024 );

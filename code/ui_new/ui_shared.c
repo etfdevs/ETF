@@ -6808,6 +6808,7 @@ void Item_Paint( itemDef_t *item ) {
 			break;
 		case ITEM_TYPE_TEXT:
 		case ITEM_TYPE_BUTTON:
+		case ITEM_TYPE_LINK:
 			Item_Text_Paint( item );
 			break;
 		case ITEM_TYPE_MLTEXT:
@@ -7374,7 +7375,7 @@ void Item_ValidateTypeData( itemDef_t *item ) {
 		Item_ValidateListBoxData( item );
 	} else if ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD ||
 				item->type == ITEM_TYPE_PASSWORDFIELD || item->type == ITEM_TYPE_YESNO ||
-				item->type == ITEM_TYPE_SLIDER || item->type == ITEM_TYPE_TEXT ) {
+				item->type == ITEM_TYPE_SLIDER || item->type == ITEM_TYPE_TEXT || item->type == ITEM_TYPE_LINK ) {
 		Item_ValidateEditFieldData( item );
 	} else if ( item->type == ITEM_TYPE_MULTI ) {
 		Item_ValidateMultiData( item );

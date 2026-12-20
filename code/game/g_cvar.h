@@ -69,7 +69,7 @@ G_NULLCVAR( "sv_pure", "1", CVAR_ARCHIVE | CVAR_SERVERINFO, qtrue )
 
 // server browser vars abusing vanilla ET info response for our cvars
 G_NULLCVAR( "sv_numbots", "0", CVAR_SERVERINFO, qtrue )
-G_NULLEXTCVAR( "g_maxlives", "1", CVAR_ROM, EXT_CVAR_NOTABCOMPLETE, qtrue ) // Slothy: pure info for server browser info
+G_NULLEXTCVAR( "g_maxlives", "0", CVAR_ROM, EXT_CVAR_NOTABCOMPLETE, qtrue ) // Slothy: pure info for server browser info
 G_NULLEXTCVAR( "g_heavyWeaponRestriction", FORTS_SHORTVERSION, CVAR_ROM, EXT_CVAR_NOTABCOMPLETE,
 			   qtrue ) // Ensiform: ETF shortversion for server browser info
 G_NULLEXTCVAR( "g_balancedteams", "0", CVAR_ROM, EXT_CVAR_NOTABCOMPLETE,
@@ -85,7 +85,7 @@ G_CVAR( g_gametype, "g_gametype", "0", CVAR_SERVERINFO | CVAR_LATCH, qfalse )
 
 G_CVAR( g_gameindex, "g_gameindex", "1", CVAR_SERVERINFO | CVAR_LATCH, qfalse )
 
-G_CVAR( g_maxclients, "sv_maxclients", "8", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse )
+G_CVAR( g_maxclients, "sv_maxclients", "20", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse )
 G_CVAR( g_maxGameClients, "g_maxGameClients", "0", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse )
 
 // change anytime vars
@@ -96,7 +96,7 @@ G_CVAR( g_capturelimit, "capturelimit", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CV
 
 G_CVAR( g_synchronousClients, "g_synchronousClients", "0", CVAR_SYSTEMINFO, qfalse )
 
-G_CVAR( g_friendlyFire, "g_friendlyFire", "Full", CVAR_ARCHIVE, qtrue )
+G_CVAR( g_friendlyFire, "g_friendlyFire", "1", CVAR_ARCHIVE, qtrue )
 
 G_CVAR( g_teamAutoJoin, "g_teamAutoJoin", "0", CVAR_ARCHIVE, qfalse )
 
@@ -150,7 +150,7 @@ G_CVAR( g_etfbuild, "g_etfbuild", ETF_BUILD_ID, CVAR_ROM | CVAR_SERVERINFO, qfal
 
 G_CVAR( g_adminPassword, "g_adminPassword", "", 0, qfalse ) // Golliwog: Allow admins (i.e. less access than rcon)
 
-G_CVAR( g_minRate, "sv_minRate", "2500", CVAR_SERVERINFO,
+G_CVAR( g_minRate, "sv_minRate", "0", CVAR_SERVERINFO,
 		qtrue ) // Golliwog: Prevent players running at a lower rate to avoid sentries, etc.
 G_CVAR( g_minSnaps, "sv_minSnaps", "20", CVAR_SERVERINFO, qtrue ) // RR2DO2: Prevent players for faking high ping
 G_CVAR( g_teamKillRules, "g_teamKillRules", "2", 0, qtrue )
@@ -237,7 +237,7 @@ G_CVAR( g_agentAutoDisguiseRevealDelay, "g_agentAutoDisguiseRevealDelay", "1500"
 G_CVAR( g_serverConfigTime, "g_serverConfigTime", "", CVAR_ROM, qfalse )
 G_CVAR( g_serverConfigMap, "g_serverConfigMap", "", CVAR_ROM, qfalse )
 
-G_CVAR( sv_floodProtect, "sv_floodProtect", "0", CVAR_ROM, qfalse )
+G_CVAR( sv_floodProtect, "sv_floodProtect", "1", CVAR_ROM, qfalse )
 
 // slothy
 G_CVAR( g_allowAllVersions, "g_allowAllVersions", "0", CVAR_ARCHIVE, qfalse )

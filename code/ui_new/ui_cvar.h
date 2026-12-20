@@ -57,7 +57,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define UI_CVAR( vmCvar, cvarName, defaultString, cvarFlags ) { &vmCvar, cvarName, defaultString, cvarFlags, 0, 0 },
 #endif
 
-UI_NULLEXTCVAR( "g_maxlives", "1", CVAR_ROM, EXT_CVAR_NOTABCOMPLETE ) // Slothy: pure info for server browser info
+UI_NULLEXTCVAR( "g_maxlives", "0", CVAR_ROM, EXT_CVAR_NOTABCOMPLETE ) // Slothy: pure info for server browser info
 UI_NULLEXTCVAR( "g_heavyWeaponRestriction", FORTS_SHORTVERSION, CVAR_ROM,
 				EXT_CVAR_NOTABCOMPLETE ) // Ensiform: ETF shortversion for server browser info
 UI_NULLEXTCVAR( "g_balancedteams", "0", CVAR_ROM,
@@ -94,9 +94,6 @@ UI_NULLCVAR( "cg_sniperDotColors", "1", CVAR_ARCHIVE )
 UI_NULLCVAR( "cg_sniperDotScale", "0.3", CVAR_ARCHIVE )
 UI_NULLCVAR( "cg_sniperHistoricalSight", "0", CVAR_ARCHIVE )
 UI_NULLCVAR( "cg_visualAids", "0", CVAR_ARCHIVE )
-UI_NULLCVAR( "cl_allowDownload", "0", CVAR_ARCHIVE )
-UI_NULLCVAR( "com_soundmegs", "24", CVAR_ARCHIVE )
-UI_NULLCVAR( "com_zonemegs", "24", CVAR_ARCHIVE )
 UI_NULLCVAR( "discard_cells", "-1", CVAR_ARCHIVE )
 UI_NULLCVAR( "discard_rockets", "-1", CVAR_ARCHIVE )
 UI_NULLCVAR( "discard_shells", "-1", CVAR_ARCHIVE )
@@ -176,7 +173,7 @@ UI_CVAR( cg_crosshairAlpha, "cg_crosshairAlpha", "1.0", CVAR_ARCHIVE )
 UI_CVAR( cg_crosshairAlphaAlt, "cg_crosshairAlphaAlt", "1.0", CVAR_ARCHIVE )
 UI_CVAR( cg_crosshairColor, "cg_crosshairColor", "White", CVAR_ARCHIVE )
 UI_CVAR( cg_crosshairColorAlt, "cg_crosshairColorAlt", "White", CVAR_ARCHIVE )
-UI_CVAR( cg_crosshairSize, "cg_crosshairSize", "24", CVAR_ARCHIVE )
+UI_CVAR( cg_crosshairSize, "cg_crosshairSize", "48", CVAR_ARCHIVE )
 UI_CVAR( cg_scoreSnapshot, "cg_scoreSnapshot", "0", CVAR_ARCHIVE )
 UI_CVAR( com_hunkmegs, "com_hunkmegs", "128", CVAR_ARCHIVE | CVAR_LATCH )
 UI_CVAR( hud_allowClasses, "hud_allowClasses", "0000000000", CVAR_ROM | CVAR_TEMP )
@@ -202,7 +199,7 @@ UI_CVAR( ui_cdkeychecked, "ui_cdkeychecked", "0", CVAR_ROM )
 UI_CVAR( ui_currentMap, "ui_currentMap", "0", CVAR_TEMP )
 UI_CVAR( ui_currentNetMap, "ui_currentNetMap", "0", CVAR_TEMP )
 UI_CVAR( ui_dedicated, "ui_dedicated", "0", CVAR_ARCHIVE )
-UI_CVAR( ui_drawCrosshair, "cg_drawCrosshair", "4", CVAR_ARCHIVE )
+UI_CVAR( ui_drawCrosshair, "cg_drawCrosshair", "1", CVAR_ARCHIVE )
 UI_CVAR( ui_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE )
 UI_CVAR( ui_findPlayer, "ui_findPlayer", "ETF_PLAYER", CVAR_ARCHIVE )
 UI_CVAR( ui_hudFiles, "cg_hudFiles", "ui/hud/default/medium.menu", CVAR_ARCHIVE )

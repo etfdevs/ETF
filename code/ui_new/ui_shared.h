@@ -52,7 +52,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define MAX_MENUDEFFILE	 4096
 #define MAX_MENUFILE	 32768
 #define MAX_MENUS		 256
-#define MAX_MENUITEMS	 1024
+#define MAX_MENUITEMS	 2048
 #define MAX_COLOR_RANGES 10
 #define MAX_OPEN_MENUS	 16
 
