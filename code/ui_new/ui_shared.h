@@ -597,6 +597,8 @@ typedef struct {
 	float		secondary;
 	float		value;
 	int			type;
+	int			defaultPrimary;
+	int			defaultSecondary;
 	float		scale;
 	char	   *string;
 	const char *strvalue;

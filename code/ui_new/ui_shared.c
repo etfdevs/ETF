@@ -5859,7 +5859,8 @@ static void Item_Slider_ValueString( itemDef_t *item, char *buf, int size ) {
 static void Item_Slider_DrawValue( itemDef_t *item ) {
 	char		  buf[32];
 	const char	 *value;
-	float		  x, y, textScale, width, padding = 6.0f;
+	float		  x, y, textScale, width, textHeight, padding = 6.0f;
+	float		  centerY;
 	vec4_t		  color = { 0.93f, 0.90f, 0.84f, 1.0f };
 	menuDef_t	 *parent;
 	fontStruct_t *font;
@@ -5869,8 +5870,9 @@ static void Item_Slider_DrawValue( itemDef_t *item ) {
 		return;
 	}
 
-	parent = ( menuDef_t * )item->parent;
-	font   = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
+	centerY = item->window.rect.y + 10.0f;
+	parent	= ( menuDef_t * )item->parent;
+	font	= ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
 	Item_Slider_ValueString( item, buf, sizeof( buf ) );
 	value = buf;
 
@@ -5883,16 +5885,18 @@ static void Item_Slider_DrawValue( itemDef_t *item ) {
 		if ( x - width < 0.0f ) {
 			return;
 		}
-	} else if ( item->window.rect.w > 128.0f + 2.0f ) {
-		// Label-above layouts have room to the right of the 128px bar.
-		textScale = 0.17f;
-		x		  = item->window.rect.x + item->window.rect.w - 4.0f;
-		y		  = item->window.rect.y + 3.0f;
 	} else {
-		// Single-row layouts keep the label at the left margin and the bar at the right margin.
-		textScale = 0.20f;
-		x		  = item->window.rect.x - 10.0f;
-		y		  = item->window.rect.y + 2.0f;
+		if ( item->window.rect.w > 128.0f + 2.0f ) {
+			// Label-above layouts have room to the right of the 128px bar.
+			textScale = 0.17f;
+			x		  = item->window.rect.x + item->window.rect.w - 4.0f;
+		} else {
+			// Single-row layouts keep the label at the left margin and the bar at the right margin.
+			textScale = 0.20f;
+			x		  = item->window.rect.x - 10.0f;
+		}
+		textHeight = DC->textHeight( value, textScale, 0, font );
+		y		   = centerY + textHeight * 0.5f - 1.0f;
 	}
 
 	DC->drawText( x, y, textScale, color, value, 0, 0, ITEM_TEXTSTYLE_NORMAL, font, ITEM_ALIGN_RIGHT );

@@ -94,19 +94,15 @@ void	 UI_ReadBindings( void );
 #define MAX_SERVERSTATUS_LINES	128
 #define MAX_SERVERSTATUS_TEXT	1024
 #define MAX_FOUNDPLAYER_SERVERS 16
-#define MAX_MODS				64
 #define MAX_DEMOS				2048 // 256
-#define MAX_CONFIGS				256	 // 256
 #define MAX_MOVIES				256
 
 #define DEMO_DIRECTORY "demos"
 #define DEMO_EXTENSION "dm_"
 #define MAX_DEMOLIST   ( MAX_DEMOS * MAX_QPATH )
 
-#define MAX_MAPLIST	   ( MAX_MAPS * MAX_QPATH )
-#define MAX_MODLIST	   ( MAX_MODS * MAX_QPATH )
-#define MAX_MOVIELIST  ( MAX_MOVIES * MAX_QPATH )
-#define MAX_CONFIGLIST ( MAX_CONFIGS * MAX_QPATH )
+#define MAX_MAPLIST	  ( MAX_MAPS * MAX_QPATH )
+#define MAX_MOVIELIST ( MAX_MOVIES * MAX_QPATH )
 
 // slothy
 #define MAX_HUDS	64
@@ -165,7 +161,6 @@ typedef struct serverStatus_s {
 	int		  numTotalPlayers;
 	int		  nextDisplayRefresh;
 	qhandle_t currentServerPreview;
-	int		  currentServerCinematic;
 	int		  motdLen;
 	int		  motdWidth;
 	int		  motdPaintX;
@@ -195,11 +190,6 @@ typedef struct {
 	char  pings[MAX_CLIENTS * 3];
 	int	  numLines;
 } serverStatusInfo_t;
-
-typedef struct {
-	const char *modName;
-	const char *modDescr;
-} modInfo_t;
 
 // RR2DO2
 
@@ -275,18 +265,10 @@ typedef struct {
 
 	int skillIndex;
 
-	modInfo_t modList[MAX_MODS];
-	int		  modCount;
-	int		  modIndex;
-
 	char demoList[MAX_DEMOS][MAX_QPATH];
 	int	 demoCount;
 	int	 demoIndex;
 	int	 loadedDemos;
-
-	const char *cfgList[MAX_CONFIGS];
-	int			cfgCount;
-	int			cfgIndex;
 
 	const char *movieList[MAX_MOVIES];
 	int			movieCount;
@@ -312,8 +294,6 @@ typedef struct {
 
 	int currentCrosshair;
 	int startPostGameTime;
-
-	qboolean inGameLoad;
 
 	// RR2DO2
 	int Q3F_BackModelStatus; // status: 0 closed, 1 open, 2 closing, 3 opening, 4 reopening (close and open in one
@@ -350,14 +330,8 @@ typedef struct {
 	int ETF_CurBindComs;
 	// slothy
 
-	int Q3F_GeneralSettingsTable_Pos;
-
 	int Q3F_SelectedClass;
 	int Q3F_ConfigReadMode;
-
-	configData_t *Q3F_CurrentSystemTable;
-	int			  Q3F_CurrentSystemTable_Size;
-	int			  Q3F_CurrentSystemTable_Pos;
 
 	int Q3F_CurrentFavServer_Pos;
 

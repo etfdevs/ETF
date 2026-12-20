@@ -58,201 +58,103 @@ static const char *netnames[] = { "???", "UDP", "UDP6" };
 
 static qhandle_t hudpreviews[ETF_HUDCOUNT][ETF_HUDVARCOUNT];
 
-configData_t configDataTable_General[] = {
-	{ "Sort Scoreboard", "cg_scoreboardsortmode", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0,
-	  "By Team;0;By Name;1;By Score;2;By Ping;3" },
-	{ "Scoreboard Snapshot", "cg_scoreSnapshot", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Off;0;TGA;1;JPEG;2" },
-	{ "Sniper Dot Scale", "cg_sniperDotScale", 1, 3, -1, CONFIG_TYPE_SLIDER, 10 },
-	{ "Adjust Agent Speed", "cg_adjustAgentSpeed", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Atmospheric Effects", "cg_atmosphericEffects", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Panels", "cg_drawPanel", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Use ALL Class Configs", "cg_execClassConfigs", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0,
-	  "Off;0;On First Spawn;1;On ALL Spawns;2" },
-	{ "Use Map Configs", "cg_execMapConfigs", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Filter Obituaries", "cg_filterObituaries", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Friendly Crosshair", "cg_friendlyCrosshair", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Impact Vibrations", "cg_impactVibration", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Low Effects", "cg_lowEffects", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "No 3D Explosions", "cg_no3DExplosions", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Old Style Popup Menus", "cg_oldSkoolMenu", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Play Class Sound", "cg_playClassSound", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Visual Grenade Timer 1", "cg_showGrenadeTimer1", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Visual Grenade Timer 2", "cg_showGrenadeTimer2", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Show Sentry Cam", "cg_showSentryCam", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Sniper Dot Colors", "cg_sniperDotColors", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Sniper Dot Prediction", "cg_sniperHistoricalSight", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Visual Aids", "cg_visualAids", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Flares", "cg_flares", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Low Quality Sky", "r_fastsky", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Portal Skies", "cg_drawSkyPortal", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Sync Every Frame", "g_synchronousClients", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Identify Targets", "cg_drawCrosshairNames", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Dynamic Lights", "r_dynamiclight", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Ejecting Brass", "cg_brassTime", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "High;2500;Med;1250;Off;0" },
-	{ "Simple Items", "cg_simpleItems", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Auto Download", "cl_allowDownload", -1, -1, -1, CONFIG_TYPE_YESNO },
-	{ "Draw Team Markers", "cg_drawFriend", -1, -1, -1, CONFIG_TYPE_YESNO },
-	//{"Draw Team Markers",		"cg_drawFriend",				-1, -1, -1, CONFIG_TYPE_TEXTLIST,	0,
-	//"No;0;Yes;1;Team;team;White;white;Black;black;Red;red;Green;green;Blue;blue;Yellow;yellow;Magenta;magenta;Cyan;cyan;Gray;gray"},
-	{ "Grenade Timer", "cg_grenadeprimesound", -1, -1, -1, CONFIG_TYPE_TEXTLIST, 0,
-	  "None;;Countdown;sound/grentimer/grentimer.wav;Countdown 2;sound/grentimer/grentimer_zzprime2.wav;Beep;"
-	  "sound/grentimer/grentimer1.wav;Beep 2;sound/grentimer/grentimer2.wav;Loud "
-	  "Beep;sound/grentimer/grentimer_deaf.wav;"
-	  "BH 1;sound/grentimer/grentimer_bh1.wav;BH 2;sound/grentimer/grentimer_bh2.wav;DON "
-	  "1;sound/grentimer/grentimer_don1.wav;"
-	  "DON 2;sound/grentimer/grentimer_don2.wav;ELD 1;sound/grentimer/grentimer_eld1.wav;EQ "
-	  "1;sound/grentimer/grentimer_eq1.wav;"
-	  "EQ 2;sound/grentimer/grentimer_eq2.wav;EQ 3;sound/grentimer/grentimer_eq3.wav;EQ "
-	  "4;sound/grentimer/grentimer_eq4.wav;"
-	  "GBMH 1;sound/grentimer/grentimer_gmbh1.wav;GT 1;sound/grentimer/grentimer_gt1.wav;JM "
-	  "1;sound/grentimer/grentimer_jm1.wav;"
-	  "JM 2;sound/grentimer/grentimer_jm2.wav;JM 3;sound/grentimer/grentimer_jm3.wav;JM "
-	  "4;sound/grentimer/grentimer_jm4.wav;"
-	  "LOL 1;sound/grentimer/grentimer_lol1.wav;LOL 2;sound/grentimer/grentimer_lol2.wav;LOL "
-	  "3;sound/grentimer/grentimer_lol3.wav;"
-	  "MOV;sound/grentimer/grentimer_mov1.wav;Swiss;sound/grentimer/grentimer_swiss.wav" },
-};
-
-int configDataTable_General_Size = sizeof( configDataTable_General ) / sizeof( configData_t );
-
 configData_t configDataTable_Move[] = {
-	{ "Move Forward", "+forward", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Move Backward", "+back", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Move Left", "+moveleft", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Move Right", "+moveright", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Jump", "+moveup", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Crouch", "+movedown", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Run/Walk", "+speed", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Move Forward", "+forward", -1, -1, -1, CONFIG_TYPE_BIND, 'w', K_UPARROW },
+	{ "Move Backward", "+back", -1, -1, -1, CONFIG_TYPE_BIND, 's', K_DOWNARROW },
+	{ "Move Left", "+moveleft", -1, -1, -1, CONFIG_TYPE_BIND, 'a', K_LEFTARROW },
+	{ "Move Right", "+moveright", -1, -1, -1, CONFIG_TYPE_BIND, 'd', K_RIGHTARROW },
+	{ "Jump", "+moveup", -1, -1, -1, CONFIG_TYPE_BIND, K_SPACE, -1 },
+	{ "Crouch", "+movedown", -1, -1, -1, CONFIG_TYPE_BIND, K_CTRL, -1 },
+	{ "Run/Walk", "+speed", -1, -1, -1, CONFIG_TYPE_BIND, K_SHIFT, -1 },
 };
 
 int configDataTable_Move_Size = sizeof( configDataTable_Move ) / sizeof( configData_t );
 
 configData_t configDataTable_Shoot[] = {
-	{ "Fire", "+attack", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Weapon Slot 1", "weaponslot 1", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Weapon Slot 2", "weaponslot 2", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Weapon Slot 3", "weaponslot 3", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Weapon Slot 4", "weaponslot 4", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Reload Weapon", "+reload", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Next Weapon", "weapnext", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Previous Weapon", "weapprev", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Last Weapon", "lastweapon", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Prime Grenade 1", "primeone", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Prime Grenade 2", "primetwo", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Throw Grenade", "throwgren", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Prime/Throw Gren1", "toggleone", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Prime/Throw Gren2", "toggletwo", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Hold/Throw Gren1", "+gren1", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Hold/Throw Gren2", "+gren2", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Fire", "+attack", -1, -1, -1, CONFIG_TYPE_BIND, K_MOUSE1, -1 },
+	{ "Weapon Slot 1", "weaponslot 1", -1, -1, -1, CONFIG_TYPE_BIND, '1', -1 },
+	{ "Weapon Slot 2", "weaponslot 2", -1, -1, -1, CONFIG_TYPE_BIND, '2', -1 },
+	{ "Weapon Slot 3", "weaponslot 3", -1, -1, -1, CONFIG_TYPE_BIND, '3', -1 },
+	{ "Weapon Slot 4", "weaponslot 4", -1, -1, -1, CONFIG_TYPE_BIND, '4', -1 },
+	{ "Reload Weapon", "+reload", -1, -1, -1, CONFIG_TYPE_BIND, 'r', -1 },
+	{ "Next Weapon", "weapnext", -1, -1, -1, CONFIG_TYPE_BIND, K_MWHEELUP, K_BRACKET_CLOSE },
+	{ "Previous Weapon", "weapprev", -1, -1, -1, CONFIG_TYPE_BIND, K_MWHEELDOWN, K_BRACKET_OPEN },
+	{ "Last Weapon", "lastweapon", -1, -1, -1, CONFIG_TYPE_BIND, 'q', -1 },
+	{ "Prime Grenade 1", "primeone", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Prime Grenade 2", "primetwo", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Throw Grenade", "throwgren", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Prime/Throw Gren1", "toggleone", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Prime/Throw Gren2", "toggletwo", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Hold/Throw Gren1", "+gren1", -1, -1, -1, CONFIG_TYPE_BIND, 'f', -1 },
+	{ "Hold/Throw Gren2", "+gren2", -1, -1, -1, CONFIG_TYPE_BIND, 'g', -1 },
 };
 
 int configDataTable_Shoot_Size = sizeof( configDataTable_Shoot ) / sizeof( configData_t );
 
 configData_t configDataTable_Class[] = {
-	{ "Special Ability", "special", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Secondary Ability", "special2", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Build Menu", "build", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Destroy Menu", "destroy", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Supply Menu", "supply", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Lay Charge", "charge", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Charge", "togglecharge", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Sentry", "togglesentry", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Supply", "togglesupply", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Detonate Pipes", "detpipe", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Scanner", "scanner", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Disguise Menu", "disguise", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Invisibility", "invisible", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Special Ability", "special", -1, -1, -1, CONFIG_TYPE_BIND, K_MOUSE2, -1 },
+	{ "Secondary Ability", "special2", -1, -1, -1, CONFIG_TYPE_BIND, 'e', -1 },
+	{ "Build Menu", "build", -1, -1, -1, CONFIG_TYPE_BIND, 'b', -1 },
+	{ "Destroy Menu", "destroy", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Supply Menu", "supply", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Lay Charge", "charge", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Toggle Charge", "togglecharge", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Toggle Sentry", "togglesentry", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Toggle Supply", "togglesupply", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Detonate Pipes", "detpipe", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Toggle Scanner", "scanner", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Disguise Menu", "disguise", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Invisibility", "invisible", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
 };
 
 int configDataTable_Class_Size = sizeof( configDataTable_Class ) / sizeof( configData_t );
 
 configData_t configDataTable_Gestures[] = {
-	{ "Taunt", "+taunt", -1, -1, -1, CONFIG_TYPE_BIND }, { "Beacon", "+beacon", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Look", "+look", -1, -1, -1, CONFIG_TYPE_BIND },	 { "Stop", "+stop", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Point", "+point", -1, -1, -1, CONFIG_TYPE_BIND }, { "Yes", "+yes", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "No", "+no", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Taunt", "+taunt", -1, -1, -1, CONFIG_TYPE_BIND, K_F3, -1 },
+	{ "Beacon", "+beacon", -1, -1, -1, CONFIG_TYPE_BIND, K_F7, -1 },
+	{ "Look", "+look", -1, -1, -1, CONFIG_TYPE_BIND, K_F6, -1 },
+	{ "Stop", "+stop", -1, -1, -1, CONFIG_TYPE_BIND, K_F8, -1 },
+	{ "Point", "+point", -1, -1, -1, CONFIG_TYPE_BIND, K_F9, -1 },
+	{ "Yes", "+yes", -1, -1, -1, CONFIG_TYPE_BIND, K_F5, -1 },
+	{ "No", "+no", -1, -1, -1, CONFIG_TYPE_BIND, K_F4, -1 },
 };
 
 int configDataTable_Gestures_Size = sizeof( configDataTable_Gestures ) / sizeof( configData_t );
 
 configData_t configDataTable_Misc[] = {
-	{ "Change Class", "changeclass", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Change Team", "changeteam", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Zoom", "+newzoom", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Discard Ammo", "discard", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Drop Ammo Menu", "dropammo menu", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Get Flaginfo", "flaginfo", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Drop Flag", "dropflag", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Scores (toggle)", "+scores", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Scores (hold)", "+alias score", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Inventory", "inventory", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Ready Up", "ready", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Unready", "unready", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Screenshot (TGA)", "screenshot_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Screenshot (JPG)", "screenshotJPEG_etf", -1, -1, -1, CONFIG_TYPE_BIND }, // keeg
-	{ "Record Demo", "record_etf", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Change Class", "changeclass", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Change Team", "changeteam", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Zoom", "+newzoom", -1, -1, -1, CONFIG_TYPE_BIND, K_MOUSE3, -1 },
+	{ "Discard Ammo", "discard", -1, -1, -1, CONFIG_TYPE_BIND, 'x', -1 },
+	{ "Drop Ammo Menu", "dropammo menu", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Get Flaginfo", "flaginfo", -1, -1, -1, CONFIG_TYPE_BIND, 'i', -1 },
+	{ "Drop Flag", "dropflag", -1, -1, -1, CONFIG_TYPE_BIND, 'c', -1 },
+	{ "Scores (toggle)", "+scores", -1, -1, -1, CONFIG_TYPE_BIND, K_TAB, -1 },
+	{ "Scores (hold)", "+alias score", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Inventory", "inventory", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Ready Up", "ready", -1, -1, -1, CONFIG_TYPE_BIND, K_F10, -1 },
+	{ "Unready", "unready", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
+	{ "Screenshot (TGA)", "screenshot_etf", -1, -1, -1, CONFIG_TYPE_BIND, K_F11, -1 },
+	{ "Screenshot (JPG)", "screenshotJPEG_etf", -1, -1, -1, CONFIG_TYPE_BIND, K_F12, -1 }, // keeg
+	{ "Record Demo", "record_etf", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
 	//	{"Scoreboard Down",			"hudscript scrolldown scoreboard scoreboard",	-1, -1, -1, CONFIG_TYPE_BIND},
 	//	{"Scoreboard Up",			"hudscript scrollup scoreboard scoreboard",		-1, -1, -1, CONFIG_TYPE_BIND},
-	{ "Quick Menu", "+quickmenu", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Quick Menu", "+quickmenu", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
 };
 
 int configDataTable_Misc_Size = sizeof( configDataTable_Misc ) / sizeof( configData_t );
 
 configData_t configDataTable_Coms[] = {
-	{ "Radio Comms", "usermenu", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Call Engineer", "armorme", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Call Medic", "saveme", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Talk (global)", "messagemode_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Talk (team)", "messagemode2_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Talk (target)", "messagemode3_etf", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Talk (attacker)", "messagemode4_etf", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Radio Comms", "usermenu", -1, -1, -1, CONFIG_TYPE_BIND, 'v', -1 },
+	{ "Call Engineer", "armorme", -1, -1, -1, CONFIG_TYPE_BIND, 'n', -1 },
+	{ "Call Medic", "saveme", -1, -1, -1, CONFIG_TYPE_BIND, 'm', 'z' },
+	{ "Talk (global)", "messagemode_etf", -1, -1, -1, CONFIG_TYPE_BIND, 't', -1 },
+	{ "Talk (team)", "messagemode2_etf", -1, -1, -1, CONFIG_TYPE_BIND, 'y', -1 },
+	{ "Talk (target)", "messagemode3_etf", -1, -1, -1, CONFIG_TYPE_BIND, 'u', -1 },
+	{ "Talk (attacker)", "messagemode4_etf", -1, -1, -1, CONFIG_TYPE_BIND, -1, -1 },
 };
 
 int configDataTable_Coms_Size = sizeof( configDataTable_Coms ) / sizeof( configData_t );
-
-configData_t systemDataTable_Graphics[] = {
-	{ "Driver", "r_glDriver", -1, -1, -1, CONFIG_TYPE_TEXTLIST, 0,
-	  ( "Default;" OPENGL_DRIVER_NAME ";Voodoo;" _3DFX_DRIVER_NAME ) },
-	{ "GL Extensions", "r_allowExtensions", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "On;1;Off;0" },
-	{ "Video Mode", "r_mode", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0,
-	  "320x240;0;400x300;1;512x384;2;640x480;3;800x600;4;960x720;5;1024x768;6;1152x864;7;1280x1024 "
-	  "(16:9);8;1600x1200;9;2048x1536;10;856x480 wide screen;11" },
-	{ "Color Depth", "r_colorbits", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Default;0;16 bit;16;32 bit;32" },
-	{ "Z-Buffer Depth", "r_depthbits", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Default;0;16 bit;16;24 bit;24" },
-	{ "Fullscreen", "r_fullscreen", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "On;1;Off;0" },
-	{ "Lighting", "r_vertexlight", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Lightmap;0;Vertex;1" },
-	{ "Curve Lod Bias", "r_lodbias", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Low;1;High;0" },
-	{ "Curve Detail", "r_subdivisions", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Low;20;Medium;12;High;4" },
-	{ "Texture Detail", "r_picmip", -3, 0, -1, CONFIG_TYPE_SLIDER, -1 },
-	{ "Texture Quality", "r_texturebits", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Default;0;16 bit;16;32 bit;32" },
-	{ "Texture Filter", "r_textureMode", -1, -1, -1, CONFIG_TYPE_TEXTLIST, 0,
-	  "Bilinear;GL_LINEAR_MIPMAP_NEAREST;Trilinear;GL_LINEAR_MIPMAP_LINEAR" },
-	{ "Compressed Textures", "r_ext_compressed_textures", -1, -1, -2, CONFIG_TYPE_YESNO },
-};
-
-int systemDataTable_Graphics_Size = sizeof( systemDataTable_Graphics ) / sizeof( configData_t );
-
-configData_t systemDataTable_Display[] = {
-	{ "Brightness", "r_gamma", 0.5, 2, -1, CONFIG_TYPE_SLIDER, 1 },
-	{ "Screen Size", "cg_viewsize", 30, 100, -1, CONFIG_TYPE_SLIDER, 1 },
-};
-
-int systemDataTable_Display_Size = sizeof( systemDataTable_Display ) / sizeof( configData_t );
-
-configData_t systemDataTable_Sound[] = {
-	{ "Effects Volume", "s_volume", 0, 1, -1, CONFIG_TYPE_SLIDER, 1 },
-	{ "Music Volume", "s_musicvolume", 0, 1, -1, CONFIG_TYPE_SLIDER, 1 },
-	{ "Quality", "s_khz", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0, "Low;11;High;22" },
-};
-
-int systemDataTable_Sound_Size = sizeof( systemDataTable_Sound ) / sizeof( configData_t );
-
-configData_t systemDataTable_Network[] = {
-	{ "Rate", "rate", -1, -1, -1, CONFIG_TYPE_FLOATLIST, 0,
-	  "<=28.8k;2500;33.6k;3000;56k;4000;ISDN;5000;LAN/CABLE/xDSl;25000" },
-};
-
-int systemDataTable_Network_Size = sizeof( systemDataTable_Network ) / sizeof( configData_t );
 
 static const char *gunNames[] = {
 	"Assault Rifle", "Axe",			 "Dartgun",			"Flamethrower",	 "Grenade Launcher", "Knife",
@@ -1587,37 +1489,6 @@ static void UI_DrawMapPreview( rectDef_t *rect, float scale, vec4_t color, qbool
 	}
 }
 
-static void UI_DrawMapCinematic( rectDef_t *rect, float scale, vec4_t color, qboolean net ) {
-
-	int map = ( net ) ? ui_currentNetMap.integer : ui_currentMap.integer;
-	if ( map < 0 || map > uiInfo.mapCount ) {
-		if ( net ) {
-			ui_currentNetMap.integer = 0;
-			trap_Cvar_Set( "ui_currentNetMap", "0" );
-		} else {
-			ui_currentMap.integer = 0;
-			trap_Cvar_Set( "ui_currentMap", "0" );
-		}
-		map = 0;
-	}
-
-	if ( uiInfo.mapList[map].cinematic >= -1 ) {
-		if ( uiInfo.mapList[map].cinematic == -1 ) {
-			uiInfo.mapList[map].cinematic = trap_CIN_PlayCinematic( va( "%s.roq", uiInfo.mapList[map].mapLoadName ), 0,
-																	0, 0, 0, ( CIN_loop | CIN_silent ) );
-		}
-		if ( uiInfo.mapList[map].cinematic >= 0 ) {
-			trap_CIN_RunCinematic( uiInfo.mapList[map].cinematic );
-			trap_CIN_SetExtents( uiInfo.mapList[map].cinematic, rect->x, rect->y, rect->w, rect->h );
-			trap_CIN_DrawCinematic( uiInfo.mapList[map].cinematic );
-		} else {
-			uiInfo.mapList[map].cinematic = -2;
-		}
-	} else {
-		UI_DrawMapPreview( rect, scale, color, net );
-	}
-}
-
 static void UI_DrawNetSource( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment,
 							  float text_x, float text_y, fontStruct_t *font ) {
 	if ( ui_netSource.integer < 0 || ui_netSource.integer >= numNetSources ) {
@@ -1634,21 +1505,6 @@ static void UI_DrawNetMapPreview( rectDef_t *rect, float scale, vec4_t color ) {
 		UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, uiInfo.serverStatus.currentServerPreview );
 	} else {
 		UI_DrawNoMapPreview( rect );
-	}
-}
-
-static void UI_DrawNetMapCinematic( rectDef_t *rect, float scale, vec4_t color ) {
-	if ( ui_currentNetMap.integer < 0 || ui_currentNetMap.integer > uiInfo.mapCount ) {
-		ui_currentNetMap.integer = 0;
-		trap_Cvar_Set( "ui_currentNetMap", "0" );
-	}
-
-	if ( uiInfo.serverStatus.currentServerCinematic >= 0 ) {
-		trap_CIN_RunCinematic( uiInfo.serverStatus.currentServerCinematic );
-		trap_CIN_SetExtents( uiInfo.serverStatus.currentServerCinematic, rect->x, rect->y, rect->w, rect->h );
-		trap_CIN_DrawCinematic( uiInfo.serverStatus.currentServerCinematic );
-	} else {
-		UI_DrawNetMapPreview( rect, scale, color );
 	}
 }
 
@@ -2983,20 +2839,11 @@ static void UI_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, f
 		case UI_MAPPREVIEW:
 			UI_DrawMapPreview( &rect, scale, color, qtrue );
 			break;
-		case UI_MAPCINEMATIC:
-			UI_DrawMapCinematic( &rect, scale, color, qfalse );
-			break;
-		case UI_STARTMAPCINEMATIC:
-			UI_DrawMapCinematic( &rect, scale, color, qtrue );
-			break;
 		case UI_NETSOURCE:
 			UI_DrawNetSource( &rect, scale, color, textStyle, textalignment, text_x, text_y, parentfont );
 			break;
 		case UI_NETMAPPREVIEW:
 			UI_DrawNetMapPreview( &rect, scale, color );
-			break;
-		case UI_NETMAPCINEMATIC:
-			UI_DrawNetMapCinematic( &rect, scale, color );
 			break;
 		case UI_ALLMAPS_SELECTION:
 			UI_DrawAllMapsSelection( &rect, scale, color, textStyle, textalignment, text_x, text_y, parentfont, qtrue );
@@ -3668,35 +3515,6 @@ static void UI_ServersSort( int column, qboolean force ) {
 
 /*
 ===============
-UI_LoadMods
-===============
-*/
-static void UI_LoadMods( void ) {
-	int	  numdirs;
-	char  dirlist[MAX_MODLIST];
-	char *dirptr;
-	char *descptr;
-	int	  i;
-	int	  dirlen;
-
-	uiInfo.modCount = 0;
-	numdirs			= trap_FS_GetFileList( "$modlist", "", dirlist, sizeof( dirlist ) );
-	dirptr			= dirlist;
-	for ( i = 0; i < numdirs; i++ ) {
-		dirlen									 = strlen( dirptr ) + 1;
-		descptr									 = dirptr + dirlen;
-		uiInfo.modList[uiInfo.modCount].modName	 = String_Alloc( dirptr );
-		uiInfo.modList[uiInfo.modCount].modDescr = String_Alloc( descptr );
-		dirptr += dirlen + strlen( descptr ) + 1;
-		uiInfo.modCount++;
-		if ( uiInfo.modCount >= MAX_MODS ) {
-			break;
-		}
-	}
-}
-
-/*
-===============
 UI_LoadMovies
 ===============
 */
@@ -3918,35 +3736,6 @@ static void UI_LoadDemos(void) {
 }
 #endif
 
-/*
-===============
-UI_LoadConfigs
-===============
-*/
-static void UI_LoadConfigs( void ) {
-	char  cfglist[MAX_CONFIGLIST];
-	char *cfgname;
-	int	  i, len;
-
-	uiInfo.cfgCount = trap_FS_GetFileList( "", ".cfg", cfglist, sizeof( cfglist ) );
-
-	if ( uiInfo.cfgCount ) {
-		if ( uiInfo.cfgCount > MAX_CONFIGS ) {
-			uiInfo.cfgCount = MAX_CONFIGS;
-		}
-		cfgname = cfglist;
-		for ( i = 0; i < uiInfo.cfgCount; i++ ) {
-			len = strlen( cfgname );
-			if ( !Q_stricmp( cfgname + len - 4, ".cfg" ) ) {
-				cfgname[len - 4] = '\0';
-			}
-			Q_strupr( cfgname );
-			uiInfo.cfgList[i] = String_Alloc( cfgname );
-			cfgname += len + 1;
-		}
-	}
-}
-
 /*static qboolean UI_SetNextMap(int actual, int index) {
 	int i;
 	for (i = actual + 1; i < uiInfo.mapCount; i++) {
@@ -4073,29 +3862,42 @@ static void UI_SetupBindingTable( configData_t *start, int size ) {
 	}
 }
 
-static void UI_ApplyBindingTable( configData_t *start, int size ) {
+static qboolean UI_ApplyBindingTable( configData_t *start, int size ) {
 	configData_t *configData = start;
 	int			  i;
+	qboolean	  changed = qfalse;
+	char		  current[256];
 
 	for ( i = 0; i < size; i++ ) {
 		switch ( configData->type ) {
 			case CONFIG_TYPE_BIND:
 				if ( configData->primary != -1 ) {
-					uiInfo.uiDC.setBinding( configData->primary, configData->command );
+					uiInfo.uiDC.getBindingBuf( configData->primary, current, sizeof( current ) );
+					if ( Q_stricmp( current, configData->command ) != 0 ) {
+						uiInfo.uiDC.setBinding( configData->primary, configData->command );
+						changed = qtrue;
+					}
 					if ( configData->secondary != -1 ) {
-						uiInfo.uiDC.setBinding( configData->secondary, configData->command );
+						uiInfo.uiDC.getBindingBuf( configData->secondary, current, sizeof( current ) );
+						if ( Q_stricmp( current, configData->command ) != 0 ) {
+							uiInfo.uiDC.setBinding( configData->secondary, configData->command );
+							changed = qtrue;
+						}
 					}
 				}
 				break;
 			case CONFIG_TYPE_SLIDER:
 				trap_Cvar_SetValue( configData->command, configData->value / configData->scale );
+				changed = qtrue;
 				break;
 			case CONFIG_TYPE_YESNO:
 			case CONFIG_TYPE_FLOATLIST:
 				trap_Cvar_SetValue( configData->command, configData->value );
+				changed = qtrue;
 				break;
 			case CONFIG_TYPE_TEXTLIST:
 				trap_Cvar_Set( configData->command, configData->strvalue );
+				changed = qtrue;
 				break;
 			default:
 				break;
@@ -4103,6 +3905,7 @@ static void UI_ApplyBindingTable( configData_t *start, int size ) {
 
 		configData++;
 	}
+	return changed;
 }
 
 configData_t *configDataTableList[] = { configDataTable_Move,
@@ -4121,12 +3924,6 @@ int *configDataTableList_size[] = { &configDataTable_Move_Size,
 									&configDataTable_Coms_Size,
 									NULL };
 
-configData_t *systemDataTableList[] = { systemDataTable_Graphics, systemDataTable_Display, systemDataTable_Sound,
-										systemDataTable_Network, NULL };
-
-int *systemDataTableList_size[] = { &systemDataTable_Graphics_Size, &systemDataTable_Display_Size,
-									&systemDataTable_Sound_Size, &systemDataTable_Network_Size, NULL };
-
 void UI_ReadBindings( void ) {
 	int i;
 	for ( i = 0; configDataTableList[i]; i++ ) {
@@ -4135,9 +3932,17 @@ void UI_ReadBindings( void ) {
 }
 
 static void UI_ApplyBindings( void ) {
-	int i;
+	int		 i;
+	qboolean changed = qfalse;
+
 	for ( i = 0; configDataTableList[i]; i++ ) {
-		UI_ApplyBindingTable( configDataTableList[i], *configDataTableList_size[i] );
+		if ( UI_ApplyBindingTable( configDataTableList[i], *configDataTableList_size[i] ) ) {
+			changed = qtrue;
+		}
+	}
+
+	if ( !changed ) {
+		return;
 	}
 
 #if !defined( __MACOS__ )
@@ -4145,11 +3950,62 @@ static void UI_ApplyBindings( void ) {
 #endif
 }
 
-static void UI_ReadSystemSettings( void ) {
-	int i;
-	for ( i = 0; systemDataTableList[i]; i++ ) {
-		UI_SetupBindingTable( systemDataTableList[i], *systemDataTableList_size[i] );
+static void UI_ResetCurrentBindings( void ) {
+	configData_t *table = uiInfo.ETF_CurrentBindingTable;
+	int			  size	= uiInfo.ETF_CurrentBindingTable_Size;
+	int			  i, j, t;
+
+	if ( !table || size <= 0 ) {
+		return;
 	}
+
+	// Clear the current page's existing engine bindings before installing curated defaults.
+	for ( i = 0; i < size; i++ ) {
+		if ( table[i].primary != -1 ) {
+			uiInfo.uiDC.setBinding( ( int )table[i].primary, "" );
+		}
+		if ( table[i].secondary != -1 ) {
+			uiInfo.uiDC.setBinding( ( int )table[i].secondary, "" );
+		}
+		table[i].primary   = -1;
+		table[i].secondary = -1;
+	}
+
+	for ( i = 0; i < size; i++ ) {
+		int defaults[2] = { table[i].defaultPrimary, table[i].defaultSecondary };
+
+		for ( j = 0; j < 2; j++ ) {
+			int key = defaults[j];
+
+			if ( key == -1 ) {
+				continue;
+			}
+
+			// Reassign keys claimed by this page from any other binding page.
+			for ( t = 0; configDataTableList[t]; t++ ) {
+				configData_t *other = configDataTableList[t];
+				int			  otherSize, k;
+
+				if ( other == table ) {
+					continue;
+				}
+				otherSize = *configDataTableList_size[t];
+				for ( k = 0; k < otherSize; k++, other++ ) {
+					if ( other->primary == key ) {
+						other->primary	 = other->secondary;
+						other->secondary = -1;
+					} else if ( other->secondary == key ) {
+						other->secondary = -1;
+					}
+				}
+			}
+		}
+
+		table[i].primary   = defaults[0];
+		table[i].secondary = defaults[1];
+	}
+
+	UI_ApplyBindings();
 }
 
 static void UI_ETFReadSystemSettings( void ) {
@@ -4223,16 +4079,6 @@ static void UI_ETFReadSystemSettings( void ) {
 		trap_Cvar_SetValue( "ui_r_aviMotionJpegQuality", trap_Cvar_VariableValue( "r_aviMotionJpegQuality" ) );
 		trap_Cvar_SetValue( "ui_r_screenshotJpegQuality", trap_Cvar_VariableValue( "r_screenshotJpegQuality" ) );
 	}
-	/*
-		value = trap_Cvar_VariableValue(configData->command);
-		trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
-
-
-		trap_Cvar_Set( const char *var_name, const char *value );
-		trap_Cvar_SetValue( const char *var_name, float value );
-		*/
-
-	//		UI_SetupBindingTable(systemDataTableList[i], *systemDataTableList_size[i]);
 }
 
 static void UI_ETFApplySystemSettings( void ) {
@@ -4302,21 +4148,6 @@ static void UI_ETFApplySystemSettings( void ) {
 		trap_Cvar_SetValue( "r_aviMotionJpegQuality", trap_Cvar_VariableValue( "ui_r_aviMotionJpegQuality" ) );
 		trap_Cvar_SetValue( "r_screenshotJpegQuality", trap_Cvar_VariableValue( "ui_r_screenshotJpegQuality" ) );
 	}
-}
-
-static void UI_ApplySystemSettings( void ) {
-	int i;
-	for ( i = 0; systemDataTableList[i]; i++ ) {
-		UI_ApplyBindingTable( systemDataTableList[i], *systemDataTableList_size[i] );
-	}
-}
-
-static void UI_ReadGeneralSettings( void ) {
-	UI_SetupBindingTable( configDataTable_General, configDataTable_General_Size );
-}
-
-static void UI_ApplyGeneralSettings( void ) {
-	UI_ApplyBindingTable( configDataTable_General, configDataTable_General_Size );
 }
 
 qboolean KeyBinder_HandleKey( int key, qboolean down ) {
@@ -4504,17 +4335,6 @@ static void UI_RunMenuScript( const char **args ) {
 			}
 
 			trap_Cvar_Set( "sv_maxClients", va( "%d", clients ) );
-		} else if ( Q_stricmp( name, "resetDefaults" ) == 0 ) {
-			trap_Cmd_ExecuteText( EXEC_APPEND, "cvar_restart\n" );
-			trap_Cmd_ExecuteText( EXEC_APPEND, "exec default.cfg\n" );
-			//			Controls_SetDefaults();
-			// TODO ETF recommended settings
-			trap_Cvar_Set( "com_introPlayed", "1" );
-			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
-		} else if ( Q_stricmp( name, "getCDKey" ) == 0 ) {
-			// do nothing
-		} else if ( Q_stricmp( name, "verifyCDKey" ) == 0 ) {
-			// do nothing
 		} else if ( Q_stricmp( name, "loadArenas" ) == 0 ) {
 			const char *menuname;
 			//
@@ -4529,8 +4349,6 @@ static void UI_RunMenuScript( const char **args ) {
 			} else {
 				Com_Printf( "loadArenas script requires menu name parameter\n" );
 			}
-		} else if ( Q_stricmp( name, "setmapcvar" ) == 0 ) {
-			Com_Printf( "TODO: setmapcvar\n" );
 		} else if ( Q_stricmp( name, "clearError" ) == 0 ) {
 			trap_Cvar_Set( "com_errorMessage", "" );
 #ifdef API_ET
@@ -4550,8 +4368,6 @@ static void UI_RunMenuScript( const char **args ) {
 			UI_LoadDemos();
 		} else if ( Q_stricmp( name, "LoadMovies" ) == 0 ) {
 			UI_LoadMovies();
-		} else if ( Q_stricmp( name, "LoadMods" ) == 0 ) {
-			UI_LoadMods();
 		} else if ( Q_stricmp( name, "playMovie" ) == 0 ) {
 			if ( uiInfo.movieCount <= 0 || uiInfo.movieIndex < 0 || uiInfo.movieIndex >= uiInfo.movieCount ) {
 				return;
@@ -4601,28 +4417,11 @@ static void UI_RunMenuScript( const char **args ) {
 						break;
 				}
 			}
-		} else if ( Q_stricmp( name, "RunMod" ) == 0 ) {
-			trap_Cvar_Set( "fs_game", uiInfo.modList[uiInfo.modIndex].modName );
-			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
 		} else if ( Q_stricmp( name, "RunDemo" ) == 0 ) {
 			if ( uiInfo.demoCount <= 0 || uiInfo.demoIndex < 0 || uiInfo.demoIndex >= uiInfo.demoCount ) {
 				return;
 			}
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "demo \"%s\"\n", uiInfo.demoList[uiInfo.demoIndex] ) );
-		} else if ( Q_stricmp( name, "Quake3" ) == 0 ) {
-			trap_Cvar_Set( "fs_game", "" );
-			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
-		} else if ( Q_stricmp( name, "closeJoin" ) == 0 ) {
-			if ( uiInfo.serverStatus.refreshActive ) {
-				UI_StopServerRefresh();
-				uiInfo.serverStatus.nextDisplayRefresh = 0;
-				uiInfo.nextServerStatusRefresh		   = 0;
-				uiInfo.nextFindPlayerRefresh		   = 0;
-				UI_BuildServerDisplayList( qtrue );
-			} else {
-				Menus_CloseByName( "joinserver" );
-				Menus_OpenByName( "main" );
-			}
 		} else if ( Q_stricmp( name, "StopRefresh" ) == 0 ) {
 			UI_StopServerRefresh();
 			uiInfo.serverStatus.nextDisplayRefresh = 0;
@@ -4674,11 +4473,6 @@ static void UI_RunMenuScript( const char **args ) {
 			trap_GetClientState( &cstate );
 			Q_strncpyz( uiInfo.serverStatusAddress, cstate.servername, sizeof( uiInfo.serverStatusAddress ) );
 			UI_BuildServerStatus( qtrue );
-		} else if ( Q_stricmp( name, "FoundPlayerServerStatus" ) == 0 ) {
-			Q_strncpyz( uiInfo.serverStatusAddress, uiInfo.foundPlayerServerAddresses[uiInfo.currentFoundPlayerServer],
-						sizeof( uiInfo.serverStatusAddress ) );
-			UI_BuildServerStatus( qtrue );
-			Menu_SetFeederSelection( NULL, FEEDER_FINDPLAYER, 0, NULL );
 		} else if ( Q_stricmp( name, "FindPlayer" ) == 0 ) {
 			UI_BuildFindPlayerList( qtrue );
 			// clear the displayed server status info
@@ -4704,22 +4498,6 @@ static void UI_RunMenuScript( const char **args ) {
 			}
 		} else if ( Q_stricmp( name, "Quit" ) == 0 ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, "quit\n" );
-		} else if ( Q_stricmp( name, "Controls" ) == 0 ) {
-			trap_Cvar_Set( "cl_paused", "1" );
-			trap_Key_SetCatcher( KEYCATCH_UI );
-			Menus_CloseAll();
-			Menus_ActivateByName( "setup_menu2" );
-		} else if ( Q_stricmp( name, "Leave" ) == 0 ) {
-			// if we are running a local server, make sure we
-			// kill it cleanly for other clients
-			if ( trap_Cvar_VariableValue( "sv_running" ) != 0 ) {
-				trap_Cvar_Set( "sv_killserver", "1" );
-			} else {
-				trap_Cmd_ExecuteText( EXEC_APPEND, "disconnect\n" );
-				trap_Key_SetCatcher( KEYCATCH_UI );
-				Menus_CloseAll();
-				Menus_ActivateByName( "main" );
-			}
 		} else if ( Q_stricmp( name, "ServerSort" ) == 0 ) {
 			int sortColumn;
 			if ( Int_Parse( args, &sortColumn ) ) {
@@ -4733,16 +4511,6 @@ static void UI_RunMenuScript( const char **args ) {
 				// make sure we sort again
 				UI_ServersSort( sortColumn, qtrue );
 			}
-		} else if ( Q_stricmp( name, "closeingame" ) == 0 ) {
-			trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
-			trap_Key_ClearStates();
-			trap_Cvar_Set( "cl_paused", "0" );
-			Menus_CloseAll();
-			/*		} else if (Q_stricmp(name, "voteMap") == 0) {
-						if (ui_currentNetMap.integer >=0 && ui_currentNetMap.integer < uiInfo.mapCount) {
-							trap_Cmd_ExecuteText( EXEC_APPEND, va("callvote map
-			   %s\n",uiInfo.mapList[ui_currentNetMap.integer].mapLoadName) );
-						}*/
 		} else if ( Q_stricmp( name, "voteKick" ) == 0 ) {
 			if ( uiInfo.Q3F_playerindex >= 0 && uiInfo.Q3F_playerindex < uiInfo.Q3F_playercount ) {
 				trap_Cmd_ExecuteText(
@@ -4909,79 +4677,6 @@ static void UI_RunMenuScript( const char **args ) {
 		} else if ( Q_stricmp( name, "glCustom" ) == 0 ) {
 			trap_Cvar_Set( "ui_glCustom", "4" );
 			// RR2DO2
-		} else if ( Q_stricmp( name, "openFORTBackModels" ) == 0 ) { // rotates and zooms the backmodels to show a menu
-			if ( ( uiInfo.Q3F_BackModelStatus == Q3F_BM_CLOSED ) ||
-				 ( uiInfo.Q3F_BackModelStatus == Q3F_BM_STARTUP ) ) { // closed
-				uiInfo.Q3F_BackModelStatus = Q3F_BM_OPENED;			  // opening
-				// trap_S_StartLocalSound(uiInfo.Q3F_BackModelOpenSound, CHAN_ITEM);
-				String_Parse( args, &uiInfo.Q3F_BackModelMenuToOpen );
-				Menus_ShowByName( uiInfo.Q3F_BackModelMenuToOpen );
-				uiInfo.Q3F_BackModelMenuCurrent = uiInfo.Q3F_BackModelMenuToOpen;
-			} else if ( uiInfo.Q3F_BackModelStatus == Q3F_BM_OPENED ) { // opened (close it then open it again)
-				String_Parse( args, &uiInfo.Q3F_BackModelMenuToOpen );
-				if ( Q_stricmp( uiInfo.Q3F_BackModelMenuToOpen, uiInfo.Q3F_BackModelMenuCurrent ) != 0 ) {
-					// trap_S_StartLocalSound(uiInfo.Q3F_BackModelReOpenSound, CHAN_ITEM);
-					Menus_CloseByName( uiInfo.Q3F_BackModelMenuCurrent );
-					Menus_ShowByName( uiInfo.Q3F_BackModelMenuToOpen );
-					uiInfo.Q3F_BackModelMenuCurrent = uiInfo.Q3F_BackModelMenuToOpen;
-					uiInfo.Q3F_BackModelStatus		= Q3F_BM_OPENED;
-				}
-			}
-		} else if ( Q_stricmp( name, "closeFORTBackModels" ) == 0 ) { // rotates and zooms the backmodels to hide a menu
-			if ( uiInfo.Q3F_BackModelStatus == Q3F_BM_OPENED ) {	  // opened
-				uiInfo.Q3F_BackModelStatus = Q3F_BM_CLOSED;			  // closing
-				// trap_S_StartLocalSound(uiInfo.Q3F_BackModelCloseSound, CHAN_ITEM);
-				Menus_CloseByName( uiInfo.Q3F_BackModelMenuCurrent );
-				uiInfo.Q3F_BackModelMenuCurrent = NULL;
-			}
-		} else if ( Q_stricmp( name, "setFORTBackModelOpenMenu" ) ==
-					0 ) { // sets the current open backmenu, without rotating, requires menu to be open already
-			if ( uiInfo.Q3F_BackModelStatus == Q3F_BM_OPENED ) {
-				// static int staticSound;
-				String_Parse( args, &uiInfo.Q3F_BackModelMenuToOpen );
-				if ( !Q_stricmp( uiInfo.Q3F_BackModelMenuCurrent, uiInfo.Q3F_BackModelMenuToOpen ) ) {
-					uiInfo.Q3F_BackModelMenuToOpen = NULL;
-					return;
-				}
-				if ( uiInfo.Q3F_BackModelMenuCurrent ) {
-					Menus_CloseByName( uiInfo.Q3F_BackModelMenuCurrent );
-					uiInfo.Q3F_BackModelMenuCurrent = NULL;
-				}
-			}
-			// trap_R_RemapShader( "ui/gfx/content", "ui/gfx/content", va("%f", (float)uiInfo.uiDC.realTime * 0.0001f)
-			// );
-			uiInfo.Q3F_BackModelStatus = Q3F_BM_OPENED;
-			if ( uiInfo.Q3F_BackModelMenuToOpen ) {
-				uiInfo.Q3F_BackModelMenuCurrent = uiInfo.Q3F_BackModelMenuToOpen;
-				uiInfo.Q3F_BackModelMenuToOpen	= NULL;
-				// trap_S_StartLocalSound(uiInfo.Q3F_BackModelOpenSound, CHAN_ITEM);
-				Menus_ShowByName( uiInfo.Q3F_BackModelMenuCurrent );
-			}
-
-			// RR2DO2
-			// djbob
-		} else if ( Q_stricmp( name, "startupFORTBackModels" ) ==
-					0 ) { // sets the current open backmenu, without rotating, requires menu to be open already
-			uiInfo.Q3F_BackModelStatus		  = Q3F_BM_STARTUP;
-			uiInfo.Q3F_BackModelStartupTime	  = 0;
-			uiInfo.Q3F_BackModelRotateEndTime = uiInfo.uiDC.realTime;
-			// trap_S_StartLocalSound(uiInfo.Q3F_BackModelStartupSound, CHAN_ITEM);
-		} else if ( Q_stricmp( name, "MoveMenuToY" ) == 0 ) {
-			const char *txt1;
-			int			newY;
-			menuDef_t  *targetmenu;
-
-			if ( !String_Parse( args, &txt1 ) ) {
-				return;
-			}
-			if ( !Int_Parse( args, &newY ) ) {
-				return;
-			}
-
-			targetmenu = Menus_FindByName( txt1 );
-			if ( targetmenu ) {
-				Menus_MoveToY( targetmenu, newY );
-			}
 		} else if ( Q_stricmp( name, "setupGameIndexMulti" ) == 0 ) {
 			UI_SetupGameIndexMulti();
 		} else if ( Q_stricmp( name, "changeGameIndex" ) == 0 ) {
@@ -5028,44 +4723,8 @@ static void UI_RunMenuScript( const char **args ) {
 						break;
 				}
 			}
-		} else if ( Q_stricmp( name, "readSystemSettings" ) == 0 ) {
-			UI_ReadSystemSettings();
 		} else if ( Q_stricmp( name, "ETFreadSystemSettings" ) == 0 ) {
 			UI_ETFReadSystemSettings();
-		} else if ( Q_stricmp( name, "readGeneralSettings" ) == 0 ) {
-			UI_ReadGeneralSettings();
-		} else if ( Q_stricmp( name, "setSystemFeederMode" ) == 0 ) {
-			int mode;
-			if ( Int_Parse( args, &mode ) ) {
-				switch ( mode ) {
-					case SYSTEM_TABLE_GRAPHICS:
-						uiInfo.Q3F_CurrentSystemTable	   = systemDataTable_Graphics;
-						uiInfo.Q3F_CurrentSystemTable_Size = systemDataTable_Graphics_Size;
-						break;
-					case SYSTEM_TABLE_DISPLAY:
-						uiInfo.Q3F_CurrentSystemTable	   = systemDataTable_Display;
-						uiInfo.Q3F_CurrentSystemTable_Size = systemDataTable_Display_Size;
-						break;
-					case SYSTEM_TABLE_SOUND:
-						uiInfo.Q3F_CurrentSystemTable	   = systemDataTable_Sound;
-						uiInfo.Q3F_CurrentSystemTable_Size = systemDataTable_Sound_Size;
-						break;
-					case SYSTEM_TABLE_NETWORK:
-						uiInfo.Q3F_CurrentSystemTable	   = systemDataTable_Network;
-						uiInfo.Q3F_CurrentSystemTable_Size = systemDataTable_Network_Size;
-						break;
-				}
-			}
-		} else if ( Q_stricmp( name, "grabKey" ) == 0 ) {
-			if ( uiInfo.ETF_CurrentBindingTable_Pos >= 0 &&
-				 uiInfo.ETF_CurrentBindingTable_Pos < uiInfo.ETF_CurrentBindingTable_Size ) {
-
-				switch ( uiInfo.ETF_CurrentBindingTable[uiInfo.ETF_CurrentBindingTable_Pos].type ) {
-					case CONFIG_TYPE_BIND:
-						g_waitingForKey = qtrue;
-						break;
-				}
-			}
 		} else if ( Q_stricmp( name, "grabFeedKey" ) == 0 ) {
 			int feeder;
 			if ( Int_Parse( args, &feeder ) ) {
@@ -5120,25 +4779,18 @@ static void UI_RunMenuScript( const char **args ) {
 			}
 		} else if ( Q_stricmp( name, "applyBindings" ) == 0 ) {
 			UI_ApplyBindings();
+		} else if ( Q_stricmp( name, "resetBindings" ) == 0 ) {
+			UI_ResetCurrentBindings();
 		} else if ( Q_stricmp( name, "saveBindings" ) == 0 ) {
-			if ( uiInfo.Q3F_ConfigReadMode == CONFIG_READ_NORMAL ) {
-				uiInfo.uiDC.executeText( EXEC_NOW, va( "writeconfig etconfig.cfg\n" ) ); // keeg rename default file
-			} else {
-				if ( uiInfo.Q3F_SelectedClass > 0 && uiInfo.Q3F_SelectedClass < Q3F_CLASS_MAX ) {
-					bg_q3f_playerclass_t *cls = bg_q3f_classlist[uiInfo.Q3F_SelectedClass];
-					uiInfo.uiDC.executeText( EXEC_NOW, va( "writeconfig classconfigs/%s.cfg\n", cls->commandstring ) );
-				}
+			// The engine saves archived cvars and key bindings; only class configs need a separate file.
+			if ( uiInfo.Q3F_ConfigReadMode != CONFIG_READ_NORMAL && uiInfo.Q3F_SelectedClass > 0 &&
+				 uiInfo.Q3F_SelectedClass < Q3F_CLASS_MAX ) {
+				bg_q3f_playerclass_t *cls = bg_q3f_classlist[uiInfo.Q3F_SelectedClass];
+				uiInfo.uiDC.executeText( EXEC_NOW, va( "writeconfig classconfigs/%s.cfg\n", cls->commandstring ) );
 			}
 		} else if ( Q_stricmp( name, "applyBindingsOnBack" ) == 0 ) {
 			if ( UI_OnBindingPage() ) {
 				UI_ApplyBindings();
-				uiInfo.uiDC.executeText( EXEC_NOW, "writeconfig etconfig.cfg\n" );
-			}
-		} else if ( Q_stricmp( name, "LoadConfigs" ) == 0 ) {
-			UI_LoadConfigs();
-		} else if ( Q_stricmp( name, "LoadConfig" ) == 0 ) {
-			if ( uiInfo.cfgIndex >= 0 && uiInfo.cfgIndex < uiInfo.cfgCount ) {
-				uiInfo.uiDC.executeText( EXEC_APPEND, va( "exec %s.cfg\n", uiInfo.cfgList[uiInfo.cfgIndex] ) );
 			}
 		} else if ( Q_stricmp( name, "ExecConfig" ) == 0 ) {
 			if ( uiInfo.Q3F_ConfigReadMode == CONFIG_READ_NORMAL ) {
@@ -5176,54 +4828,8 @@ static void UI_RunMenuScript( const char **args ) {
 			uiInfo.Q3F_SelectedClass = index + 1;
 			trap_Cvar_Set( "ui_class_selected", va( "%d", index ) );
 			Menu_SetFeederSelection( NULL, FEEDER_CLASS_CONFIGS, index, "menu_classes" );
-		} else if ( Q_stricmp( name, "applySystemSettings" ) == 0 ) {
-			UI_ApplySystemSettings();
 		} else if ( Q_stricmp( name, "ETFapplySystemSettings" ) == 0 ) {
 			UI_ETFApplySystemSettings();
-		} else if ( Q_stricmp( name, "applyGeneralSettings" ) == 0 ) {
-			UI_ApplyGeneralSettings();
-		} else if ( Q_stricmp( name, "removeFavServer" ) == 0 ) {
-			if ( uiInfo.Q3F_CurrentFavServer_Pos >= 0 &&
-				 uiInfo.Q3F_CurrentFavServer_Pos < trap_LAN_GetServerCount( AS_FAVORITES ) ) {
-				char addr[MAX_NAME_LENGTH];
-				// char buff[MAX_STRING_CHARS];
-				trap_LAN_GetServerInfo( AS_FAVORITES, uiInfo.Q3F_CurrentFavServer_Pos, buff, sizeof( buff ) );
-
-				addr[0] = '\0';
-				Q_strncpyz( addr, Info_ValueForKey( buff, "addr" ), MAX_NAME_LENGTH );
-				if ( *addr ) {
-					trap_LAN_RemoveServer( AS_FAVORITES, addr );
-					trap_LAN_SaveCachedServers();
-				}
-			}
-		} else if ( Q_stricmp( name, "addFavServer" ) == 0 ) {
-			char sv_name[MAX_NAME_LENGTH];
-			char addr[MAX_NAME_LENGTH];
-			int	 res;
-
-			sv_name[0] = addr[0] = '\0';
-			Q_strncpyz( sv_name, UI_Cvar_VariableString( "ui_favServerName" ), MAX_NAME_LENGTH );
-			Q_strncpyz( addr, UI_Cvar_VariableString( "ui_favServerAddress" ), MAX_NAME_LENGTH );
-			if ( *sv_name && *addr ) {
-				res = trap_LAN_AddServer( AS_FAVORITES, sv_name, addr );
-				if ( res == 0 ) {
-					// server already in the list
-					Com_Printf( "Favorite already in list\n" );
-				} else if ( res == -1 ) {
-					// list full
-					Com_Printf( "Favorite list full\n" );
-				} else {
-					// successfully added
-					Com_Printf( "Added favorite server %s\n", addr );
-					trap_LAN_SaveCachedServers();
-				}
-			}
-		} else if ( Q_stricmp( name, "restartVideo" ) == 0 ) {
-			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
-		} else if ( Q_stricmp( name, "setupCDKey" ) == 0 ) {
-			char out[17];
-			trap_GetCDKey( out, 17 );
-			trap_Cvar_Set( "cdkey", out );
 		} else if ( Q_stricmp( name, "acceptClass" ) == 0 ) {
 			int					  cls  = HUD_Q3F_GetChosenClass();
 			bg_q3f_playerclass_t *pcls = bg_q3f_classlist[cls + 1];
@@ -5241,8 +4847,6 @@ static void UI_RunMenuScript( const char **args ) {
 
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "%s\n", pcls->commandstring ) );
 
-		} else if ( Q_stricmp( name, "getClassInfo" ) == 0 ) {
-			trap_Cmd_ExecuteText( EXEC_APPEND, "ClassinfoRequest\n" );
 		} else if ( Q_stricmp( name, "buildPlayerList" ) == 0 ) {
 			HUD_BuildPlayerList();
 
@@ -5250,44 +4854,6 @@ static void UI_RunMenuScript( const char **args ) {
 				trap_Cmd_ExecuteText( EXEC_APPEND, "admin2 iplist\n" );
 				trap_Cmd_ExecuteText( EXEC_APPEND, "admin2 banlist\n" );
 			}
-		} else if ( Q_stricmp( name, "say" ) == 0 ) {
-			const char *txt1, *txt2, *txt3, *dummy;
-			if ( !String_Parse( args, &txt1 ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &dummy ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &txt2 ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &dummy ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &txt3 ) ) {
-				return;
-			}
-
-			trap_Cmd_ExecuteText( EXEC_APPEND, va( "say \"%s\" \"%s\" \"%s\"\n", txt1, txt2, txt3 ) );
-		} else if ( Q_stricmp( name, "say_team" ) == 0 ) {
-			const char *txt1, *txt2, *txt3, *dummy;
-			if ( !String_Parse( args, &txt1 ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &dummy ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &txt2 ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &dummy ) ) {
-				return;
-			}
-			if ( !String_Parse( args, &txt3 ) ) {
-				return;
-			}
-
-			trap_Cmd_ExecuteText( EXEC_APPEND, va( "say_team \"%s\" \"%s\" \"%s\"\n", txt1, txt2, txt3 ) );
 		} else if ( Q_stricmp( name, "JoinSpecifiedServer" ) == 0 ) {
 			char addr[MAX_STRING_CHARS];
 
@@ -5376,17 +4942,6 @@ static void UI_RunMenuScript( const char **args ) {
 		} else if ( Q_stricmp( name, "AdminSetWarmup" ) == 0 ) {
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "admin match warmup %d\n",
 												   ( int )trap_Cvar_VariableValue( "hud_adminmatchwarmup" ) ) );
-		} else if ( Q_stricmp( name, "AdminMapChangeList" ) == 0 ) {
-			if ( ui_mapIndex.integer >= 0 && ui_mapIndex.integer < uiInfo.mapCount ) {
-				char buffer[64];
-				int	 gindex;
-
-				Q_strncpyz( buffer, uiInfo.mapList[ui_mapIndex.integer].mapLoadName, 64 );
-				gindex = ( int )trap_Cvar_VariableValue( "g_gameindex" );
-
-				trap_Cmd_ExecuteText( EXEC_APPEND, va( "admin gameindex %i\n", gindex ) );
-				trap_Cmd_ExecuteText( EXEC_APPEND, va( "admin map %s\n", buffer ) );
-			}
 		} else if ( Q_stricmp( name, "AdminMapVote" ) == 0 ) {
 			trap_Cmd_ExecuteText( EXEC_APPEND, "admin map vote\n" );
 		} else if ( Q_stricmp( name, "AdminCeaseFire" ) == 0 ) {
@@ -5398,23 +4953,6 @@ static void UI_RunMenuScript( const char **args ) {
 			if ( uiInfo.Q3F_playerindex >= 0 && ( uiInfo.Q3F_playerindex < uiInfo.Q3F_playercount ) ) {
 				trap_Cmd_ExecuteText( EXEC_APPEND,
 									  va( "rcon clientkick %d\n", uiInfo.Q3F_clientNumber[uiInfo.Q3F_playerindex] ) );
-			}
-		} else if ( Q_stricmp( name, "AdminMute" ) == 0 ) {
-			if ( uiInfo.Q3F_playerindex >= 0 && ( uiInfo.Q3F_playerindex < uiInfo.Q3F_playercount ) ) {
-				trap_Cmd_ExecuteText( EXEC_APPEND,
-									  va( "rcon mute %d\n", uiInfo.Q3F_clientNumber[uiInfo.Q3F_playerindex] ) );
-			}
-		} else if ( Q_stricmp( name, "AdminUnMute" ) == 0 ) {
-			if ( uiInfo.Q3F_playerindex >= 0 && ( uiInfo.Q3F_playerindex < uiInfo.Q3F_playercount ) ) {
-				trap_Cmd_ExecuteText( EXEC_APPEND,
-									  va( "rcon unmute %d\n", uiInfo.Q3F_clientNumber[uiInfo.Q3F_playerindex] ) );
-			}
-		} else if ( Q_stricmp( name, "AdminWarn" ) == 0 ) {
-			if ( uiInfo.Q3F_playerindex >= 0 && ( uiInfo.Q3F_playerindex < uiInfo.Q3F_playercount ) ) {
-				char reason[256];
-				trap_Cvar_VariableStringBuffer( "hud_adminbanmsg", reason, 256 );
-				trap_Cmd_ExecuteText( EXEC_APPEND, va( "admin warn %d \"%s\"\n",
-													   uiInfo.Q3F_clientNumber[uiInfo.Q3F_playerindex], reason ) );
 			}
 		} else if ( Q_stricmp( name, "AdminBAN" ) == 0 ) {
 			if ( uiInfo.Q3F_playerindex >= 0 && ( uiInfo.Q3F_playerindex < uiInfo.Q3F_playerIPcount ) ) {
@@ -5518,10 +5056,6 @@ static void UI_RunMenuScript( const char **args ) {
 			// TODO: if dumped because of cl_allowdownload problem, toggle on first (we don't have appropriate support
 			// for this yet)
 			trap_Cmd_ExecuteText( EXEC_APPEND, "reconnect\n" );
-		} else if ( Q_stricmp( name, "resetmenu" ) == 0 ) {
-#ifdef CGAME
-			CG_Q3F_MenuCancel( qfalse );
-#endif
 		} else if ( Q_stricmp( name, "openURL" ) == 0 ) {
 			const char *url;
 			if ( String_Parse( args, &url ) && url && url[0] ) {
@@ -5532,50 +5066,6 @@ static void UI_RunMenuScript( const char **args ) {
 			trap_Cvar_VariableStringBuffer( "cg_grenadePrimeSound", buffer, 1024 );
 			if ( buffer[0] ) {
 				trap_S_StartLocalSound( trap_S_RegisterSound( buffer, qfalse ), CHAN_LOCAL_SOUND );
-			}
-		} else if ( Q_stricmp( name, "setMem" ) == 0 ) {
-			int memval;
-			memval = ( int )trap_Cvar_VariableValue( "ui_memsize" );
-			if ( engine_is_ete ) {
-				switch ( memval ) {
-					case 1: // 256 - 512MB
-						trap_Cvar_Set( "com_hunkmegs", "192" );
-						break;
-					case 2: // 512MB +
-						trap_Cvar_Set( "com_hunkmegs", "256" );
-						break;
-					case 3: // Ultra
-						trap_Cvar_Set( "com_hunkmegs", "512" );
-						break;
-					default: // < 256
-						//					trap_Cvar_Set("ui_memsize", "0");
-						trap_Cvar_Set( "com_hunkmegs", "128" );
-						break;
-				}
-			} else {
-				switch ( memval ) {
-					case 1: // 256 - 512MB
-						trap_Cvar_Set( "com_hunkmegs", "192" );
-						trap_Cvar_Set( "com_zonemegs", "32" );
-						trap_Cvar_Set( "com_soundmegs", "24" );
-						break;
-					case 2: // 512MB +
-						trap_Cvar_Set( "com_hunkmegs", "256" );
-						trap_Cvar_Set( "com_zonemegs", "64" );
-						trap_Cvar_Set( "com_soundmegs", "32" );
-						break;
-					case 3: // Ultra +
-						trap_Cvar_Set( "com_hunkmegs", "512" );
-						trap_Cvar_Set( "com_zonemegs", "64" );
-						trap_Cvar_Set( "com_soundmegs", "96" );
-						break;
-					default: // < 256
-						//					trap_Cvar_Set("ui_memsize", "0");
-						trap_Cvar_Set( "com_hunkmegs", "128" );
-						trap_Cvar_Set( "com_zonemegs", "24" );
-						trap_Cvar_Set( "com_soundmegs", "24" );
-						break;
-				}
 			}
 		} else if ( Q_stricmp( name, "setNetwork" ) == 0 ) {
 			int netspeed;
@@ -6524,8 +6014,6 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 			UI_BuildPlayerList();
 		}
 		return uiInfo.myTeamCount;
-	} else if ( feederID == FEEDER_MODS ) {
-		return uiInfo.modCount;
 	} else if ( feederID == FEEDER_DEMOS ) {
 		return uiInfo.demoCount;
 	} else if ( feederID == FEEDER_BINDINGS ) {
@@ -6542,12 +6030,8 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		return configDataTable_Misc_Size;
 	} else if ( feederID == FEEDER_BIND_COMS ) {
 		return configDataTable_Coms_Size;
-	} else if ( feederID == FEEDER_CONFIGS ) {
-		return uiInfo.cfgCount;
 	} else if ( feederID == FEEDER_CLASS_CONFIGS ) {
 		return Q3F_CLASS_MAX - 1;
-	} else if ( feederID == FEEDER_SYSTEM ) {
-		return uiInfo.Q3F_CurrentSystemTable_Size;
 	} else if ( feederID == FEEDER_FAVSERVERS ) {
 		return trap_LAN_GetServerCount( AS_FAVORITES );
 	} else if ( feederID == FEEDER_CLASSINFO ) {
@@ -6612,8 +6096,6 @@ static int UI_FeederCount( float feederID, itemDef_t *item ) {
 		return uiInfo.Q3F_serverMaplistCount;
 	} else if ( feederID == FEEDER_SCOREBOARD ) {
 		return uiInfo.Q3F_scoreNum;
-	} else if ( feederID == FEEDER_GENERAL_SETTINGS ) {
-		return configDataTable_General_Size;
 	} else if ( feederID == FEEDER_HUDS ) {
 		return uiInfo.hudCount;
 	} else if ( feederID == FEEDER_HUDSVARIANT ) {
@@ -6673,14 +6155,6 @@ static configData_t *UI_FeederItemInfo( float feederID, int index, itemDef_t *it
 	if ( feederID == FEEDER_BINDINGS ) {
 		if ( index >= 0 && index < uiInfo.ETF_CurrentBindingTable_Size ) {
 			return &uiInfo.ETF_CurrentBindingTable[index];
-		}
-	} else if ( feederID == FEEDER_SYSTEM ) {
-		if ( index >= 0 && index < uiInfo.Q3F_CurrentSystemTable_Size ) {
-			return &uiInfo.Q3F_CurrentSystemTable[index];
-		}
-	} else if ( feederID == FEEDER_GENERAL_SETTINGS ) {
-		if ( index >= 0 && index < configDataTable_General_Size ) {
-			return &configDataTable_General[index];
 		}
 	} else if ( feederID == FEEDER_BIND_MOVE ) {
 		if ( index >= 0 && index < configDataTable_Move_Size ) {
@@ -6903,14 +6377,6 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 		if ( index >= 0 && index < uiInfo.myTeamCount ) {
 			return uiInfo.teamNames[index];
 		}
-	} else if ( feederID == FEEDER_MODS ) {
-		if ( index >= 0 && index < uiInfo.modCount ) {
-			if ( uiInfo.modList[index].modDescr && *uiInfo.modList[index].modDescr ) {
-				return uiInfo.modList[index].modDescr;
-			} else {
-				return uiInfo.modList[index].modName;
-			}
-		}
 	} else if ( feederID == FEEDER_CINEMATICS ) {
 		if ( index >= 0 && index < uiInfo.movieCount ) {
 			return uiInfo.movieList[index];
@@ -6926,10 +6392,6 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 	} else if ( feederID == FEEDER_HELP_CLASSES ) {
 		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
 			return bg_q3f_classlist[index + 1]->title;
-		}
-	} else if ( feederID == FEEDER_CONFIGS ) {
-		if ( index >= 0 && index < uiInfo.cfgCount ) {
-			return uiInfo.cfgList[index];
 		}
 	} else if ( feederID == FEEDER_CLASS_CONFIGS ) {
 		if ( index >= 0 && index < Q3F_CLASS_MAX - 1 ) {
@@ -7444,18 +6906,10 @@ static void UI_FeederSelection( float feederID, int index ) {
 	static char info[MAX_STRING_CHARS];
 
 	if ( feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS ) {
-		int actual, map;
+		int actual;
 
 		if ( uiInfo.mapCount <= 0 || index < 0 || index >= uiInfo.mapCount ) {
 			return;
-		}
-		map = ( feederID == FEEDER_ALLMAPS ) ? ui_currentNetMap.integer : ui_currentMap.integer;
-		if ( map < 0 || map >= uiInfo.mapCount ) {
-			map = 0;
-		}
-		if ( uiInfo.mapList[map].cinematic >= 0 ) {
-			trap_CIN_StopCinematic( uiInfo.mapList[map].cinematic );
-			uiInfo.mapList[map].cinematic = -1;
 		}
 		UI_SelectedMap( index, &actual );
 		if ( actual < 0 || actual >= uiInfo.mapCount ) {
@@ -7469,13 +6923,9 @@ static void UI_FeederSelection( float feederID, int index ) {
 		if ( feederID == FEEDER_MAPS ) {
 			ui_currentMap.integer = actual;
 			trap_Cvar_Set( "ui_currentMap", va( "%d", actual ) );
-			uiInfo.mapList[actual].cinematic = trap_CIN_PlayCinematic(
-				va( "%s.roq", uiInfo.mapList[actual].mapLoadName ), 0, 0, 0, 0, ( CIN_loop | CIN_silent ) );
 		} else {
 			ui_currentNetMap.integer = actual;
 			trap_Cvar_Set( "ui_currentNetMap", va( "%d", actual ) );
-			uiInfo.mapList[actual].cinematic = trap_CIN_PlayCinematic(
-				va( "%s.roq", uiInfo.mapList[actual].mapLoadName ), 0, 0, 0, 0, ( CIN_loop | CIN_silent ) );
 
 			UI_SetupGameIndexMulti();
 		}
@@ -7495,8 +6945,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 			UI_LoadHudPreview(); // load preview image
 		}
 	} else if ( feederID == FEEDER_SERVERS ) {
-		const char *mapName = NULL;
-
 		if ( index < 0 || index >= uiInfo.serverStatus.numDisplayServers ||
 			 uiInfo.serverStatus.displayServers[index] < 0 ) {
 			return;
@@ -7510,16 +6958,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 		} else {
 			uiInfo.serverStatus.currentServerPreview =
 				trap_R_RegisterShaderNoMip( va( "levelshots/%s", Info_ValueForKey( info, "mapname" ) ) );
-		}
-
-		if ( uiInfo.serverStatus.currentServerCinematic >= 0 ) {
-			trap_CIN_StopCinematic( uiInfo.serverStatus.currentServerCinematic );
-			uiInfo.serverStatus.currentServerCinematic = -1;
-		}
-		mapName = Info_ValueForKey( info, "mapname" );
-		if ( mapName && *mapName ) {
-			uiInfo.serverStatus.currentServerCinematic =
-				trap_CIN_PlayCinematic( va( "%s.roq", mapName ), 0, 0, 0, 0, ( CIN_loop | CIN_silent ) );
 		}
 
 		// build the player list
@@ -7540,10 +6978,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 		if ( index >= 0 && index < uiInfo.myTeamCount ) {
 			uiInfo.teamIndex = index;
 		}
-	} else if ( feederID == FEEDER_MODS ) {
-		if ( index >= 0 && index < uiInfo.modCount ) {
-			uiInfo.modIndex = index;
-		}
 	} else if ( feederID == FEEDER_CINEMATICS ) {
 		if ( index >= 0 && index < uiInfo.movieCount ) {
 			uiInfo.movieIndex = index;
@@ -7555,10 +6989,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 	} else if ( feederID == FEEDER_DEMOS ) {
 		if ( index >= 0 && index < uiInfo.demoCount ) {
 			uiInfo.demoIndex = index;
-		}
-	} else if ( feederID == FEEDER_CONFIGS ) {
-		if ( index >= 0 && index < uiInfo.cfgCount ) {
-			uiInfo.cfgIndex = index;
 		}
 	} else if ( feederID == FEEDER_BINDINGS ) {
 		if ( index >= 0 && index < uiInfo.ETF_CurrentBindingTable_Size ) {
@@ -7611,10 +7041,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 			uiInfo.Q3F_SelectedClass = index + 1;
 			trap_Cvar_Set( "ui_class_selected", va( "%d", index ) );
 		}
-	} else if ( feederID == FEEDER_SYSTEM ) {
-		if ( index >= 0 && index < uiInfo.Q3F_CurrentSystemTable_Size ) {
-			uiInfo.Q3F_CurrentSystemTable_Pos = index;
-		}
 	} else if ( feederID == FEEDER_FAVSERVERS ) {
 		if ( index >= 0 && index < trap_LAN_GetServerCount( AS_FAVORITES ) ) {
 			uiInfo.Q3F_CurrentFavServer_Pos = index;
@@ -7636,10 +7062,6 @@ static void UI_FeederSelection( float feederID, int index ) {
 	} else if ( feederID == FEEDER_SERVER_MAPLIST ) {
 		if ( index >= 0 && index < uiInfo.Q3F_serverMaplistCount ) {
 			uiInfo.Q3F_serverMaplistIndex = index;
-		}
-	} else if ( feederID == FEEDER_GENERAL_SETTINGS ) {
-		if ( index >= 0 && index < configDataTable_General_Size ) {
-			uiInfo.Q3F_GeneralSettingsTable_Pos = index;
 		}
 	} else if ( feederID == FEEDER_WEAPONS ) {
 		if ( index >= 0 && index < numGunNames ) {
@@ -7696,21 +7118,6 @@ static int UI_PlayCinematic( const char *name, float x, float y, float w, float 
 static void UI_StopCinematic( int handle ) {
 	if ( handle >= 0 ) {
 		trap_CIN_StopCinematic( handle );
-	} else {
-		handle = abs( handle );
-		if ( handle == UI_MAPCINEMATIC ) {
-			int map = ui_currentMap.integer;
-
-			if ( map >= 0 && map < uiInfo.mapCount && uiInfo.mapList[map].cinematic >= 0 ) {
-				trap_CIN_StopCinematic( uiInfo.mapList[map].cinematic );
-				uiInfo.mapList[map].cinematic = -1;
-			}
-		} else if ( handle == UI_NETMAPCINEMATIC ) {
-			if ( uiInfo.serverStatus.currentServerCinematic >= 0 ) {
-				trap_CIN_StopCinematic( uiInfo.serverStatus.currentServerCinematic );
-				uiInfo.serverStatus.currentServerCinematic = -1;
-			}
-		}
 	}
 }
 
@@ -7733,8 +7140,6 @@ void UI_Init( void ) {
 	const char *menuSet;
 	int			width;
 	// int start;
-
-	// uiInfo.inGameLoad = inGameLoad;
 
 	UI_Q3F_SetVersion();
 
@@ -7922,8 +7327,7 @@ void UI_Init( void ) {
 	uiInfo.currentCrosshair = ( ( int )trap_Cvar_VariableValue( "cg_drawCrosshair" ) % NUM_CROSSHAIRS );
 	trap_Cvar_Set( "ui_mousePitch", ( trap_Cvar_VariableValue( "m_pitch" ) >= 0 ) ? "0" : "1" );
 
-	uiInfo.serverStatus.currentServerCinematic = -1;
-	uiInfo.previewMovie						   = -1;
+	uiInfo.previewMovie = -1;
 
 	uiInfo.hudCount			 = 0;
 	uiInfo.hudVariationCount = 0;
@@ -7976,16 +7380,6 @@ void UI_MouseEvent( int dx, int dy ) {
 	}
 }
 
-void UI_LoadNonIngame( void ) {
-	const char *menuSet = UI_Cvar_VariableString( "ui_menuFiles" );
-	if ( menuSet == NULL || menuSet[0] == '\0' ) {
-		menuSet = "ui/menus.txt";
-	}
-	UI_LoadMenus( menuSet, qfalse );
-
-	uiInfo.inGameLoad = qfalse;
-}
-
 void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 	char buf[8192];
 
@@ -8013,9 +7407,6 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 				// trap_S_StartLocalSound( trap_S_RegisterSound("sound/misc/menu_background.wav", qfalse) ,
 				// CHAN_LOCAL_SOUND );
 				//				trap_S_StartBackgroundTrack("music/sm_kesselrun.wav", NULL);
-				if ( uiInfo.inGameLoad ) {
-					UI_LoadNonIngame();
-				}
 				Menus_CloseAll();
 				Menus_ActivateByName( "main" );
 
@@ -10104,7 +9495,7 @@ void HUD_DrawMapVoteName( rectDef_t *rect, float scale, vec4_t color, int textSt
 void HUD_DrawMapVoteTally( rectDef_t *rect, float scale, vec4_t color, int textStyle, int textalignment, float text_x,
 						   float text_y, fontStruct_t *font, int num ) {
 
-	if ( num >= uiInfo.mapSelectCount ) {
+	if ( num < 0 || num >= uiInfo.mapSelectCount ) {
 		return;
 	}
 
@@ -10113,31 +9504,52 @@ void HUD_DrawMapVoteTally( rectDef_t *rect, float scale, vec4_t color, int textS
 }
 
 void HUD_DrawMapVoteTallyBar( rectDef_t *rect, int num ) {
-	vec4_t hcolor;
-	float  valuefact;
+	vec4_t track = { 0.12f, 0.15f, 0.19f, 0.95f };
+	vec4_t fill;
+	float  valuefact, fillWidth;
 	int	   i, mapSelectTotal = 0;
+
+	if ( num < 0 || num >= uiInfo.mapSelectCount ) {
+		return;
+	}
+
+	UI_FillRect( rect->x, rect->y, rect->w, rect->h, track );
 
 	for ( i = 0; i < uiInfo.mapSelectCount; i++ ) {
 		mapSelectTotal += uiInfo.mapSelectTally[i];
 	}
 
-	if ( mapSelectTotal > 0 ) {
-		valuefact = ( ( float )uiInfo.mapSelectTally[num] ) / mapSelectTotal;
-	} else {
-		valuefact = 0.f;
+	if ( mapSelectTotal <= 0 ) {
+		return;
 	}
 
-	hcolor[2] = 0;
-	hcolor[3] = 0.3f;
+	valuefact = ( float )uiInfo.mapSelectTally[num] / mapSelectTotal;
+	if ( valuefact <= 0.f ) {
+		return;
+	}
+	if ( valuefact > 1.f ) {
+		valuefact = 1.f;
+	}
+
+	fill[2] = 0.f;
+	fill[3] = 0.9f;
 	if ( valuefact <= 0.5f ) {
-		hcolor[0] = 1;
-		hcolor[1] = ( valuefact * 2 );
-	} else if ( valuefact <= 1.0f ) {
-		hcolor[0] = 1 - ( ( valuefact - 0.5f ) * 2 );
-		hcolor[1] = 1;
+		fill[0] = 1.f;
+		fill[1] = valuefact * 2.f;
+	} else {
+		fill[0] = 1.f - ( ( valuefact - 0.5f ) * 2.f );
+		fill[1] = 1.f;
 	}
 
-	UI_FillRect( rect->x, rect->y, ( ( rect->w - 10 ) * valuefact ) + 10, rect->h, hcolor );
+	fillWidth = rect->w * valuefact;
+	if ( fillWidth < 2.f ) {
+		fillWidth = 2.f;
+	}
+	if ( fillWidth > rect->w ) {
+		fillWidth = rect->w;
+	}
+
+	UI_FillRect( rect->x, rect->y, fillWidth, rect->h, fill );
 }
 
 void HUD_DrawMapVoteLevelshot( rectDef_t *rect ) {
@@ -10147,7 +9559,7 @@ void HUD_DrawMapVoteLevelshot( rectDef_t *rect ) {
 	char	   buffer[64];
 	char	  *p;
 
-	if ( map < 0 || map > uiInfo.mapSelectCount ) {
+	if ( map < 0 || map >= uiInfo.mapSelectCount ) {
 	} else {
 		Q_strncpyz( buffer, uiInfo.mapSelectNames[map], 64 );
 		p = strchr( buffer, '+' );
@@ -10186,7 +9598,7 @@ void HUD_DrawVoteMapInfoBlurb( rectDef_t *rect, float scale, vec4_t color, int t
 
 	*buffer = '\0';
 
-	if ( map < 0 || map > uiInfo.mapSelectCount ) {
+	if ( map < 0 || map >= uiInfo.mapSelectCount ) {
 		return;
 	}
 
