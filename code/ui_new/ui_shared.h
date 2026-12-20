@@ -563,6 +563,7 @@ typedef struct {
 	qhandle_t lock;
 	qhandle_t pureon;
 	qhandle_t pureoff;
+	qhandle_t favstar;
 
 	qhandle_t xammo;
 } cachedAssets_t;

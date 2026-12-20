@@ -534,6 +534,7 @@ static void AssetCache( void ) {
 	uiInfo.uiDC.Assets.lock	   = trap_R_RegisterShaderNoMip( "ui/gfx/lock" );
 	uiInfo.uiDC.Assets.pureon  = trap_R_RegisterShaderNoMip( "ui/gfx/pure_on" );
 	uiInfo.uiDC.Assets.pureoff = trap_R_RegisterShaderNoMip( "ui/gfx/pure_off" );
+	uiInfo.uiDC.Assets.favstar = trap_R_RegisterShaderNoMip( "ui/gfx/fav_star" );
 
 	uiInfo.uiDC.Assets.xammo = trap_R_RegisterShaderNoMip( "ui/gfx/hud/x_ammo.tga" ); // ui\gfx\hud
 
@@ -3642,6 +3643,7 @@ static void UI_ServersSort( int column, qboolean force ) {
 
 	uiInfo.serverStatus.sortKey = column;
 	trap_Cvar_Set( "ui_browserSortKey", va( "%d", uiInfo.serverStatus.sortKey ) );
+	trap_Cvar_Set( "ui_browserSortDir", va( "%d", uiInfo.serverStatus.sortDir ? 1 : 0 ) );
 	qsort( &uiInfo.serverStatus.displayServers[0], uiInfo.serverStatus.numDisplayServers, sizeof( int ),
 		   UI_ServersQsortCompare );
 
@@ -4614,6 +4616,10 @@ static void UI_RunMenuScript( const char **args ) {
 		} else if ( Q_stricmp( name, "ClearFilters" ) == 0 ) {
 			trap_Cvar_Set( "ui_browserSearch", "" );
 			trap_Cvar_Set( "ui_browserGameIndexFilter", "" );
+			trap_Cvar_Set( "ui_browserMaxPing", "0" );
+			trap_Cvar_Set( "ui_browserPureFilter", "0" );
+			trap_Cvar_Set( "ui_browserPlayersFilter", "0" );
+			trap_Cvar_Set( "ui_browserBotsFilter", "0" );
 			trap_Cvar_Set( "ui_browserShowEmpty", "1" );
 			trap_Cvar_Set( "ui_browserShowFull", "1" );
 			trap_Cvar_Set( "ui_browserShowPasswordProtected", "1" );
@@ -4694,15 +4700,12 @@ static void UI_RunMenuScript( const char **args ) {
 		} else if ( Q_stricmp( name, "ServerSort" ) == 0 ) {
 			int sortColumn;
 			if ( Int_Parse( args, &sortColumn ) ) {
-#ifdef API_ET
-				if ( sortColumn >= 3 ) {
-					sortColumn += 1;
-				}
-#endif // API_ET
-
-				// if same column we're already sorting on then flip the direction
+				// if same column we're already sorting on then flip the direction,
+				// otherwise start the new column ascending
 				if ( sortColumn == uiInfo.serverStatus.sortKey ) {
 					uiInfo.serverStatus.sortDir = !uiInfo.serverStatus.sortDir;
+				} else {
+					uiInfo.serverStatus.sortDir = 0;
 				}
 				// make sure we sort again
 				UI_ServersSort( sortColumn, qtrue );
@@ -4750,8 +4753,10 @@ static void UI_RunMenuScript( const char **args ) {
 					} else {
 						trap_LAN_AddServer( AS_FAVORITES, hostName, addr );
 					}
+					trap_LAN_SaveCachedServers();
 					if ( ui_netSource.integer == AS_FAVORITES ) {
 						UI_BuildServerDisplayList( qtrue );
+						uiInfo.serverStatus.currentServer = 0;
 					}
 				}
 			}
@@ -4779,6 +4784,7 @@ static void UI_RunMenuScript( const char **args ) {
 					} else {
 						// successfully added
 						Com_Printf( "Added favorite server %s\n", addr );
+						trap_LAN_SaveCachedServers();
 					}
 				}
 			}
@@ -4794,9 +4800,11 @@ static void UI_RunMenuScript( const char **args ) {
 				Q_strncpyz( addr, Info_ValueForKey( buff, "addr" ), sizeof( addr ) );
 				if ( addr[0] ) {
 					trap_LAN_RemoveServer( AS_FAVORITES, addr );
+					trap_LAN_SaveCachedServers();
 					if ( ui_netSource.integer == AS_FAVORITES ) {
 						UI_BuildServerDisplayList( qtrue );
-						uiInfo.numServerPlayers = 0;
+						uiInfo.serverStatus.currentServer = 0;
+						uiInfo.numServerPlayers			  = 0;
 					}
 				}
 			}
@@ -4820,6 +4828,7 @@ static void UI_RunMenuScript( const char **args ) {
 					} else {
 						// successfully added
 						Com_Printf( "Added favorite server %s\n", addr );
+						trap_LAN_SaveCachedServers();
 					}
 				}
 			}
@@ -5161,6 +5170,7 @@ static void UI_RunMenuScript( const char **args ) {
 				Q_strncpyz( addr, Info_ValueForKey( buff, "addr" ), MAX_NAME_LENGTH );
 				if ( *addr ) {
 					trap_LAN_RemoveServer( AS_FAVORITES, addr );
+					trap_LAN_SaveCachedServers();
 				}
 			}
 		} else if ( Q_stricmp( name, "addFavServer" ) == 0 ) {
@@ -5182,6 +5192,7 @@ static void UI_RunMenuScript( const char **args ) {
 				} else {
 					// successfully added
 					Com_Printf( "Added favorite server %s\n", addr );
+					trap_LAN_SaveCachedServers();
 				}
 			}
 		} else if ( Q_stricmp( name, "restartVideo" ) == 0 ) {
@@ -5255,37 +5266,41 @@ static void UI_RunMenuScript( const char **args ) {
 
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "say_team \"%s\" \"%s\" \"%s\"\n", txt1, txt2, txt3 ) );
 		} else if ( Q_stricmp( name, "JoinSpecifiedServer" ) == 0 ) {
-			// slothy
-			// check for save-as-favourites check
-			if ( ui_addSpecifyFavorites.integer ) {
-				char sv_name[MAX_NAME_LENGTH];
-				char addr[MAX_NAME_LENGTH];
-				int	 res;
+			char addr[MAX_STRING_CHARS];
 
-				Q_strncpyz( sv_name, UI_Cvar_VariableString( "ui_favServerName" ), MAX_NAME_LENGTH );
-				if ( !strlen( sv_name ) ) {
-					Q_strncpyz( sv_name, "QuickConnect", MAX_NAME_LENGTH );
-				}
-				Q_strncpyz( addr, ui_specifyServer.string, MAX_NAME_LENGTH );
-				if ( strlen( ui_specifyPort.string ) ) {
-					Q_strcat( addr, MAX_NAME_LENGTH, ":" );
-					Q_strcat( addr, MAX_NAME_LENGTH, ui_specifyPort.string );
-				}
-				res = trap_LAN_AddServer( AS_FAVORITES, sv_name, addr );
-				if ( res == 0 ) {
-					// server already in the list
-					Com_Printf( "Favorite already in list\n" );
-				} else if ( res == -1 ) {
-					// list full
-					Com_Printf( "Favorite list full\n" );
+			if ( ui_specifyServer.string[0] ) {
+				if ( ui_specifyPort.string[0] ) {
+					Com_sprintf( addr, sizeof( addr ), "%s:%s", ui_specifyServer.string, ui_specifyPort.string );
 				} else {
-					// successfully added
-					Com_Printf( "Added favorite server %s\n", addr );
+					Q_strncpyz( addr, ui_specifyServer.string, sizeof( addr ) );
 				}
-			}
 
-			trap_Cmd_ExecuteText( EXEC_APPEND,
-								  va( "connect %s:%s\n", ui_specifyServer.string, ui_specifyPort.string ) );
+				// slothy
+				// check for save-as-favourites check
+				if ( ui_addSpecifyFavorites.integer ) {
+					char sv_name[MAX_NAME_LENGTH];
+					int	 res;
+
+					Q_strncpyz( sv_name, UI_Cvar_VariableString( "ui_favServerName" ), MAX_NAME_LENGTH );
+					if ( !strlen( sv_name ) ) {
+						Q_strncpyz( sv_name, "QuickConnect", MAX_NAME_LENGTH );
+					}
+					res = trap_LAN_AddServer( AS_FAVORITES, sv_name, addr );
+					if ( res == 0 ) {
+						// server already in the list
+						Com_Printf( "Favorite already in list\n" );
+					} else if ( res == -1 ) {
+						// list full
+						Com_Printf( "Favorite list full\n" );
+					} else {
+						// successfully added
+						Com_Printf( "Added favorite server %s\n", addr );
+						trap_LAN_SaveCachedServers();
+					}
+				}
+
+				trap_Cmd_ExecuteText( EXEC_APPEND, va( "connect %s\n", addr ) );
+			}
 		} else if ( Q_stricmp( name, "AuthorizeClient" ) == 0 ) {
 			char pass1[128], pass2[128];
 
@@ -5670,13 +5685,66 @@ static void UI_BrowserFilterTrim( char *s ) {
 	}
 }
 
+static qboolean UI_BrowserGameIndexMatches( const char *filter, const char *gameIndexStr ) {
+	const char *p	   = filter;
+	int			target = Q_atoi( gameIndexStr );
+
+	while ( p && *p ) {
+		char token[16];
+		int	 len = 0;
+
+		while ( *p == ' ' || *p == '\t' || *p == ',' || *p == ';' ) {
+			p++;
+		}
+		if ( !*p ) {
+			break;
+		}
+		while ( *p && *p != ' ' && *p != '\t' && *p != ',' && *p != ';' && len < ( int )sizeof( token ) - 1 ) {
+			token[len++] = *p++;
+		}
+		token[len] = '\0';
+		if ( len > 0 && Q_atoi( token ) == target ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void UI_UpdateBrowserStatus( void ) {
+	static char lastStatus[MAX_STRING_CHARS];
+	char		status[MAX_STRING_CHARS];
+	int			total = uiInfo.serverStatus.numDisplayServers;
+
+	if ( uiInfo.serverStatus.refreshActive ) {
+		if ( total > 0 ) {
+			Com_sprintf( status, sizeof( status ), "%d server%s listed - refreshing...", total, total == 1 ? "" : "s" );
+		} else {
+			Q_strncpyz( status, "Searching for servers...", sizeof( status ) );
+		}
+	} else if ( total > 0 ) {
+		Com_sprintf( status, sizeof( status ), "%d server%s, %d player%s", total, total == 1 ? "" : "s",
+					 uiInfo.serverStatus.numPlayersOnServers, uiInfo.serverStatus.numPlayersOnServers == 1 ? "" : "s" );
+	} else if ( ui_netSource.integer == AS_FAVORITES && trap_LAN_GetServerCount( AS_FAVORITES ) <= 0 ) {
+		Q_strncpyz( status, "No favorite servers yet - use +FAV or click FAV to add one", sizeof( status ) );
+	} else if ( trap_LAN_GetServerCount( ui_netSource.integer ) > 0 ) {
+		Q_strncpyz( status, "No servers match the current filters", sizeof( status ) );
+	} else {
+		Q_strncpyz( status, "No servers found", sizeof( status ) );
+	}
+
+	if ( Q_stricmp( status, lastStatus ) != 0 ) {
+		Q_strncpyz( lastStatus, status, sizeof( lastStatus ) );
+		trap_Cvar_Set( "ui_browserStatus", status );
+	}
+}
+
 /*
 ==================
 UI_BuildServerDisplayList
 ==================
 */
 static void UI_BuildServerDisplayList( qboolean force ) {
-	int i, count, clients, maxClients, ping /*, game*/, len, visible, passw, punkbuster;
+	int i, count, clients, maxClients, ping /*, game*/, len, visible, passw, punkbuster, bots, humans, pure;
 #ifdef API_ET
 //	int punkbuster, antilag;
 #endif // API_ET
@@ -5736,6 +5804,7 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 		uiInfo.serverStatus.numTotalPlayers		   = 0;
 		uiInfo.serverStatus.nextDisplayRefresh	   = uiInfo.uiDC.realTime + 500;
 		uiInfo.serverStatus.currentServerPreview   = 0;
+		UI_UpdateBrowserStatus();
 		return;
 	}
 
@@ -5743,6 +5812,10 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 	trap_Cvar_Update( &ui_browserShowFull );
 	trap_Cvar_Update( &ui_browserShowPasswordProtected );
 	trap_Cvar_Update( &ui_browserShowVersion );
+	trap_Cvar_Update( &ui_browserMaxPing );
+	trap_Cvar_Update( &ui_browserPureFilter );
+	trap_Cvar_Update( &ui_browserPlayersFilter );
+	trap_Cvar_Update( &ui_browserBotsFilter );
 
 	if ( !uiInfo.serverStatus.numDisplayServers ) {
 		uiInfo.serverStatus.currentServerPreview = 0;
@@ -5797,27 +5870,61 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 			clients = Q_atoi( Info_ValueForKey( info, "clients" ) );
 			uiInfo.serverStatus.numTotalPlayers += clients;
 
-			if ( ui_browserShowEmpty.integer == 0 ) {
-				if ( clients == 0 ) {
-					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
-					continue;
-				}
+			bots = Q_atoi( Info_ValueForKey( info, "balancedteams" ) );
+			if ( bots < 0 ) {
+				bots = 0;
+			}
+			if ( bots > clients ) {
+				bots = clients;
+			}
+			humans = clients - bots;
+
+			if ( ui_browserMaxPing.integer > 0 && ( ping <= 0 || ping >= ui_browserMaxPing.integer ) ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
 			}
 
-			if ( ui_browserShowFull.integer == 0 ) {
-				if ( clients >= maxClients ) {
-					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
-					continue;
-				}
+			if ( ui_browserPlayersFilter.integer == 1 && clients == 0 ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+			if ( ui_browserPlayersFilter.integer == 2 && clients >= maxClients ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+			if ( ui_browserPlayersFilter.integer == 3 && humans <= 0 ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+			if ( ui_browserBotsFilter.integer == 1 && bots <= 0 ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+			if ( ui_browserBotsFilter.integer == 2 && bots > 0 ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
 			}
 
-			if ( ui_browserShowPasswordProtected.integer == 0 ) {
-				passw = Q_atoi( Info_ValueForKey( info, "needpass" ) );
-				if ( passw && !ui_browserShowPasswordProtected.integer ) {
-					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
-					continue;
-				}
+			passw = Q_atoi( Info_ValueForKey( info, "needpass" ) );
+			if ( ui_browserShowPasswordProtected.integer == 0 && passw ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
 			}
+			if ( ui_browserShowPasswordProtected.integer == 2 && !passw ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+
+			pure = Q_atoi( Info_ValueForKey( info, "maxlives" ) ) != 0;
+			if ( ui_browserPureFilter.integer == 1 && !pure ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+			if ( ui_browserPureFilter.integer == 2 && pure ) {
+				trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
+				continue;
+			}
+
 			//
 			if ( ui_browserShowVersion.integer == 0 ) {
 				const char *ver = UI_ServerETFCompat( info ); // compatibility epoch
@@ -5841,9 +5948,9 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 			}
 
 			if ( gameIndexFilter[0] ) {
-				const char *gameIndexStr = Info_ValueForKey( info, "g_gameindex" );
+				const char *gameIndexStr = Info_ValueForKey( info, "g_antilag" );
 
-				if ( !Q_stristr( gameIndexStr, gameIndexFilter ) ) {
+				if ( !UI_BrowserGameIndexMatches( gameIndexFilter, gameIndexStr ) ) {
 					trap_LAN_MarkServerVisible( ui_netSource.integer, i, qfalse );
 					continue;
 				}
@@ -5884,6 +5991,7 @@ static void UI_BuildServerDisplayList( qboolean force ) {
 		UI_StopServerRefresh();
 		uiInfo.serverStatus.nextDisplayRefresh = 0;
 	}
+	UI_UpdateBrowserStatus();
 }
 
 typedef struct {
@@ -6671,7 +6779,11 @@ static const char *UI_FeederItemText( float feederID, int index, int column, qha
 					char addr[MAX_STRING_CHARS];
 					trap_LAN_GetServerAddressString( ui_netSource.integer, uiInfo.serverStatus.displayServers[index],
 													 addr, sizeof( addr ) );
-					return UI_IsFavoriteAddress( addr ) ? "*" : "";
+					if ( UI_IsFavoriteAddress( addr ) ) {
+						*handle = uiInfo.uiDC.Assets.favstar;
+						return NULL;
+					}
+					return "";
 				}
 				case SORT_PASSWORDED:
 					if ( Q_atoi( Info_ValueForKey( info, "needpass" ) ) != 0 ) {
@@ -7772,6 +7884,14 @@ void UI_Init( void ) {
 
 	trap_LAN_LoadCachedServers();
 
+	// Restore the saved server browser sort state. ServerSort passes the ETe
+	// engine sort keys directly (SORT_HOST..SORT_PING, with SORT_GAME = 3).
+	uiInfo.serverStatus.sortKey = ui_browserSortKey.integer;
+	if ( uiInfo.serverStatus.sortKey < 0 || uiInfo.serverStatus.sortKey > 4 ) {
+		uiInfo.serverStatus.sortKey = 0;
+	}
+	uiInfo.serverStatus.sortDir = ui_browserSortDir.integer ? 1 : 0;
+
 	// sets defaults for ui temp cvars
 	// uiInfo.effectsColor = gamecodetoui[(int)trap_Cvar_VariableValue("color")-1];
 	uiInfo.currentCrosshair = ( ( int )trap_Cvar_VariableValue( "cg_drawCrosshair" ) % NUM_CROSSHAIRS );
@@ -8435,6 +8555,7 @@ static void UI_StopServerRefresh( void ) {
 					count - uiInfo.serverStatus.numDisplayServers );
 #endif
 	}
+	UI_UpdateBrowserStatus();
 }
 
 /*
@@ -8525,6 +8646,7 @@ static void UI_StartServerRefresh( qboolean full ) {
 	uiInfo.serverStatus.numDisplayServers	   = 0;
 	uiInfo.serverStatus.numPlayersOnServers	   = 0;
 	uiInfo.serverStatus.numTotalPlayers		   = 0;
+	UI_UpdateBrowserStatus();
 	// mark all servers as visible so we store ping updates for them
 	trap_LAN_MarkServerVisible( ui_netSource.integer, -1, qtrue );
 	// reset all the pings
@@ -8543,6 +8665,64 @@ static void UI_StartServerRefresh( qboolean full ) {
 	}
 }
 
+// Blurb files are ASCII and the font renderer is byte-oriented with no UTF-8
+// support. Strip a leading BOM and keep only printable ASCII so stray legacy
+// bytes never reach the glyph tables.
+static void UI_CleanBlurbText( char *text ) {
+	unsigned char *src;
+	unsigned char *dst;
+
+	if ( !text ) {
+		return;
+	}
+
+	src = ( unsigned char * )text;
+	dst = src;
+
+	while ( src[0] == 0xEF && src[1] == 0xBB && src[2] == 0xBF ) {
+		src += 3;
+	}
+
+	while ( *src ) {
+		unsigned char c = *src++;
+
+		if ( c < 0x20 ) {
+			if ( c == '\n' || c == '\r' || c == '\t' ) {
+				*dst++ = c;
+			}
+			continue;
+		}
+		if ( c < 0x7F ) {
+			*dst++ = c;
+			continue;
+		}
+		if ( c == 0x7F ) {
+			continue;
+		}
+
+		// Legacy Windows-1252 punctuation present in old blurbs (e.g. 0x92
+		// right single quote in etf_pak0).
+		switch ( c ) {
+			case 0x91:
+			case 0x92:
+				*dst++ = '\'';
+				break;
+			case 0x93:
+			case 0x94:
+				*dst++ = '"';
+				break;
+			case 0x96:
+			case 0x97:
+				*dst++ = '-';
+				break;
+			default:
+				*dst++ = '?';
+				break;
+		}
+	}
+	*dst = '\0';
+}
+
 int HUD_WrapText( char *instr, float scale, fontStruct_t *font, float w, int size ) {
 	static char buffer[MAX_BLURB_TEXT + 1];
 	static char wrapped[MAX_BLURB_TEXT * 2 + 2];
@@ -8559,6 +8739,7 @@ int HUD_WrapText( char *instr, float scale, fontStruct_t *font, float w, int siz
 	}
 	memcpy( buffer, instr, len );
 	buffer[len] = '\0';
+	UI_CleanBlurbText( buffer );
 
 	out		  = wrapped;
 	outEnd	  = wrapped + sizeof( wrapped ) - 1;
@@ -8665,11 +8846,15 @@ void UI_SetupWeapQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	Com_sprintf( filename, 256, "%s/%s.cfg", WEAPONSHOTDIR, weapfname );
 
 	len = uiInfo.uiDC.openFile( filename, &f, FS_READ );
-	if ( len >= MAX_BLURB_TEXT ) {
-		len = MAX_BLURB_TEXT - 1;
+	if ( len > 0 ) {
+		if ( len >= MAX_BLURB_TEXT ) {
+			len = MAX_BLURB_TEXT - 1;
+		}
+		uiInfo.uiDC.fRead( uiInfo.Q3F_blurb_buffer, len, f );
+		uiInfo.uiDC.closeFile( f );
+	} else {
+		len = 0;
 	}
-	uiInfo.uiDC.fRead( uiInfo.Q3F_blurb_buffer, len, f );
-	uiInfo.uiDC.closeFile( f );
 	uiInfo.Q3F_blurb_buffer[len] = 0;
 
 	uiInfo.ETF_current_weapQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
@@ -8692,11 +8877,15 @@ void UI_SetupHudQuoteBuffer( float scale, fontStruct_t *font, float w ) {
 	Com_sprintf( filename, 256, "%s/%s/%s.cfg", HUDINFODIR, uiInfo.uiDC.curHud, uiInfo.uiDC.curHudVariant );
 
 	len = uiInfo.uiDC.openFile( filename, &f, FS_READ );
-	if ( len >= MAX_BLURB_TEXT ) {
-		len = MAX_BLURB_TEXT - 1;
+	if ( len > 0 ) {
+		if ( len >= MAX_BLURB_TEXT ) {
+			len = MAX_BLURB_TEXT - 1;
+		}
+		uiInfo.uiDC.fRead( uiInfo.Q3F_blurb_buffer, len, f );
+		uiInfo.uiDC.closeFile( f );
+	} else {
+		len = 0;
 	}
-	uiInfo.uiDC.fRead( uiInfo.Q3F_blurb_buffer, len, f );
-	uiInfo.uiDC.closeFile( f );
 	uiInfo.Q3F_blurb_buffer[len] = 0;
 
 	uiInfo.ETF_current_hudQuote_lines = HUD_WrapText( uiInfo.Q3F_blurb_buffer, scale, font, w, MAX_BLURB_TEXT );
@@ -8822,6 +9011,7 @@ int HUD_LoadData( const char *filename, const char **buffer, int buffersize ) {
 		}
 		trap_FS_Read( buf[0], length, fh );
 		buf[0][length] = '\0';
+		UI_CleanBlurbText( buf[0] );
 
 		for ( p = buf[0], p2 = buf[1]; *p; p++ ) {
 			if ( *p != '\r' ) {

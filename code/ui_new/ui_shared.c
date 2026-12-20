@@ -6181,6 +6181,7 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 		vec4_t headerBg;
 		vec4_t separator;
 		int	   activeSortKey = -9999;
+		int	   activeSortDir = 0;
 		int	   j;
 
 		headerBg[0] = item->window.foreColor[0];
@@ -6191,6 +6192,7 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 
 		if ( listPtr->columnSortCvar && listPtr->columnSortCvar[0] ) {
 			activeSortKey = ( int )DC->getCVarValue( listPtr->columnSortCvar );
+			activeSortDir = ( int )DC->getCVarValue( "ui_browserSortDir" );
 		}
 
 		for ( j = 0; j < listPtr->numColumns && j < MAX_LB_COLUMNS; j++ ) {
@@ -6199,6 +6201,7 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 			qboolean	active, hovered;
 			vec4_t		textColor;
 			float		tx;
+			float		titleWidth;
 			int			titleChars;
 
 			if ( !title || !title[0] || cols[j].width <= 0 ) {
@@ -6228,14 +6231,38 @@ void Item_ListBox_Paint( itemDef_t *item ) {
 				textColor[1] *= 0.72f;
 				textColor[2] *= 0.72f;
 			}
-			titleChars = Item_ListBox_FitTextChars( item, title, item->textscale * 0.75f,
-													cols[j].maxChars > 0 ? cols[j].maxChars : 16, cols[j].width - 2.f,
-													parentfont );
+			titleWidth = cols[j].width - 2.f;
+			if ( active ) {
+				titleWidth -= 9.f;
+			}
+			if ( titleWidth < 4.f ) {
+				titleWidth = 4.f;
+			}
+			titleChars =
+				Item_ListBox_FitTextChars( item, title, item->textscale * 0.75f,
+										   cols[j].maxChars > 0 ? cols[j].maxChars : 16, titleWidth, parentfont );
 			if ( titleChars > 0 ) {
 				DC->drawText( tx, item->window.rect.y + headerH - 4.f, item->textscale * 0.75f, textColor, title, 0,
 							  titleChars, item->textStyle, parentfont, ITEM_ALIGN_LEFT );
 			}
 			if ( active ) {
+				float arrowX = tx;
+				float arrowY = item->window.rect.y + ( headerH - 6.f ) * 0.5f;
+				int	  k;
+
+				if ( titleChars > 0 && DC->textWidth ) {
+					arrowX += DC->textWidth( title, item->textscale * 0.75f, titleChars, parentfont ) + 4.f;
+				}
+				if ( arrowX + 7.f > tx + cols[j].width - 1.f ) {
+					arrowX = tx + cols[j].width - 8.f;
+				}
+				if ( arrowX < tx ) {
+					arrowX = tx;
+				}
+				for ( k = 0; k < 4; k++ ) {
+					float rowW = activeSortDir ? ( 7.f - 2.f * k ) : ( 1.f + 2.f * k );
+					DC->fillRect( arrowX + ( 7.f - rowW ) * 0.5f, arrowY + k * 1.5f, rowW, 1.5f, parent->focusColor );
+				}
 				DC->fillRect( tx, item->window.rect.y + headerH - 2.f, ( float )cols[j].width, 2.f,
 							  parent->focusColor );
 			}
