@@ -88,8 +88,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // RR2DO2
 
 // Slothy
-#define WINDOW_TEXTASINT   0x10000000
-#define WINDOW_TEXTASFLOAT 0x20000000
+#define WINDOW_TEXTASINT	 0x10000000
+#define WINDOW_TEXTASFLOAT	 0x20000000
+#define WINDOW_NOSLIDERVALUE 0x40000000
 
 #define CLASS_RECON		   0x00000001
 #define CLASS_SNIPER	   0x00000002
@@ -419,6 +420,8 @@ typedef struct itemDef_s {
 	const char	   *enableCvar;		  // enable or disable based on value, this can contain a list
 	const char	   *showCvarScript;	  // show or hide based on value, this can contain a list
 	const char	   *showCvarTest;	  // associated cvar for show/hide actions
+	const char	   *showCvarIfScript; // additional show condition, this can contain a list
+	const char	   *showCvarIfTest;	  // associated cvar for additional show condition
 	const char	   *pendingCvarTest;  // temp storage while parsing cvarTest/condition pairs
 	const char	   *disableEmptyCvar; // disable while this cvar's string is empty
 	int				cvarFlags;		  // enable/disable actions to take based on cvars

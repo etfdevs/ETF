@@ -136,6 +136,7 @@ configData_t configDataTable_Shoot[] = {
 	{ "Reload Weapon", "+reload", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Next Weapon", "weapnext", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Previous Weapon", "weapprev", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Last Weapon", "lastweapon", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Prime Grenade 1", "primeone", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Prime Grenade 2", "primetwo", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Throw Grenade", "throwgren", -1, -1, -1, CONFIG_TYPE_BIND },
@@ -179,13 +180,12 @@ configData_t configDataTable_Misc[] = {
 	{ "Change Team", "changeteam", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Zoom", "+newzoom", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Discard Ammo", "discard", -1, -1, -1, CONFIG_TYPE_BIND },
+	{ "Drop Ammo Menu", "dropammo menu", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Get Flaginfo", "flaginfo", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Drop Flag", "dropflag", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Scores (toggle)", "+scores", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Scores (hold)", "+alias score", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Inventory", "inventory", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Console", "toggleconsole", -1, -1, -1, CONFIG_TYPE_BIND },
-	{ "Toggle Game Menu", "togglemenu", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Ready Up", "ready", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Unready", "unready", -1, -1, -1, CONFIG_TYPE_BIND },
 	{ "Screenshot (TGA)", "screenshot_etf", -1, -1, -1, CONFIG_TYPE_BIND },
@@ -4001,19 +4001,32 @@ static void UI_ETFReadSystemSettings( void ) {
 	trap_Cvar_Set( "ui_r_modeFullscreen", buf );
 	trap_Cvar_SetValue( "ui_r_colorbits", trap_Cvar_VariableValue( "r_colorbits" ) );
 	trap_Cvar_SetValue( "ui_r_depthbits", trap_Cvar_VariableValue( "r_depthbits" ) );
+	trap_Cvar_SetValue( "ui_r_stencilbits", trap_Cvar_VariableValue( "r_stencilbits" ) );
 	trap_Cvar_SetValue( "ui_r_fullscreen", trap_Cvar_VariableValue( "r_fullscreen" ) );
 	trap_Cvar_SetValue( "ui_r_lodbias", trap_Cvar_VariableValue( "r_lodbias" ) );
 	trap_Cvar_SetValue( "ui_r_subdivisions", trap_Cvar_VariableValue( "r_subdivisions" ) );
 	trap_Cvar_SetValue( "ui_r_picmip", ( int )trap_Cvar_VariableValue( "r_picmip" ) );
+	trap_Cvar_SetValue( "ui_r_overBrightBits", trap_Cvar_VariableValue( "r_overBrightBits" ) );
+	trap_Cvar_SetValue( "ui_r_mapOverBrightBits", trap_Cvar_VariableValue( "r_mapOverBrightBits" ) );
+	trap_Cvar_SetValue( "ui_r_simpleMipMaps", trap_Cvar_VariableValue( "r_simpleMipMaps" ) );
 	trap_Cvar_SetValue( "ui_r_texturebits", trap_Cvar_VariableValue( "r_texturebits" ) );
 	trap_Cvar_SetValue( "ui_r_ext_compressed_textures", trap_Cvar_VariableValue( "r_ext_compressed_textures" ) );
+	trap_Cvar_SetValue( "ui_r_detailtextures", trap_Cvar_VariableValue( "r_detailtextures" ) );
+	trap_Cvar_SetValue( "ui_r_ext_texture_filter_anisotropic",
+						trap_Cvar_VariableValue( "r_ext_texture_filter_anisotropic" ) );
+	trap_Cvar_SetValue( "ui_r_ext_max_anisotropy", trap_Cvar_VariableValue( "r_ext_max_anisotropy" ) );
 	trap_Cvar_SetValue( "ui_r_gamma", trap_Cvar_VariableValue( "r_gamma" ) );
 	trap_Cvar_SetValue( "ui_cg_viewsize", trap_Cvar_VariableValue( "cg_viewsize" ) );
 	trap_Cvar_SetValue( "ui_r_ignorehwgamma", trap_Cvar_VariableValue( "r_ignorehwgamma" ) );
-	trap_Cvar_SetValue( "ui_cl_maxfps", trap_Cvar_VariableValue( "cl_maxfps" ) );
-	trap_Cvar_SetValue( "ui_com_hunkmegs", trap_Cvar_VariableValue( "com_hunkmegs" ) );
+	trap_Cvar_SetValue( "ui_r_customaspect", trap_Cvar_VariableValue( "r_customAspect" ) );
 	trap_Cvar_SetValue( "ui_r_customwidth", trap_Cvar_VariableValue( "r_customwidth" ) );
 	trap_Cvar_SetValue( "ui_r_customheight", trap_Cvar_VariableValue( "r_customheight" ) );
+	trap_Cvar_SetValue( "ui_r_displayRefresh", trap_Cvar_VariableValue( "r_displayRefresh" ) );
+	trap_Cvar_SetValue( "ui_r_swapInterval", trap_Cvar_VariableValue( "r_swapInterval" ) );
+	trap_Cvar_SetValue( "ui_cg_shadows", trap_Cvar_VariableValue( "cg_shadows" ) );
+	trap_Cvar_SetValue( "ui_r_dynamiclight", trap_Cvar_VariableValue( "r_dynamiclight" ) );
+	trap_Cvar_SetValue( "ui_cl_maxfps", trap_Cvar_VariableValue( "cl_maxfps" ) );
+	trap_Cvar_SetValue( "ui_com_hunkmegs", trap_Cvar_VariableValue( "com_hunkmegs" ) );
 
 	trap_Cvar_VariableStringBuffer( "r_textureMode", buf, sizeof( buf ) );
 	trap_Cvar_Set( "ui_r_textureMode", buf );
@@ -4025,25 +4038,24 @@ static void UI_ETFReadSystemSettings( void ) {
 			presentBits = 24;
 		}
 		trap_Cvar_SetValue( "ui_r_noborder", trap_Cvar_VariableValue( "r_noborder" ) );
-		trap_Cvar_SetValue( "ui_r_customaspect", trap_Cvar_VariableValue( "r_customAspect" ) );
-		trap_Cvar_SetValue( "ui_r_displayRefresh", trap_Cvar_VariableValue( "r_displayRefresh" ) );
-		trap_Cvar_SetValue( "ui_r_swapInterval", trap_Cvar_VariableValue( "r_swapInterval" ) );
 		trap_Cvar_VariableStringBuffer( "cl_renderer", buf, sizeof( buf ) );
 		trap_Cvar_Set( "ui_cl_renderer", buf );
-		trap_Cvar_SetValue( "ui_r_stencilbits", trap_Cvar_VariableValue( "r_stencilbits" ) );
 		trap_Cvar_SetValue( "ui_r_dither", trap_Cvar_VariableValue( "r_dither" ) );
 		trap_Cvar_SetValue( "ui_r_presentBits", presentBits );
 		trap_Cvar_SetValue( "ui_r_fbo", trap_Cvar_VariableValue( "r_fbo" ) );
-		trap_Cvar_SetValue( "ui_r_detailtextures", trap_Cvar_VariableValue( "r_detailtextures" ) );
-		trap_Cvar_SetValue( "ui_r_ext_texture_filter_anisotropic",
-							trap_Cvar_VariableValue( "r_ext_texture_filter_anisotropic" ) );
-		trap_Cvar_SetValue( "ui_r_ext_max_anisotropy", trap_Cvar_VariableValue( "r_ext_max_anisotropy" ) );
 		trap_Cvar_SetValue( "ui_r_ext_multisample", trap_Cvar_VariableValue( "r_ext_multisample" ) );
 		trap_Cvar_SetValue( "ui_r_ext_supersample", trap_Cvar_VariableValue( "r_ext_supersample" ) );
 		trap_Cvar_SetValue( "ui_r_vbo", trap_Cvar_VariableValue( "r_vbo" ) );
 		trap_Cvar_SetValue( "ui_r_dlightMode", trap_Cvar_VariableValue( "r_dlightMode" ) );
-		trap_Cvar_SetValue( "ui_cg_shadows", trap_Cvar_VariableValue( "cg_shadows" ) );
+		trap_Cvar_SetValue( "ui_r_dlightScale", trap_Cvar_VariableValue( "r_dlightScale" ) );
+		trap_Cvar_SetValue( "ui_r_dlightIntensity", trap_Cvar_VariableValue( "r_dlightIntensity" ) );
+		trap_Cvar_SetValue( "ui_r_dlightMaxIntensity", trap_Cvar_VariableValue( "r_dlightMaxIntensity" ) );
+		trap_Cvar_SetValue( "ui_r_dlightSaturation", trap_Cvar_VariableValue( "r_dlightSaturation" ) );
 		trap_Cvar_SetValue( "ui_r_bloom", trap_Cvar_VariableValue( "r_bloom" ) );
+		trap_Cvar_SetValue( "ui_r_bloomThreshold", trap_Cvar_VariableValue( "r_bloom_threshold" ) );
+		trap_Cvar_SetValue( "ui_r_bloomIntensity", trap_Cvar_VariableValue( "r_bloom_intensity" ) );
+		trap_Cvar_SetValue( "ui_r_bloomSaturation", trap_Cvar_VariableValue( "r_bloom_saturation" ) );
+		trap_Cvar_SetValue( "ui_r_drawSun", trap_Cvar_VariableValue( "r_drawSun" ) );
 		trap_Cvar_SetValue( "ui_r_hdr", trap_Cvar_VariableValue( "r_hdr" ) );
 		trap_Cvar_SetValue( "ui_r_greyscale", trap_Cvar_VariableValue( "r_greyscale" ) );
 		trap_Cvar_SetValue( "ui_r_renderScale", trap_Cvar_VariableValue( "r_renderScale" ) );
@@ -4073,44 +4085,56 @@ static void UI_ETFApplySystemSettings( void ) {
 	trap_Cvar_Set( "r_modeFullscreen", buf );
 	trap_Cvar_SetValue( "r_colorbits", trap_Cvar_VariableValue( "ui_r_colorbits" ) );
 	trap_Cvar_SetValue( "r_depthbits", trap_Cvar_VariableValue( "ui_r_depthbits" ) );
+	trap_Cvar_SetValue( "r_stencilbits", trap_Cvar_VariableValue( "ui_r_stencilbits" ) );
 	trap_Cvar_SetValue( "r_fullscreen", trap_Cvar_VariableValue( "ui_r_fullscreen" ) );
 	trap_Cvar_SetValue( "r_lodbias", trap_Cvar_VariableValue( "ui_r_lodbias" ) );
 	trap_Cvar_SetValue( "r_subdivisions", trap_Cvar_VariableValue( "ui_r_subdivisions" ) );
 	trap_Cvar_SetValue( "r_picmip", trap_Cvar_VariableValue( "ui_r_picmip" ) );
+	trap_Cvar_SetValue( "r_overBrightBits", trap_Cvar_VariableValue( "ui_r_overBrightBits" ) );
+	trap_Cvar_SetValue( "r_mapOverBrightBits", trap_Cvar_VariableValue( "ui_r_mapOverBrightBits" ) );
+	trap_Cvar_SetValue( "r_simpleMipMaps", trap_Cvar_VariableValue( "ui_r_simpleMipMaps" ) );
 	trap_Cvar_SetValue( "r_texturebits", trap_Cvar_VariableValue( "ui_r_texturebits" ) );
 	trap_Cvar_SetValue( "r_ext_compressed_textures", trap_Cvar_VariableValue( "ui_r_ext_compressed_textures" ) );
+	trap_Cvar_SetValue( "r_detailtextures", trap_Cvar_VariableValue( "ui_r_detailtextures" ) );
+	trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic",
+						trap_Cvar_VariableValue( "ui_r_ext_texture_filter_anisotropic" ) );
+	trap_Cvar_SetValue( "r_ext_max_anisotropy", trap_Cvar_VariableValue( "ui_r_ext_max_anisotropy" ) );
 	trap_Cvar_SetValue( "r_gamma", trap_Cvar_VariableValue( "ui_r_gamma" ) );
 	trap_Cvar_SetValue( "cg_viewsize", trap_Cvar_VariableValue( "ui_cg_viewsize" ) );
 	trap_Cvar_SetValue( "r_ignorehwgamma", trap_Cvar_VariableValue( "ui_r_ignorehwgamma" ) );
-	trap_Cvar_SetValue( "cl_maxfps", trap_Cvar_VariableValue( "ui_cl_maxfps" ) );
-	trap_Cvar_SetValue( "com_hunkmegs", trap_Cvar_VariableValue( "ui_com_hunkmegs" ) );
+	trap_Cvar_SetValue( "r_customAspect", trap_Cvar_VariableValue( "ui_r_customaspect" ) );
 	trap_Cvar_SetValue( "r_customwidth", trap_Cvar_VariableValue( "ui_r_customwidth" ) );
 	trap_Cvar_SetValue( "r_customheight", trap_Cvar_VariableValue( "ui_r_customheight" ) );
+	trap_Cvar_SetValue( "r_displayRefresh", trap_Cvar_VariableValue( "ui_r_displayRefresh" ) );
+	trap_Cvar_SetValue( "r_swapInterval", trap_Cvar_VariableValue( "ui_r_swapInterval" ) );
+	trap_Cvar_SetValue( "cg_shadows", trap_Cvar_VariableValue( "ui_cg_shadows" ) );
+	trap_Cvar_SetValue( "r_dynamiclight", trap_Cvar_VariableValue( "ui_r_dynamiclight" ) );
+	trap_Cvar_SetValue( "cl_maxfps", trap_Cvar_VariableValue( "ui_cl_maxfps" ) );
+	trap_Cvar_SetValue( "com_hunkmegs", trap_Cvar_VariableValue( "ui_com_hunkmegs" ) );
 
 	trap_Cvar_VariableStringBuffer( "ui_r_textureMode", buf, sizeof( buf ) );
 	trap_Cvar_Set( "r_textureMode", buf );
 
 	if ( engine_is_ete ) {
 		trap_Cvar_SetValue( "r_noborder", trap_Cvar_VariableValue( "ui_r_noborder" ) );
-		trap_Cvar_SetValue( "r_customAspect", trap_Cvar_VariableValue( "ui_r_customaspect" ) );
-		trap_Cvar_SetValue( "r_displayRefresh", trap_Cvar_VariableValue( "ui_r_displayRefresh" ) );
-		trap_Cvar_SetValue( "r_swapInterval", trap_Cvar_VariableValue( "ui_r_swapInterval" ) );
 		trap_Cvar_VariableStringBuffer( "ui_cl_renderer", buf, sizeof( buf ) );
 		trap_Cvar_Set( "cl_renderer", buf );
-		trap_Cvar_SetValue( "r_stencilbits", trap_Cvar_VariableValue( "ui_r_stencilbits" ) );
 		trap_Cvar_SetValue( "r_dither", trap_Cvar_VariableValue( "ui_r_dither" ) );
 		trap_Cvar_SetValue( "r_presentBits", trap_Cvar_VariableValue( "ui_r_presentBits" ) );
 		trap_Cvar_SetValue( "r_fbo", trap_Cvar_VariableValue( "ui_r_fbo" ) );
-		trap_Cvar_SetValue( "r_detailtextures", trap_Cvar_VariableValue( "ui_r_detailtextures" ) );
-		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic",
-							trap_Cvar_VariableValue( "ui_r_ext_texture_filter_anisotropic" ) );
-		trap_Cvar_SetValue( "r_ext_max_anisotropy", trap_Cvar_VariableValue( "ui_r_ext_max_anisotropy" ) );
 		trap_Cvar_SetValue( "r_ext_multisample", trap_Cvar_VariableValue( "ui_r_ext_multisample" ) );
 		trap_Cvar_SetValue( "r_ext_supersample", trap_Cvar_VariableValue( "ui_r_ext_supersample" ) );
 		trap_Cvar_SetValue( "r_vbo", trap_Cvar_VariableValue( "ui_r_vbo" ) );
 		trap_Cvar_SetValue( "r_dlightMode", trap_Cvar_VariableValue( "ui_r_dlightMode" ) );
-		trap_Cvar_SetValue( "cg_shadows", trap_Cvar_VariableValue( "ui_cg_shadows" ) );
+		trap_Cvar_SetValue( "r_dlightScale", trap_Cvar_VariableValue( "ui_r_dlightScale" ) );
+		trap_Cvar_SetValue( "r_dlightIntensity", trap_Cvar_VariableValue( "ui_r_dlightIntensity" ) );
+		trap_Cvar_SetValue( "r_dlightMaxIntensity", trap_Cvar_VariableValue( "ui_r_dlightMaxIntensity" ) );
+		trap_Cvar_SetValue( "r_dlightSaturation", trap_Cvar_VariableValue( "ui_r_dlightSaturation" ) );
 		trap_Cvar_SetValue( "r_bloom", trap_Cvar_VariableValue( "ui_r_bloom" ) );
+		trap_Cvar_SetValue( "r_bloom_threshold", trap_Cvar_VariableValue( "ui_r_bloomThreshold" ) );
+		trap_Cvar_SetValue( "r_bloom_intensity", trap_Cvar_VariableValue( "ui_r_bloomIntensity" ) );
+		trap_Cvar_SetValue( "r_bloom_saturation", trap_Cvar_VariableValue( "ui_r_bloomSaturation" ) );
+		trap_Cvar_SetValue( "r_drawSun", trap_Cvar_VariableValue( "ui_r_drawSun" ) );
 		trap_Cvar_SetValue( "r_hdr", trap_Cvar_VariableValue( "ui_r_hdr" ) );
 		trap_Cvar_SetValue( "r_greyscale", trap_Cvar_VariableValue( "ui_r_greyscale" ) );
 		trap_Cvar_SetValue( "r_renderScale", trap_Cvar_VariableValue( "ui_r_renderScale" ) );

@@ -642,8 +642,8 @@ const char *String_Alloc( const char *p ) {
 		strPoolIndex += len + 1;
 
 		str	 = strHandle[hash];
-		last = str;
-		while ( str && str->next ) {
+		last = NULL;
+		while ( str ) {
 			last = str;
 			str	 = str->next;
 		}
@@ -2861,15 +2861,48 @@ void Item_RunScript( itemDef_t *item, const char *s ) {
 	}
 }
 
-qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
+static qboolean Item_CheckCvarList( const char *scriptText, const char *testCvar, int flags, int flag ) {
 	char		script[4096];
 	const char *p;
-	const char *scriptText = NULL;
-	const char *testCvar   = NULL;
-	int			flags	   = 0;
+	char		buff[1024];
+
+	if ( !( scriptText && *scriptText && testCvar && *testCvar ) ) {
+		return qtrue;
+	}
 
 	memset( script, 0, sizeof( script ) );
+	DC->getCVarString( testCvar, buff, sizeof( buff ) );
+	Q_strcat( script, sizeof( script ), scriptText );
 
+	p = script;
+	while ( 1 ) {
+		const char *val = NULL;
+
+		// expect value then ; or NULL, NULL ends list
+		if ( !String_Parse( &p, &val ) ) {
+			return ( flags & flag ) ? qfalse : qtrue;
+		}
+
+		if ( val[0] == ';' && val[1] == '\0' ) {
+			continue;
+		}
+
+		// enable it if any of the values are true
+		if ( flags & flag ) {
+			if ( Q_stricmp( buff, val ) == 0 ) {
+				return qtrue;
+			}
+		} else {
+			// disable it if any of the values are true
+			if ( Q_stricmp( buff, val ) == 0 ) {
+				return qfalse;
+			}
+		}
+	}
+	return ( flags & flag ) ? qfalse : qtrue;
+}
+
+qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
 	if ( item && flag == CVAR_ENABLE && item->disableEmptyCvar && item->disableEmptyCvar[0] ) {
 		char  buff[1024];
 		char *s;
@@ -2886,48 +2919,12 @@ qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
 
 	if ( item ) {
 		if ( flag == CVAR_SHOW ) {
-			scriptText = item->showCvarScript;
-			testCvar   = item->showCvarTest;
-			flags	   = item->showCvarFlags;
-		} else {
-			scriptText = item->enableCvar;
-			testCvar   = item->cvarTest;
-			flags	   = item->cvarFlags;
+			if ( !Item_CheckCvarList( item->showCvarScript, item->showCvarTest, item->showCvarFlags, flag ) ) {
+				return qfalse;
+			}
+			return Item_CheckCvarList( item->showCvarIfScript, item->showCvarIfTest, CVAR_SHOW, flag );
 		}
-	}
-
-	if ( scriptText && *scriptText && testCvar && *testCvar ) {
-		char buff[1024];
-
-		DC->getCVarString( testCvar, buff, sizeof( buff ) );
-
-		Q_strcat( script, sizeof( script ), scriptText );
-		p = script;
-		while ( 1 ) {
-			const char *val = NULL;
-
-			// expect value then ; or NULL, NULL ends list
-			if ( !String_Parse( &p, &val ) ) {
-				return ( flags & flag ) ? qfalse : qtrue;
-			}
-
-			if ( val[0] == ';' && val[1] == '\0' ) {
-				continue;
-			}
-
-			// enable it if any of the values are true
-			if ( flags & flag ) {
-				if ( Q_stricmp( buff, val ) == 0 ) {
-					return qtrue;
-				}
-			} else {
-				// disable it if any of the values are true
-				if ( Q_stricmp( buff, val ) == 0 ) {
-					return qfalse;
-				}
-			}
-		}
-		return ( flags & flag ) ? qfalse : qtrue;
+		return Item_CheckCvarList( item->enableCvar, item->cvarTest, item->cvarFlags, flag );
 	}
 	return qtrue;
 }
@@ -5675,6 +5672,26 @@ void Item_LED_Paint( itemDef_t *item ) {
 					   value ? DC->Assets.LEDon : DC->Assets.LEDoff );
 }
 
+// Keep long checkbox labels inside their row instead of clipping at the panel edge.
+static float Item_CheckBox_LabelScale( itemDef_t *item, menuDef_t *parent ) {
+	fontStruct_t *font = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
+	float		  available, width;
+
+	if ( !item->text || !item->text[0] || item->textalignment != ITEM_ALIGN_LEFT ) {
+		return item->textscale;
+	}
+
+	available = item->window.rect.w - item->window.rect.h - 4.0f - item->textalignx - 2.0f;
+	if ( available <= 0.0f ) {
+		return item->textscale;
+	}
+	width = DC->textWidth( item->text, item->textscale, 0, font );
+	if ( width > available ) {
+		return item->textscale * ( available / width );
+	}
+	return item->textscale;
+}
+
 void Item_CheckBox_Paint( itemDef_t *item ) {
 	vec4_t		newColor, lowLight;
 	float		value;
@@ -5736,8 +5753,9 @@ void Item_CheckBox_Paint( itemDef_t *item ) {
 				color[3] *= 0.3f;
 			}
 			DC->drawText( item->window.rect.x + item->window.rect.h + 4 + item->textalignx,
-						  item->window.rect.y + item->textaligny, item->textscale, color, item->text, 0, 0,
-						  item->textStyle, ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
+						  item->window.rect.y + item->textaligny, Item_CheckBox_LabelScale( item, parent ), color,
+						  item->text, 0, 0, item->textStyle,
+						  ( ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font ),
 						  item->textalignment );
 		}
 	} else {
@@ -5821,6 +5839,65 @@ void Controls_GetKeyAssignment( const char *command, int *twokeys ) {
 	}
 }
 
+static void Item_Slider_ValueString( itemDef_t *item, char *buf, int size ) {
+	float value = DC->getCVarValue( item->cvar );
+	char *p;
+
+	Com_sprintf( buf, size, "%.4f", value );
+	p = buf + strlen( buf ) - 1;
+	while ( p > buf && *p == '0' ) {
+		*p-- = '\0';
+	}
+	if ( p > buf && *p == '.' ) {
+		*p = '\0';
+	}
+	if ( !Q_stricmp( buf, "-0" ) ) {
+		Q_strncpyz( buf, "0", size );
+	}
+}
+
+static void Item_Slider_DrawValue( itemDef_t *item ) {
+	char		  buf[32];
+	const char	 *value;
+	float		  x, y, textScale, width, padding = 6.0f;
+	vec4_t		  color = { 0.93f, 0.90f, 0.84f, 1.0f };
+	menuDef_t	 *parent;
+	fontStruct_t *font;
+
+	if ( !item || !item->cvar || !item->parent || item->window.rect.w <= 0.0f || item->window.rect.h <= 0.0f ||
+		 !( item->window.flags & WINDOW_HASFOCUS ) || ( item->window.flags & WINDOW_NOSLIDERVALUE ) ) {
+		return;
+	}
+
+	parent = ( menuDef_t * )item->parent;
+	font   = ( item->window.flags & WINDOW_USEASSETFONT ) ? NULL : &parent->font;
+	Item_Slider_ValueString( item, buf, sizeof( buf ) );
+	value = buf;
+
+	if ( item->text ) {
+		// In-game sliders draw their label immediately left of the bar; place the readout just before it.
+		textScale = item->textscale > 0.0f ? item->textscale : 0.17f;
+		width	  = DC->textWidth( value, textScale, 0, font );
+		x		  = item->textRect.x - padding;
+		y		  = item->textRect.y;
+		if ( x - width < 0.0f ) {
+			return;
+		}
+	} else if ( item->window.rect.w > 128.0f + 2.0f ) {
+		// Label-above layouts have room to the right of the 128px bar.
+		textScale = 0.17f;
+		x		  = item->window.rect.x + item->window.rect.w - 4.0f;
+		y		  = item->window.rect.y + 3.0f;
+	} else {
+		// Single-row layouts keep the label at the left margin and the bar at the right margin.
+		textScale = 0.20f;
+		x		  = item->window.rect.x - 10.0f;
+		y		  = item->window.rect.y + 2.0f;
+	}
+
+	DC->drawText( x, y, textScale, color, value, 0, 0, ITEM_TEXTSTYLE_NORMAL, font, ITEM_ALIGN_RIGHT );
+}
+
 void Item_Slider_Paint( itemDef_t *item, float scale ) {
 	float x, y;
 
@@ -5839,6 +5916,7 @@ void Item_Slider_Paint( itemDef_t *item, float scale ) {
 
 	x = Item_Slider_ThumbPosition( item, scale );
 	DC->drawHandlePic( x, y, SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT, DC->Assets.sliderThumb );
+	Item_Slider_DrawValue( item );
 }
 
 void Q3F_DrawItemBorder( rectDef_t *r, int border, int set, menuDef_t *menu, float alpha ) {
@@ -8194,6 +8272,14 @@ qboolean ItemParse_showCvar( itemDef_t *item, int handle ) {
 	return qfalse;
 }
 
+qboolean ItemParse_showCvarIf( itemDef_t *item, int handle ) {
+	if ( PC_Script_Parse( handle, &item->showCvarIfScript ) ) {
+		item->showCvarIfTest = item->pendingCvarTest;
+		return qtrue;
+	}
+	return qfalse;
+}
+
 qboolean ItemParse_hideCvar( itemDef_t *item, int handle ) {
 	if ( PC_Script_Parse( handle, &item->showCvarScript ) ) {
 		item->showCvarTest	= item->pendingCvarTest;
@@ -8206,6 +8292,11 @@ qboolean ItemParse_hideCvar( itemDef_t *item, int handle ) {
 // RR2DO2
 qboolean ItemParse_noPulseOnFocus( itemDef_t *item, int handle ) {
 	item->window.flags |= WINDOW_NOPULSEONFOCUS;
+	return qtrue;
+}
+
+qboolean ItemParse_noSliderValue( itemDef_t *item, int handle ) {
+	item->window.flags |= WINDOW_NOSLIDERVALUE;
 	return qtrue;
 }
 
@@ -8477,11 +8568,13 @@ static keywordHash_t itemParseKeywords[] = { { "name", ItemParse_name, NULL },
 											 { "disableCvar", ItemParse_disableCvar, NULL },
 											 { "disableEmptyCvar", ItemParse_disableEmptyCvar, NULL },
 											 { "showCvar", ItemParse_showCvar, NULL },
+											 { "showCvarIf", ItemParse_showCvarIf, NULL },
 											 { "hideCvar", ItemParse_hideCvar, NULL },
 											 { "cinematic", ItemParse_cinematic, NULL },
 											 { "doubleclick", ItemParse_doubleClick, NULL },
 											 // RR2DO2
 											 { "noPulseOnFocus", ItemParse_noPulseOnFocus, NULL },
+											 { "noSliderValue", ItemParse_noSliderValue, NULL },
 											 { "useAssetFont", ItemParse_useAssetFont, NULL },
 											 // RR2DO2
 											 // djbob

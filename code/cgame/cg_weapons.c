@@ -320,16 +320,25 @@ static void CG_WeaponSmokeTrail( centity_t *ent, const weaponInfo_t *wi ) {
 			colorSupported = qfalse;
 			break;
 		case WP_ROCKET_LAUNCHER:
+			if ( !Q_stricmp( cg_rocketTrail.string, "0" ) ) {
+				return;
+			}
 			varColor	   = cg.rocketTrailColor;
 			doTeamColor	   = cg.rocketTrailTeam;
 			colorSupported = qtrue;
 			break;
 		case WP_GRENADE_LAUNCHER:
+			if ( !Q_stricmp( cg_grenadeTrail.string, "0" ) ) {
+				return;
+			}
 			varColor	   = cg.grenadeTrailColor;
 			doTeamColor	   = cg.grenadeTrailTeam;
 			colorSupported = qtrue;
 			break;
 		case WP_PIPELAUNCHER:
+			if ( !Q_stricmp( cg_pipeTrail.string, "0" ) ) {
+				return;
+			}
 			varColor	   = cg.pipeTrailColor;
 			doTeamColor	   = cg.pipeTrailTeam;
 			colorSupported = qtrue;
