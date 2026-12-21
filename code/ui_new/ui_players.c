@@ -47,7 +47,7 @@ F2RDef_t *F2R_GetForModel( qhandle_t model );
 UI_PositionEntityOnTag
 ======================
 */
-static void UI_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *parent, const char *tagName ) {
+static void UI_PositionEntityOnTag( refEntity_t *entity, /*const */ refEntity_t *parent, const char *tagName ) {
 	int			  i;
 	orientation_t lerped;
 
@@ -70,7 +70,7 @@ static void UI_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *pare
 UI_PositionRotatedEntityOnTag
 ======================
 */
-static void UI_PositionRotatedEntityOnTag( refEntity_t *entity, const refEntity_t *parent, const char *tagName ) {
+static void UI_PositionRotatedEntityOnTag( refEntity_t *entity, /*const */ refEntity_t *parent, const char *tagName ) {
 	int			  i;
 	orientation_t lerped;
 	matrix3_t	  tempAxis;
