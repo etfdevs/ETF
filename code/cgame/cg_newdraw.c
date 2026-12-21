@@ -467,9 +467,11 @@ static void CG_DrawCurrentClipValue( rectDef_t *rect, float scale, vec4_t color,
 	int			   clipcount = -1;
 	playerState_t *ps;
 
-	ps = &cg.snap->ps;
+	// Use the predicted state here: the reload-cancel path fires from the
+	// predicted clip, so the HUD would otherwise lag behind the snapshot.
+	ps = &cg.predictedPlayerState;
 
-	clipcount = Q3F_GetClipValue( cg.predictedPlayerState.weapon, ps );
+	clipcount = Q3F_GetClipValue( ps->weapon, ps );
 
 	if ( clipcount >= 0 ) {
 		Com_sprintf( num, sizeof( num ), "%i", clipcount );
