@@ -2279,6 +2279,8 @@ static void UI_ETF_DrawFortModel( rectDef_t *rect, vec4_t color ) {
 		return;
 	}
 
+	( void )color;
+
 	if ( !fortModelTried ) {
 		fortModelTried = qtrue;
 		fortModel	   = trap_R_RegisterModel( "models/menu/etf_fort.md3" );
@@ -2289,9 +2291,8 @@ static void UI_ETF_DrawFortModel( rectDef_t *rect, vec4_t color ) {
 			fortFallback = trap_R_RegisterShaderNoMip( "ui/gfx/etf_fortress" );
 		}
 		if ( fortFallback ) {
-			uiInfo.uiDC.setColor( color );
-			uiInfo.uiDC.drawHandlePic( rect->x, rect->y, rect->w, rect->h, fortFallback );
 			uiInfo.uiDC.setColor( NULL );
+			uiInfo.uiDC.drawHandlePic( rect->x, rect->y, rect->w, rect->h, fortFallback );
 		}
 		return;
 	}
