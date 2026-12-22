@@ -303,20 +303,14 @@ void CG_Q3F_Goal( centity_t *cent ) {
 			trap_R_AddRefEntityToScene( &ent, cent );
 		}
 	} else {
-		int i, clientNum;
+		int clientNum;
 		// Goal is carried - don't necessarily render it, just do the effects
 
-		effectent = NULL;
-
-		for ( i = 0; i < MAX_CLIENTS; i++ ) {
-			if ( ( cg_entities[i].currentState.number == s1->otherEntityNum ) && cg_entities[i].currentValid ) {
-				effectent = &cg_entities[i];
-			}
-		}
-
-		if ( !effectent ) {
+		if ( s1->otherEntityNum < 0 || s1->otherEntityNum >= MAX_CLIENTS ) {
 			return;
 		}
+
+		effectent = &cg_entities[s1->otherEntityNum];
 
 		// Only render if parent is in pvs
 		if ( !effectent->currentValid ) {
