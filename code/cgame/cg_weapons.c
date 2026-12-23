@@ -435,9 +435,9 @@ static void CG_NewRailTrail( centity_t *ent, const weaponInfo_t *wi ) {
 	VectorCopy( origin, re->origin );
 	VectorCopy( lastPos, re->oldorigin );
 
-	le->color[0] = 0.75;
-	le->color[1] = 0.75;
-	le->color[2] = 0.75;
+	le->color[0] = 0.250980f;
+	le->color[1] = 0.501961f;
+	le->color[2] = 0.752941f;
 	le->color[3] = 0.7;
 
 	AxisClear( re->axis );
@@ -676,9 +676,9 @@ void CG_RegisterWeapon( int weaponNum ) {
 			weaponInfo->missileModel	 = trap_R_RegisterModel( "models/ammo/nail/nail.md3" );
 			weaponInfo->missileTrailFunc = CG_WeaponSmokeTrail;
 			weaponInfo->trailDuration	 = 200;
-			weaponInfo->trailRadius		 = 8;
+			weaponInfo->trailRadius		 = 4;
 			weaponInfo->trailStep		 = 30;
-			VectorSet4( weaponInfo->trailColor, 0.75, 1, 0.75f, 0.33f );
+			VectorSet4( weaponInfo->trailColor, 0.078431f, 0.658824f, 0.078431f, 0.33f );
 
 			MAKERGB( weaponInfo->flashDlightColor, 1, 1, 0 );
 			weaponInfo->flashSound[0] = trap_S_RegisterSound( "sound/weapons/dartgun/dart.wav", qfalse );
