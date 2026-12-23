@@ -80,6 +80,7 @@ static void Test_Trace( trace_t *results, const vec3_t start, const vec3_t mins,
 	results->entityNum	  = ENTITYNUM_NONE;
 	results->surfaceFlags = 0;
 	results->contents	  = 0;
+	VectorCopy( end, results->endpos );
 
 	// Flat floor at z = 0.  PM_GroundTrace expects an immediate hit when the
 	// player is standing on it (fraction must be ~0).
@@ -258,6 +259,28 @@ static int RunReloadUntilReady( int weapon, int maxMs ) {
 		elapsed += 8;
 	}
 	return elapsed;
+}
+
+static void TestFreefallDoesNotRestartJumpAnim( void ) {
+	int legsAnim;
+
+	ResetPlayer( WP_NAILGUN, Q3F_CLASS_SOLDIER );
+	ps.origin[2]	   = 256.0f;
+	ps.groundEntityNum = 0; // was on a ledge; the next ground trace misses
+	ps.legsAnim		   = ANI_MOVE_IDLESTAND;
+	ps.legsTimer	   = 0;
+
+	// Leaving the ground forces the jump animation once.
+	Step( 8, 0, 0, 0, 0 );
+	CHECK( ps.groundEntityNum == ENTITYNUM_NONE );
+	CHECK( ( ps.legsAnim & ~ANIM_TOGGLEBIT ) == ANI_MOVE_JUMP );
+
+	// Ongoing freefall must not force/toggle the jump animation every frame.
+	ps.legsTimer = 100;
+	legsAnim	 = ps.legsAnim;
+	Step( 8, 0, 0, 0, 0 );
+	CHECK( ps.legsAnim == legsAnim );
+	CHECK( ps.legsTimer > 0 ); // only PM_DropTimers decremented it
 }
 
 static void TestFireRateNoTaunt( void ) {
@@ -1271,6 +1294,8 @@ int main( void ) {
 	printf( "signal switch while held\n" );
 	TestSignalSwitchWhileHeld();
 
+	printf( "freefall does not restart jump anim\n" );
+	TestFreefallDoesNotRestartJumpAnim();
 	printf( "fire rate (no taunt)\n" );
 	TestFireRateNoTaunt();
 	printf( "fire rate (taunt held)\n" );

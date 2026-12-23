@@ -277,7 +277,6 @@ void PM_ClipVelocity( const vec3_t in, const vec3_t normal, vec3_t out, float ov
 	int	  i;
 
 	backoff = DotProduct( in, normal );
-	pm->ps->pm_flags &= ~PMF_JUMP_HELD;
 
 	if ( backoff < 0 ) {
 		backoff *= overbounce;
@@ -606,21 +605,16 @@ static qboolean PM_CheckJump( void ) {
 		return qfalse; // Ensure the player is pressing the jump button
 	}
 
-	// must wait for jump to be released - Tulkas> this check is removed in favor of adding autohop
-	//	if ( pm->ps->pm_flags & PMF_JUMP_HELD ) {
-	//		// clear upmove so cmdscale doesn't lower running speed
-	//		pm->cmd.upmove = 0;
-	//		return qfalse;
-	//	}
-
 	// Ensure the player is on the ground
 	if ( pm->ps->groundEntityNum == ENTITYNUM_NONE && !pml.ladder ) {
 		return qfalse;
 	}
 
-	// NEW: Prevent multiple jumps per frame by checking PMF_JUMP_HELD
+	// Autohop re-arms the latch through the ground trace.  Until then, clear
+	// upmove so cmdscale doesn't lower running speed on a skipped jump frame.
 	if ( pm->ps->pm_flags & PMF_JUMP_HELD ) {
-		return qfalse; // If jump is already being held, don’t spam it
+		pm->cmd.upmove = 0;
+		return qfalse;
 	}
 
 	// Golliwog: Check to see if we can jump off a ladder, first
@@ -1163,13 +1157,7 @@ static void PM_WalkMove( void ) {
 		// jumped away
 		if ( pm->waterlevel > 1 ) {
 			PM_WaterMove();
-		}
-
-		if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
-			pm->ps->pm_flags &= ~PMF_JUMP_HELD; // allow jumping again after landing
-		}
-
-		else {
+		} else {
 			cls = BG_Q3F_GetClass( pm->ps );
 			PM_AirMove( cls->maxspeed );
 		}
@@ -1604,26 +1592,26 @@ static void PM_GroundTraceMissed( void ) {
 
 	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) {
 		pm->ps->pm_flags &= ~PMF_JUMP_HELD; // allow jumping again after landing
-											// we just transitioned into freefall
-	}
+		// we just transitioned into freefall
 
-	if ( pm->debugLevel ) {
-		Com_Printf( "%i:lift\n", c_pmove );
-	}
+		if ( pm->debugLevel ) {
+			Com_Printf( "%i:lift\n", c_pmove );
+		}
 
-	// if they aren't in a jumping animation and the ground is a ways away, force into it
-	// if we didn't do the trace, the player would be backflipping down staircases
-	/*		VectorCopy( pm->ps->origin, point );
-			point[2] -= 64;
+		// if they aren't in a jumping animation and the ground is a ways away, force into it
+		// if we didn't do the trace, the player would be backflipping down staircases
+		/*		VectorCopy( pm->ps->origin, point );
+				point[2] -= 64;
 
-			pm->trace (&trace, pm->ps->origin, pm->mins, pm->maxs, point, pm->ps->clientNum, pm->tracemask);*/
-	if ( /*trace.fraction*/ pml.groundTrace.fraction == 1.0 ) {
-		if ( pm->cmd.forwardmove >= 0 ) {
-			PM_ForceLegsAnim( ANI_MOVE_JUMP );
-			pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
-		} else {
-			PM_ForceLegsAnim( ANI_MOVE_JUMPBACK );
-			pm->ps->pm_flags |= PMF_BACKWARDS_JUMP;
+				pm->trace (&trace, pm->ps->origin, pm->mins, pm->maxs, point, pm->ps->clientNum, pm->tracemask);*/
+		if ( /*trace.fraction*/ pml.groundTrace.fraction == 1.0 ) {
+			if ( pm->cmd.forwardmove >= 0 ) {
+				PM_ForceLegsAnim( ANI_MOVE_JUMP );
+				pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
+			} else {
+				PM_ForceLegsAnim( ANI_MOVE_JUMPBACK );
+				pm->ps->pm_flags |= PMF_BACKWARDS_JUMP;
+			}
 		}
 	}
 

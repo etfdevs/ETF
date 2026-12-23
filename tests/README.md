@@ -35,6 +35,7 @@ Covered scenarios:
   while held, and wave yes/no repeat while held
 - gestures being suppressed by firing/reloading and cancelled by firing,
   weapon swaps, and build/interaction animations
+- airborne jump animation not being restarted on every freefall frame
 - client prediction skipping the taunt with `PMRF_SKIP_TAUNT`; hand signals
   are predicted normally
 - the taunt animation state and the minigunner beacon animation duration
