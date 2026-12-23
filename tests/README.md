@@ -50,6 +50,7 @@ Covered scenarios:
 - reload animation playback scale for per-shell and full-clip reloads
 - reload-end pmove retflag consumed by cgame
 - animation state through reload, fire interruption, and swap interruption
+- throw/operate animations restoring an in-progress reload animation when they end
 - reload timing diagnostics
 - `panel_timer` type 8 countdown remaining-time clamping and display formatting
   (full starting second, `:SS` below a minute, `MM:SS` at and above a minute,

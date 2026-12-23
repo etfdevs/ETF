@@ -2155,9 +2155,27 @@ static void PM_TorsoAnimation( void ) {
 		PM_ContinueTorsoAnim( ANI_INTERACT_OPERATING );
 	} else if ( pm->ps->extFlags & EXTF_ANI_THROWING ) {
 		PM_ContinueTorsoAnim( ANI_INTERACT_THROW );
-	} else if ( pm->ps->weaponstate == WEAPON_READY ) {
-		PM_ContinueTorsoAnim( PM_GetIdleAnim( pm->ps->weapon, pm->ps->persistant[PERS_CURRCLASS] ) );
-		return;
+	} else {
+		// Interaction animations temporarily replace the weapon animation. Once
+		// they finish, restore the state the weapon is still in so a long reload
+		// does not leave the torso frozen on the last interaction frame.
+		switch ( pm->ps->weaponstate ) {
+			case WEAPON_READY:
+				PM_ContinueTorsoAnim( PM_GetIdleAnim( pm->ps->weapon, pm->ps->persistant[PERS_CURRCLASS] ) );
+				break;
+			case WEAPON_DROPPING:
+				PM_ContinueTorsoAnim( ANI_INTERACT_WPCHANGE_START );
+				break;
+			case WEAPON_RAISING:
+				PM_ContinueTorsoAnim( ANI_INTERACT_WPCHANGE_END );
+				break;
+			case WEAPON_RDROPPING:
+			case WEAPON_RELOADING:
+				PM_ContinueTorsoAnim( PM_GetReloadAnim( pm->ps->weapon, pm->ps->persistant[PERS_CURRCLASS] ) );
+				break;
+			default:
+				break;
+		}
 	}
 }
 

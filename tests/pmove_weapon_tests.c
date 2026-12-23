@@ -666,6 +666,53 @@ static void TestReloadAnimations( void ) {
 	CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == idleAnim );
 }
 
+static void TestInteractionAnimRestoresReload( void ) {
+	struct {
+		int flag;
+		int anim;
+	} cases[] = {
+		{ EXTF_ANI_THROWING, ANI_INTERACT_THROW },
+		{ EXTF_ANI_OPERATING, ANI_INTERACT_OPERATING },
+	};
+	int reloadAnim = BG_Q3F_GetWeapon( WP_SHOTGUN )->animNumber[2];
+	int idleAnim   = BG_Q3F_GetWeapon( WP_SHOTGUN )->animNumber[0];
+	int i, elapsed;
+
+	for ( i = 0; i < ( int )( sizeof( cases ) / sizeof( cases[0] ) ); i++ ) {
+		ResetPlayer( WP_SHOTGUN, Q3F_CLASS_SOLDIER );
+		Q3F_SetClipValue( WP_SHOTGUN, 4, &ps );
+		pm.autoreload = 1;
+
+		// A throw/operate flag set as auto-reload starts must not replace the
+		// reload animation until the reload staging timer has elapsed.
+		ps.extFlags |= cases[i].flag;
+		Step( 8, 0, 0, 0, 0 );
+		CHECK( ps.weaponstate == WEAPON_RDROPPING );
+		CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == reloadAnim );
+
+		Step( 200, 0, 0, 0, 0 );
+		CHECK( ps.weaponstate == WEAPON_RDROPPING );
+		CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == cases[i].anim );
+
+		// The server clears the interaction flag when its timer expires; the
+		// torso must return to the in-progress reload instead of holding the
+		// interaction's last frame.
+		ps.extFlags &= ~cases[i].flag;
+		Step( 8, 0, 0, 0, 0 );
+		CHECK( ps.weaponstate == WEAPON_RDROPPING );
+		CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == reloadAnim );
+
+		elapsed = 0;
+		while ( elapsed < 4000 && ps.weaponstate != WEAPON_READY ) {
+			Step( 8, 0, 0, 0, 0 );
+			elapsed += 8;
+		}
+		CHECK( ps.weaponstate == WEAPON_READY );
+		CHECK( Q3F_GetClipValue( WP_SHOTGUN, &ps ) == 8 );
+		CHECK( ( ps.torsoAnim & ~ANIM_TOGGLEBIT ) == idleAnim );
+	}
+}
+
 static void TestReloadInterruptedByFire( void ) {
 	int clipAfterInterrupt;
 	int attackAnim;
@@ -1260,6 +1307,8 @@ int main( void ) {
 	TestReloadCompletes();
 	printf( "reload animations\n" );
 	TestReloadAnimations();
+	printf( "interaction animations restore reload\n" );
+	TestInteractionAnimRestoresReload();
 	printf( "reload interrupted by fire\n" );
 	TestReloadInterruptedByFire();
 	printf( "reload interrupted by weapon swap\n" );
