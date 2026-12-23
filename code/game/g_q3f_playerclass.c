@@ -1059,7 +1059,9 @@ qboolean G_Q3F_StartAgentDisguiseTarget( gentity_t *ent, int agentteam, int agen
 	oldteam	 = G_Q3F_DisguiseEffectiveTeam( ent );
 	oldclass = G_Q3F_DisguiseEffectiveClass( ent );
 	if ( oldteam == agentteam && oldclass == agentclass ) {
-		ent->client->agentAutoDisguiseTime = 0;
+		if ( G_Q3F_IsDisguised( ent ) ) {
+			ent->client->agentAutoDisguiseTime = 0;
+		}
 		return qtrue;
 	}
 
@@ -1329,8 +1331,7 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 		return;
 	}
 
-	state							   = &ent->client->agentstate;
-	ent->client->agentAutoDisguiseTime = 0;
+	state = &ent->client->agentstate;
 
 	if ( ( state->mode & Q3F_AGENT_DISGUISEMASK ) == Q3F_AGENT_DISGUISE && state->morphEndTime > level.time ) {
 		trap_SendServerCommand( ent->s.number, "print \"You are already disguising.\n\"" );
@@ -1348,6 +1349,8 @@ void G_Q3F_StartAgentDisguise( gentity_t *ent, int agentclass, int agentteam, di
 		trap_SendServerCommand( ent->s.number, "print \"That disguise is not available.\n\"" );
 		return;
 	}
+
+	ent->client->agentAutoDisguiseTime = 0;
 
 	morphtime = ( dt == DISGUISING_BOTH ) ? Q3F_AGENT_MORPH_TIME_BOTH : Q3F_AGENT_MORPH_TIME;
 
