@@ -39,7 +39,6 @@ add_library(qagame MODULE
 	"bg_q3f_weapon.c"
 	"bg_q3f_weapon.h"
 	"bg_slidemove.c"
-	"bg_tracemap.c"
 	"g_active.c"
 	"g_client.c"
 	"g_cmds.c"

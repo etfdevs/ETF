@@ -47,40 +47,113 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define MAX_WORLD_HEIGHT MAX_MAP_SIZE  // maximum world height
 #define MIN_WORLD_HEIGHT -MAX_MAP_SIZE // minimum world height
 
-// #define TRACEMAP_SIZE				1024
 #define TRACEMAP_SIZE 512 // keeg default was 256, we want more granulity
 
 typedef struct tracemap_s {
 	qboolean loaded;
-	float	 sky[TRACEMAP_SIZE][TRACEMAP_SIZE];
-	float	 skyground[TRACEMAP_SIZE][TRACEMAP_SIZE];
-	float	 ground[TRACEMAP_SIZE][TRACEMAP_SIZE];
+	byte	 pixels[TRACEMAP_SIZE][TRACEMAP_SIZE][4]; // raw BGRA cell data from the TGA
+	float	 sky_table[256];						  // scaled sky heights by raw blue value
+	float	 skyground_table[256];					  // scaled sky-ground heights by raw green value
+	float	 ground_table[256];						  // scaled ground heights by raw red value
 	vec2_t	 world_mins, world_maxs;
 	int		 groundfloor, groundceil;
 } tracemap_t;
 
 static tracemap_t tracemap;
 
+#ifdef CGAMEDLL
+typedef struct tracemapGen_s {
+	float sky[TRACEMAP_SIZE][TRACEMAP_SIZE];
+	float skyground[TRACEMAP_SIZE][TRACEMAP_SIZE];
+	float ground[TRACEMAP_SIZE][TRACEMAP_SIZE];
+} tracemapGen_t;
+#endif
+
 static vec2_t one_over_mapgrid_factor;
 
-void etpro_FinalizeTracemapClamp( int *x, int *y );
+static ID_INLINE int BG_DecodeTracemapIntLE( const byte *data ) {
+	uint32_t value = ( uint32_t )data[0] | ( ( uint32_t )data[1] << 8 ) | ( ( uint32_t )data[2] << 16 ) |
+					 ( ( uint32_t )data[3] << 24 );
+	int		 result;
+
+	memcpy( &result, &value, sizeof( result ) );
+	return result;
+}
+
+static ID_INLINE qboolean BG_ValidTracemapMetadata( int value ) {
+	return value >= MIN_WORLD_HEIGHT && value <= MAX_WORLD_HEIGHT;
+}
+
+static ID_INLINE void BG_ClampTracemapGrid( int *x, int *y ) {
+	if ( *x < 0 ) {
+		*x = 0;
+	} else if ( *x > TRACEMAP_SIZE - 1 ) {
+		*x = TRACEMAP_SIZE - 1;
+	}
+
+	if ( *y < 0 ) {
+		*y = 0;
+	} else if ( *y > TRACEMAP_SIZE - 1 ) {
+		*y = TRACEMAP_SIZE - 1;
+	}
+}
+
+static ID_INLINE void BG_GetTracemapGrid( const vec3_t pos, int *x, int *y ) {
+	float px = pos[0];
+	float py = pos[1];
+	int	  i, j;
+
+	if ( px < tracemap.world_mins[0] ) {
+		px = tracemap.world_mins[0];
+	} else if ( px > tracemap.world_maxs[0] ) {
+		px = tracemap.world_maxs[0];
+	}
+
+	if ( py < tracemap.world_maxs[1] ) {
+		py = tracemap.world_maxs[1];
+	} else if ( py > tracemap.world_mins[1] ) {
+		py = tracemap.world_mins[1];
+	}
+
+	i = ( int )Q_ftol( ( px - tracemap.world_mins[0] ) * one_over_mapgrid_factor[0] );
+	j = ( int )Q_ftol( ( py - tracemap.world_mins[1] ) * one_over_mapgrid_factor[1] );
+
+	// rain - re-clamp the points, because a rounding error can cause
+	// them to go outside the array
+	BG_ClampTracemapGrid( &i, &j );
+
+	*x = i;
+	*y = j;
+}
 
 #ifdef CGAMEDLL
+static void BG_WriteTracemapIntLE( fileHandle_t f, int value ) {
+	uint32_t u = ( uint32_t )value;
+	byte	 bytes[4];
+
+	bytes[0] = ( byte )( u & 0xff );
+	bytes[1] = ( byte )( ( u >> 8 ) & 0xff );
+	bytes[2] = ( byte )( ( u >> 16 ) & 0xff );
+	bytes[3] = ( byte )( ( u >> 24 ) & 0xff );
+	trap_FS_Write( bytes, sizeof( bytes ), f );
+}
+
 void CG_GenerateTracemap( void ) {
-	trace_t		 tr;
-	vec3_t		 start, end;
-	int			 i, j;
-	float		 x_step, y_step;
-	int			 topdownmin, topdownmax;
-	int			 skygroundmin, skygroundmax;
-	int			 min, max;
-	float		 scalefactor;
-	fileHandle_t f;
-	byte		 data;
-	static int	 lastDraw	= 0;
-	static int	 tracecount = 0;
-	int			 ms;
-	char		 lwrmapname[MAX_QPATH];
+	trace_t		   tr;
+	vec3_t		   start, end;
+	int			   i, j;
+	float		   x_step, y_step;
+	int			   topdownmin, topdownmax;
+	int			   skygroundmin, skygroundmax;
+	int			   min, max;
+	float		   scalefactor;
+	fileHandle_t   f;
+	byte		   data;
+	int			   lastDraw	  = 0;
+	int			   tracecount = 0;
+	int			   ms;
+	char		   lwrmapname[MAX_QPATH];
+	tracemapGen_t *gen;
 
 	if ( !developer.integer ) {
 		CG_Printf( BOX_PRINT_MODE_CHAT, "Can only generate a tracemap in developer mode.\n" );
@@ -92,15 +165,23 @@ void CG_GenerateTracemap( void ) {
 		return;
 	}
 
-	if ( ( cg.mapcoordsMaxs[0] - cg.mapcoordsMins[0] ) != ( cg.mapcoordsMins[1] - cg.mapcoordsMaxs[1] ) ) {
-		CG_Printf( BOX_PRINT_MODE_CHAT, "Mapcoords need to be square.\n" );
+	if ( !( cg.mapcoordsMaxs[0] > cg.mapcoordsMins[0] ) || !( cg.mapcoordsMins[1] > cg.mapcoordsMaxs[1] ) ||
+		 ( cg.mapcoordsMaxs[0] - cg.mapcoordsMins[0] ) != ( cg.mapcoordsMins[1] - cg.mapcoordsMaxs[1] ) ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "Mapcoords need to be square and non-empty.\n" );
+		return;
+	}
+
+	gen = ( tracemapGen_t * )malloc( sizeof( *gen ) );
+	if ( !gen ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "Unable to allocate tracemap generation buffer.\n" );
 		return;
 	}
 
 	// Topdown tracing
 	CG_Printf( BOX_PRINT_MODE_CHAT, "Generating level heightmap and level mask...\n" );
 
-	memset( &tracemap, 0, sizeof( tracemap ) );
+	memset( gen, 0, sizeof( *gen ) );
+	tracemap.loaded = qfalse;
 
 	topdownmax = MIN_WORLD_HEIGHT;
 	topdownmin = MAX_WORLD_HEIGHT;
@@ -128,7 +209,7 @@ void CG_GenerateTracemap( void ) {
 				// inside a solid.
 
 				if ( start[2] <= MIN_WORLD_HEIGHT ) {
-					tracemap.ground[j][i] = MIN_WORLD_HEIGHT;
+					gen->ground[j][i] = MIN_WORLD_HEIGHT;
 					break;
 				}
 				if ( end[2] <= MIN_WORLD_HEIGHT ) {
@@ -139,16 +220,16 @@ void CG_GenerateTracemap( void ) {
 				if ( tr.startsolid ) { // Stuck in something, skip over it.
 					start[2] -= 64;
 				} else if ( tr.fraction == 1 ) { // Didn't hit anything, we're (probably) outside the world
-					tracemap.ground[j][i] = MIN_WORLD_HEIGHT;
+					gen->ground[j][i] = MIN_WORLD_HEIGHT;
 					break;
 				} else {
-					tracemap.ground[j][i] = tr.endpos[2];
+					gen->ground[j][i] = tr.endpos[2];
 					if ( !( tr.surfaceFlags & SURF_NODRAW ) ) {
-						if ( tracemap.ground[j][i] > topdownmax ) {
-							topdownmax = tracemap.ground[j][i];
+						if ( gen->ground[j][i] > topdownmax ) {
+							topdownmax = gen->ground[j][i];
 						}
-						if ( tracemap.ground[j][i] < topdownmin ) {
-							topdownmin = tracemap.ground[j][i];
+						if ( gen->ground[j][i] < topdownmin ) {
+							topdownmin = gen->ground[j][i];
 						}
 					}
 					break;
@@ -184,12 +265,12 @@ void CG_GenerateTracemap( void ) {
 		for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
 			start[1] = end[1] = cg.mapcoordsMins[1] + j * y_step;
 			// start[2] = MIN_WORLD_HEIGHT;
-			start[2] = tracemap.ground[j][i];
+			start[2] = gen->ground[j][i];
 			end[2]	 = MAX_WORLD_HEIGHT;
 
 			if ( start[2] == MIN_WORLD_HEIGHT ) {
 				// we got a hole here, no need to trace
-				tracemap.sky[j][i] = MAX_WORLD_HEIGHT;
+				gen->sky[j][i] = MAX_WORLD_HEIGHT;
 			} else {
 				// Find sky
 				while ( 1 ) {
@@ -197,7 +278,7 @@ void CG_GenerateTracemap( void ) {
 					// inside a solid.
 
 					if ( start[2] >= MAX_WORLD_HEIGHT ) {
-						tracemap.sky[j][i] = MAX_WORLD_HEIGHT;
+						gen->sky[j][i] = MAX_WORLD_HEIGHT;
 						break;
 					}
 					if ( end[2] >= MAX_WORLD_HEIGHT ) {
@@ -211,12 +292,12 @@ void CG_GenerateTracemap( void ) {
 						if ( tr.surfaceFlags & SURF_SKY ) {
 							// are we in a solid?
 							if ( !( CG_PointContents( tr.endpos, ENTITYNUM_NONE ) & ( MASK_SOLID | MASK_WATER ) ) ) {
-								tracemap.sky[j][i] = tr.endpos[2];
-								if ( tracemap.sky[j][i] > max ) {
-									max = tracemap.sky[j][i];
+								gen->sky[j][i] = tr.endpos[2];
+								if ( gen->sky[j][i] > max ) {
+									max = gen->sky[j][i];
 								}
-								if ( tracemap.sky[j][i] < min ) {
-									min = tracemap.sky[j][i];
+								if ( gen->sky[j][i] < min ) {
+									min = gen->sky[j][i];
 								}
 								break;
 							} else {
@@ -227,15 +308,15 @@ void CG_GenerateTracemap( void ) {
 							start[2] = tr.endpos[2] + 1;
 						}
 					} else if ( tr.fraction == 1 ) { // Didn't hit anything, we're (probably) outside the world
-						tracemap.sky[j][i] = MAX_WORLD_HEIGHT;
+						gen->sky[j][i] = MAX_WORLD_HEIGHT;
 						break;
 					} else if ( tr.surfaceFlags & SURF_SKY ) { // Hit sky, this is where we start.
-						tracemap.sky[j][i] = tr.endpos[2];
-						if ( tracemap.sky[j][i] > max ) {
-							max = tracemap.sky[j][i];
+						gen->sky[j][i] = tr.endpos[2];
+						if ( gen->sky[j][i] > max ) {
+							max = gen->sky[j][i];
 						}
-						if ( tracemap.sky[j][i] < min ) {
-							min = tracemap.sky[j][i];
+						if ( gen->sky[j][i] < min ) {
+							min = gen->sky[j][i];
 						}
 						break;
 					} else {
@@ -276,25 +357,25 @@ void CG_GenerateTracemap( void ) {
 			start[2]		  = MAX_WORLD_HEIGHT;
 			end[2]			  = MIN_WORLD_HEIGHT;
 
-			if ( tracemap.sky[j][i] == MAX_WORLD_HEIGHT && tracemap.ground[j][i] != MIN_WORLD_HEIGHT ) {
+			if ( gen->sky[j][i] == MAX_WORLD_HEIGHT && gen->ground[j][i] != MIN_WORLD_HEIGHT ) {
 				// Find the ceiling
 				CG_Trace( &tr, start, NULL, NULL, end, ENTITYNUM_NONE, MASK_SOLID | MASK_WATER );
 				tracecount++;
 				if ( tr.fraction == 1 ) { // Didn't hit anything, we're (probably) outside the world
-					tracemap.skyground[j][i] = MIN_WORLD_HEIGHT;
+					gen->skyground[j][i] = MIN_WORLD_HEIGHT;
 				} else {
-					tracemap.skyground[j][i] = tr.endpos[2];
+					gen->skyground[j][i] = tr.endpos[2];
 				}
 			} else {
-				tracemap.skyground[j][i] = tracemap.ground[j][i];
+				gen->skyground[j][i] = gen->ground[j][i];
 			}
 
-			if ( tracemap.skyground[j][i] != MIN_WORLD_HEIGHT ) {
-				if ( tracemap.skyground[j][i] > skygroundmax ) {
-					skygroundmax = tracemap.skyground[j][i];
+			if ( gen->skyground[j][i] != MIN_WORLD_HEIGHT ) {
+				if ( gen->skyground[j][i] > skygroundmax ) {
+					skygroundmax = gen->skyground[j][i];
 				}
-				if ( tracemap.skyground[j][i] < skygroundmin ) {
-					skygroundmin = tracemap.skyground[j][i];
+				if ( gen->skyground[j][i] < skygroundmin ) {
+					skygroundmin = gen->skyground[j][i];
 				}
 			}
 
@@ -328,21 +409,22 @@ void CG_GenerateTracemap( void ) {
 	// rain - etmain REALLY expects 1 to 255, so I'm changing this to
 	// generate that instead, so that etpro tracemaps can be used with
 	// etmain
-	scalefactor = 254.f / ( topdownmax - topdownmin );
-	if ( scalefactor == 0.f ) {
+	if ( topdownmax == topdownmin ) {
 		scalefactor = 1.f;
+	} else {
+		scalefactor = 254.f / ( topdownmax - topdownmin );
 	}
 	for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
 		for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-			if ( tracemap.ground[i][j] >= topdownmin ) {
-				tracemap.ground[i][j] = 1.0 + ( tracemap.ground[i][j] - topdownmin ) * scalefactor;
+			if ( gen->ground[i][j] >= topdownmin ) {
+				gen->ground[i][j] = 1.0 + ( gen->ground[i][j] - topdownmin ) * scalefactor;
 			}
 
 			// rain - hard clamp because *min and *max are rounded :(
-			if ( tracemap.ground[i][j] < 1.0 ) {
-				tracemap.ground[i][j] = 1.0;
-			} else if ( tracemap.ground[i][j] > 255.0 ) {
-				tracemap.ground[i][j] = 255.0;
+			if ( gen->ground[i][j] < 1.0 ) {
+				gen->ground[i][j] = 1.0;
+			} else if ( gen->ground[i][j] > 255.0 ) {
+				gen->ground[i][j] = 255.0;
 			}
 		}
 	}
@@ -350,21 +432,22 @@ void CG_GenerateTracemap( void ) {
 	// min is 0
 	// max is 255
 	// rain - this is d&l, min=1 max=255
-	scalefactor = 254.f / ( skygroundmax - skygroundmin );
-	if ( scalefactor == 0.f ) {
+	if ( skygroundmax == skygroundmin ) {
 		scalefactor = 1.f;
+	} else {
+		scalefactor = 254.f / ( skygroundmax - skygroundmin );
 	}
 	for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
 		for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-			if ( tracemap.skyground[i][j] >= skygroundmin ) {
-				tracemap.skyground[i][j] = 1.0 + ( tracemap.skyground[i][j] - skygroundmin ) * scalefactor;
+			if ( gen->skyground[i][j] >= skygroundmin ) {
+				gen->skyground[i][j] = 1.0 + ( gen->skyground[i][j] - skygroundmin ) * scalefactor;
 			}
 
 			// rain - hard clamp because *min and *max are rounded :(
-			if ( tracemap.skyground[i][j] < 1.0 ) {
-				tracemap.skyground[i][j] = 1.0;
-			} else if ( tracemap.skyground[i][j] > 255.0 ) {
-				tracemap.skyground[i][j] = 255.0;
+			if ( gen->skyground[i][j] < 1.0 ) {
+				gen->skyground[i][j] = 1.0;
+			} else if ( gen->skyground[i][j] > 255.0 ) {
+				gen->skyground[i][j] = 255.0;
 			}
 		}
 	}
@@ -379,17 +462,17 @@ void CG_GenerateTracemap( void ) {
 	}
 	for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
 		for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-			if ( tracemap.sky[i][j] == MAX_WORLD_HEIGHT ) {
-				tracemap.sky[i][j] = 0.f;
+			if ( gen->sky[i][j] == MAX_WORLD_HEIGHT ) {
+				gen->sky[i][j] = 0.f;
 			} else {
-				tracemap.sky[i][j] = 1.f + ( tracemap.sky[i][j] - min ) * scalefactor;
+				gen->sky[i][j] = 1.f + ( gen->sky[i][j] - min ) * scalefactor;
 			}
 
 			// rain - hard clamp because *min and *max are rounded :(
-			if ( tracemap.sky[i][j] < 0.0 ) {
-				tracemap.sky[i][j] = 0.0;
-			} else if ( tracemap.sky[i][j] > 255.0 ) {
-				tracemap.sky[i][j] = 255.0;
+			if ( gen->sky[i][j] < 0.0 ) {
+				gen->sky[i][j] = 0.0;
+			} else if ( gen->sky[i][j] > 255.0 ) {
+				gen->sky[i][j] = 255.0;
 			}
 		}
 	}
@@ -398,7 +481,11 @@ void CG_GenerateTracemap( void ) {
 	Q_strlwr( lwrmapname );
 
 	// write tga
-	trap_FS_FOpenFile( va( "maps/%s_tracemap.tga", lwrmapname ), &f, FS_WRITE );
+	if ( trap_FS_FOpenFile( va( "maps/%s_tracemap.tga", lwrmapname ), &f, FS_WRITE ) < 0 ) {
+		CG_Printf( BOX_PRINT_MODE_CHAT, "Could not open tracemap file for writing.\n" );
+		free( gen );
+		return;
+	}
 
 	// header
 	data = 0;
@@ -448,43 +535,43 @@ void CG_GenerateTracemap( void ) {
 				// abuse first six pixels for our extended data
 				switch ( j ) {
 					case 0:
-						trap_FS_Write( &topdownmin, sizeof( topdownmin ), f );
+						BG_WriteTracemapIntLE( f, topdownmin );
 						break;
 					case 1:
-						trap_FS_Write( &topdownmax, sizeof( topdownmax ), f );
+						BG_WriteTracemapIntLE( f, topdownmax );
 						break;
 					case 2:
-						trap_FS_Write( &skygroundmin, sizeof( skygroundmin ), f );
+						BG_WriteTracemapIntLE( f, skygroundmin );
 						break;
 					case 3:
-						trap_FS_Write( &skygroundmax, sizeof( skygroundmax ), f );
+						BG_WriteTracemapIntLE( f, skygroundmax );
 						break;
 					case 4:
-						trap_FS_Write( &min, sizeof( min ), f );
+						BG_WriteTracemapIntLE( f, min );
 						break;
 					case 5:
-						trap_FS_Write( &max, sizeof( max ), f );
+						BG_WriteTracemapIntLE( f, max );
 						break;
 				}
 				continue;
 			}
 
-			data = tracemap.sky[TRACEMAP_SIZE - 1 - i][j];
+			data = gen->sky[TRACEMAP_SIZE - 1 - i][j];
 			trap_FS_Write( &data, sizeof( data ), f ); // b
-			if ( tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] == MIN_WORLD_HEIGHT ) {
+			if ( gen->skyground[TRACEMAP_SIZE - 1 - i][j] == MIN_WORLD_HEIGHT ) {
 				data = 0;
 				trap_FS_Write( &data, sizeof( data ), f ); // g
 			} else {
-				data = tracemap.skyground[TRACEMAP_SIZE - 1 - i][j];
+				data = gen->skyground[TRACEMAP_SIZE - 1 - i][j];
 				trap_FS_Write( &data, sizeof( data ), f ); // g
 			}
-			if ( tracemap.ground[TRACEMAP_SIZE - 1 - i][j] == MIN_WORLD_HEIGHT ) {
+			if ( gen->ground[TRACEMAP_SIZE - 1 - i][j] == MIN_WORLD_HEIGHT ) {
 				data = 0;
 				trap_FS_Write( &data, sizeof( data ), f ); // r
 				data = 0;
 				trap_FS_Write( &data, sizeof( data ), f ); // a
 			} else {
-				data = tracemap.ground[TRACEMAP_SIZE - 1 - i][j];
+				data = gen->ground[TRACEMAP_SIZE - 1 - i][j];
 				trap_FS_Write( &data, sizeof( data ), f ); // r
 				data = 255;
 				trap_FS_Write( &data, sizeof( data ), f ); // a
@@ -500,193 +587,107 @@ void CG_GenerateTracemap( void ) {
 	trap_FS_Write( "TRUEVISION-XFILE.\0", 18, f );
 
 	trap_FS_FCloseFile( f );
+	free( gen );
 }
 #endif // CGAMEDLL
 
 qboolean BG_LoadTraceMap( const char *rawmapname, vec2_t world_mins, vec2_t world_maxs ) {
-	int			 i, j;
+	byte		 header[18];
+	byte		 datablock[TRACEMAP_SIZE][4];
 	fileHandle_t f;
-	byte		 data, datablock[TRACEMAP_SIZE][4];
+	int			 fileSize;
+	int			 i;
 	int			 sky_min, sky_max;
 	int			 ground_min, ground_max;
 	int			 skyground_min, skyground_max;
 	float		 scalefactor;
-	// int startTime = trap_Milliseconds();
-	char lwrmapname[MAX_QPATH];
+	float		 spanX, spanY;
+	char		 lwrmapname[MAX_QPATH];
+
+	tracemap.loaded = qfalse;
+
+	spanX = world_maxs[0] - world_mins[0];
+	spanY = world_maxs[1] - world_mins[1];
+	if ( !( spanX > 0.0f ) || !( spanX < 1.0e9f ) || !( spanY < 0.0f ) || !( spanY > -1.0e9f ) ) {
+		return qfalse;
+	}
 
 	Q_strncpyz( lwrmapname, rawmapname, sizeof( lwrmapname ) );
 	Q_strlwr( lwrmapname );
+
+	fileSize = trap_FS_FOpenFile( va( "maps/%s_tracemap.tga", lwrmapname ), &f, FS_READ );
+	if ( fileSize < ( int )( sizeof( header ) + sizeof( datablock ) * TRACEMAP_SIZE ) ) {
+		if ( fileSize >= 0 ) {
+			trap_FS_FCloseFile( f );
+		}
+		return qfalse;
+	}
+
+	trap_FS_Read( header, sizeof( header ), f );
+	if ( header[0] != 0 || header[1] != 0 || header[2] != 2 || ( header[12] | ( header[13] << 8 ) ) != TRACEMAP_SIZE ||
+		 ( header[14] | ( header[15] << 8 ) ) != TRACEMAP_SIZE || header[16] != 32 ) {
+		trap_FS_FCloseFile( f );
+		return qfalse;
+	}
 
 	ground_min = ground_max = MIN_WORLD_HEIGHT;
 	skyground_min = skyground_max = MAX_WORLD_HEIGHT;
 	sky_min = sky_max = MAX_WORLD_HEIGHT;
 
-	if ( trap_FS_FOpenFile( va( "maps/%s_tracemap.tga", lwrmapname ), &f, FS_READ ) >= 0 ) {
-		// skip over header
-		for ( i = 0; i < 18; i++ ) {
-			trap_FS_Read( &data, 1, f );
+	for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
+		trap_FS_Read( datablock, sizeof( datablock ), f );
+		memcpy( tracemap.pixels[TRACEMAP_SIZE - 1 - i], datablock, sizeof( datablock ) );
+
+		if ( i == 0 ) {
+			// abuse first six pixels for our extended data
+			ground_min	  = BG_DecodeTracemapIntLE( datablock[0] );
+			ground_max	  = BG_DecodeTracemapIntLE( datablock[1] );
+			skyground_min = BG_DecodeTracemapIntLE( datablock[2] );
+			skyground_max = BG_DecodeTracemapIntLE( datablock[3] );
+			sky_min		  = BG_DecodeTracemapIntLE( datablock[4] );
+			sky_max		  = BG_DecodeTracemapIntLE( datablock[5] );
+
+			// The metadata cells are sentinels: no sky, no sky ground and no ground.
+			memset( tracemap.pixels[TRACEMAP_SIZE - 1], 0, 6 * 4 );
 		}
+	}
 
-		for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
-			trap_FS_Read( &datablock, sizeof( datablock ), f ); // TRACEMAP_SIZE * { b g r a }
+	trap_FS_FCloseFile( f );
 
-			for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-				if ( i == 0 && j < 6 ) {
-					// abuse first six pixels for our extended data
-					switch ( j ) {
-						case 0:
-							ground_min = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-										 ( datablock[j][3] << 24 );
-							break;
-						case 1:
-							ground_max = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-										 ( datablock[j][3] << 24 );
-							break;
-						case 2:
-							skyground_min = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-											( datablock[j][3] << 24 );
-							break;
-						case 3:
-							skyground_max = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-											( datablock[j][3] << 24 );
-							break;
-						case 4:
-							sky_min = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-									  ( datablock[j][3] << 24 );
-							break;
-						case 5:
-							sky_max = datablock[j][0] | ( datablock[j][1] << 8 ) | ( datablock[j][2] << 16 ) |
-									  ( datablock[j][3] << 24 );
-							break;
-					}
-					tracemap.sky[TRACEMAP_SIZE - 1 - i][j]		 = MAX_WORLD_HEIGHT;
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j]	 = MIN_WORLD_HEIGHT;
-					continue;
-				}
+	if ( !BG_ValidTracemapMetadata( ground_min ) || !BG_ValidTracemapMetadata( ground_max ) ||
+		 !BG_ValidTracemapMetadata( skyground_min ) || !BG_ValidTracemapMetadata( skyground_max ) ||
+		 !BG_ValidTracemapMetadata( sky_min ) || !BG_ValidTracemapMetadata( sky_max ) ) {
+		return qfalse;
+	}
 
-				tracemap.sky[TRACEMAP_SIZE - 1 - i][j] = ( float )datablock[j][0]; // FIXME: swap
-				if ( tracemap.sky[TRACEMAP_SIZE - 1 - i][j] == 0 ) {
-					tracemap.sky[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-				}
-
-				tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = ( float )datablock[j][1]; // FIXME: swap
-				// This wasn't commented out in the official ET release, fixes bug where the lowest area of a map
-				// doesn't get any rain or snow
-				/*if( tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] == 0 )
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;*/
-
-				tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = ( float )datablock[j][2]; // FIXME: swap
-				// This wasn't commented out in the official ET release, fixes bug where the lowest area of a map
-				// doesn't get any rain or snow
-				/*if( tracemap.ground[TRACEMAP_SIZE - 1 - i][j] == 0 )
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = MIN_WORLD_HEIGHT;*/
-
-				if ( datablock[j][3] == 0 ) {
-					// just in case
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j]	 = MIN_WORLD_HEIGHT;
-				}
-			}
-
-			/*for( j = 0; j < TRACEMAP_SIZE; j++ ) {
-				if( i == 0 && j < 6 ) {
-					// abuse first six pixels for our extended data
-					switch( j ) {
-						case 0:	trap_FS_Read( &ground_min, sizeof(ground_min), f ); break;
-						case 1: trap_FS_Read( &ground_max, sizeof(ground_max), f ); break;
-						case 2:	trap_FS_Read( &skyground_min, sizeof(skyground_min), f ); break;
-						case 3: trap_FS_Read( &skyground_max, sizeof(skyground_max), f ); break;
-						case 4: trap_FS_Read( &sky_min, sizeof(sky_min), f ); break;
-						case 5: trap_FS_Read( &sky_max, sizeof(sky_max), f ); break;
-					}
-					tracemap.sky[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = MIN_WORLD_HEIGHT;
-					continue;
-				}
-
-				trap_FS_Read( &datablock, sizeof(datablock), f );	// b g r a
-				tracemap.sky[TRACEMAP_SIZE - 1 - i][j] = (float)datablock[0];	// FIXME: swap
-				if( tracemap.sky[TRACEMAP_SIZE - 1 - i][j] == 0 )
-					tracemap.sky[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-
-				//trap_FS_Read( &data, 1, f ); // g
-				tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = (float)datablock[1];	// FIXME: swap
-				if( tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] == 0 )
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-
-				//trap_FS_Read( &data, sizeof(data), f );	// r
-				tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = (float)datablock[2];	// FIXME: swap
-				if( tracemap.ground[TRACEMAP_SIZE - 1 - i][j] == 0 )
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = MIN_WORLD_HEIGHT;
-
-				//trap_FS_Read( &data, sizeof(data), f ); // a
-				if( datablock[3] == 0 ) {
-					// just in case
-					tracemap.skyground[TRACEMAP_SIZE - 1 - i][j] = MAX_WORLD_HEIGHT;
-					tracemap.ground[TRACEMAP_SIZE - 1 - i][j] = MIN_WORLD_HEIGHT;
-				}
-			}*/
-		}
-
-		trap_FS_FCloseFile( f );
-
-		// Ground
-		// calculate scalefactor
-		if ( ground_max - ground_min == 0 ) {
-			scalefactor = 1.f;
-		} else {
-			// rain - scalefactor 254 to compensate for broken etmain behavior
-			scalefactor = 254.f / ( ground_max - ground_min );
-		}
-
-		// scale properly
-		for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
-			for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-				if ( tracemap.ground[i][j] != MIN_WORLD_HEIGHT ) {
-					tracemap.ground[i][j] = ground_min + ( tracemap.ground[i][j] / scalefactor );
-				}
-			}
-		}
-
-		// SkyGround
-		// calculate scalefactor
-		if ( skyground_max - skyground_min == 0 ) {
-			scalefactor = 1.f;
-		} else {
-			// rain - scalefactor 254 to compensate for broken etmain behavior
-			scalefactor = 254.f / ( skyground_max - skyground_min );
-		}
-
-		// scale properly
-		for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
-			for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-				if ( tracemap.skyground[i][j] != MAX_WORLD_HEIGHT ) {
-					tracemap.skyground[i][j] = skyground_min + ( tracemap.skyground[i][j] / scalefactor );
-				}
-			}
-		}
-
-		// Sky
-		// calculate scalefactor
-		if ( sky_max - sky_min == 0 ) {
-			scalefactor = 1.f;
-		} else {
-			// rain - scalefactor 254 to compensate for broken etmain behavior
-			scalefactor = 254.f / ( sky_max - sky_min );
-		}
-
-		// scale properly
-		for ( i = 0; i < TRACEMAP_SIZE; i++ ) {
-			for ( j = 0; j < TRACEMAP_SIZE; j++ ) {
-				if ( tracemap.sky[i][j] != MAX_WORLD_HEIGHT ) {
-					tracemap.sky[i][j] = sky_min + ( tracemap.sky[i][j] / scalefactor );
-				}
-			}
-		}
+	// Ground
+	if ( ground_max == ground_min ) {
+		scalefactor = 1.f;
 	} else {
-		return ( tracemap.loaded = qfalse );
+		scalefactor = 254.f / ( ground_max - ground_min );
+	}
+	for ( i = 0; i < 256; i++ ) {
+		tracemap.ground_table[i] = ground_min + ( ( float )i / scalefactor );
+	}
+
+	// SkyGround
+	if ( skyground_max == skyground_min ) {
+		scalefactor = 1.f;
+	} else {
+		scalefactor = 254.f / ( skyground_max - skyground_min );
+	}
+	for ( i = 0; i < 256; i++ ) {
+		tracemap.skyground_table[i] = skyground_min + ( ( float )i / scalefactor );
+	}
+
+	// Sky
+	if ( sky_max == sky_min ) {
+		scalefactor = 1.f;
+	} else {
+		scalefactor = 254.f / ( sky_max - sky_min );
+	}
+	for ( i = 0; i < 256; i++ ) {
+		tracemap.sky_table[i] = sky_min + ( ( float )i / scalefactor );
 	}
 
 	tracemap.world_mins[0] = world_mins[0];
@@ -700,103 +701,59 @@ qboolean BG_LoadTraceMap( const char *rawmapname, vec2_t world_mins, vec2_t worl
 	tracemap.groundfloor = ground_min;
 	tracemap.groundceil	 = ground_max;
 
-	// Com_Printf( "^8Loaded tracemap in %i msec\n", trap_Milliseconds() - startTime );
-
-	return ( tracemap.loaded = qtrue );
-}
-
-static void BG_ClampPointToTracemapExtends( vec3_t point, vec2_t out ) {
-
-	if ( point[0] < tracemap.world_mins[0] ) {
-		out[0] = tracemap.world_mins[0];
-	} else if ( point[0] > tracemap.world_maxs[0] ) {
-		out[0] = tracemap.world_maxs[0];
-	} else {
-		out[0] = point[0];
-	}
-
-	if ( point[1] < tracemap.world_maxs[1] ) {
-		out[1] = tracemap.world_maxs[1];
-	} else if ( point[1] > tracemap.world_mins[1] ) {
-		out[1] = tracemap.world_mins[1];
-	} else {
-		out[1] = point[1];
-	}
+	tracemap.loaded = qtrue;
+	return qtrue;
 }
 
 float BG_GetSkyHeightAtPoint( vec3_t pos ) {
-	int	   i, j;
-	vec2_t point;
-	//	int msec = trap_Milliseconds();
-
-	//	n_getskytime++;
+	int	 i, j;
+	byte raw;
 
 	if ( !tracemap.loaded ) {
-		//		getskytime += trap_Milliseconds() - msec;
 		return MAX_WORLD_HEIGHT;
 	}
 
-	BG_ClampPointToTracemapExtends( pos, point );
+	BG_GetTracemapGrid( pos, &i, &j );
 
-	i = Q_ftol( ( point[0] - tracemap.world_mins[0] ) * one_over_mapgrid_factor[0] );
-	j = Q_ftol( ( point[1] - tracemap.world_mins[1] ) * one_over_mapgrid_factor[1] );
-
-	// rain - re-clamp the points, because a rounding error can cause
-	// them to go outside the array
-	etpro_FinalizeTracemapClamp( &i, &j );
-
-	//	getskytime += trap_Milliseconds() - msec;
-	return ( tracemap.sky[j][i] );
+	raw = tracemap.pixels[j][i][0];
+	if ( raw == 0 ) {
+		return MAX_WORLD_HEIGHT;
+	}
+	return tracemap.sky_table[raw];
 }
 
 float BG_GetSkyGroundHeightAtPoint( vec3_t pos ) {
-	int	   i, j;
-	vec2_t point;
-	//	int msec = trap_Milliseconds();
-
-	//	n_getgroundtime++;
+	int			i, j;
+	const byte *pixel;
 
 	if ( !tracemap.loaded ) {
-		//		getgroundtime += trap_Milliseconds() - msec;
 		return MAX_WORLD_HEIGHT;
 	}
 
-	BG_ClampPointToTracemapExtends( pos, point );
+	BG_GetTracemapGrid( pos, &i, &j );
 
-	i = Q_ftol( ( point[0] - tracemap.world_mins[0] ) * one_over_mapgrid_factor[0] );
-	j = Q_ftol( ( point[1] - tracemap.world_mins[1] ) * one_over_mapgrid_factor[1] );
-
-	// rain - re-clamp the points, because a rounding error can cause
-	// them to go outside the array
-	etpro_FinalizeTracemapClamp( &i, &j );
-
-	//	getgroundtime += trap_Milliseconds() - msec;
-	return ( tracemap.skyground[j][i] );
+	pixel = tracemap.pixels[j][i];
+	if ( pixel[3] == 0 ) {
+		return MAX_WORLD_HEIGHT;
+	}
+	return tracemap.skyground_table[pixel[1]];
 }
 
 float BG_GetGroundHeightAtPoint( vec3_t pos ) {
-	int	   i, j;
-	vec2_t point;
-	//	int msec = trap_Milliseconds();
-
-	//	n_getgroundtime++;
+	int			i, j;
+	const byte *pixel;
 
 	if ( !tracemap.loaded ) {
-		//		getgroundtime += trap_Milliseconds() - msec;
 		return MIN_WORLD_HEIGHT;
 	}
 
-	BG_ClampPointToTracemapExtends( pos, point );
+	BG_GetTracemapGrid( pos, &i, &j );
 
-	i = Q_ftol( ( point[0] - tracemap.world_mins[0] ) * one_over_mapgrid_factor[0] );
-	j = Q_ftol( ( point[1] - tracemap.world_mins[1] ) * one_over_mapgrid_factor[1] );
-
-	// rain - re-clamp the points, because a rounding error can cause
-	// them to go outside the array
-	etpro_FinalizeTracemapClamp( &i, &j );
-
-	//	getgroundtime += trap_Milliseconds() - msec;
-	return ( tracemap.ground[j][i] );
+	pixel = tracemap.pixels[j][i];
+	if ( pixel[3] == 0 ) {
+		return MIN_WORLD_HEIGHT;
+	}
+	return tracemap.ground_table[pixel[2]];
 }
 
 int BG_GetTracemapGroundFloor( void ) {
@@ -811,20 +768,4 @@ int BG_GetTracemapGroundCeil( void ) {
 		return MAX_WORLD_HEIGHT;
 	}
 	return tracemap.groundceil;
-}
-
-// rain - re-clamp the points, because a rounding error can cause
-// them to go outside the array
-void etpro_FinalizeTracemapClamp( int *x, int *y ) {
-	if ( *x < 0 ) {
-		*x = 0;
-	} else if ( *x > TRACEMAP_SIZE - 1 ) {
-		*x = TRACEMAP_SIZE - 1;
-	}
-
-	if ( *y < 0 ) {
-		*y = 0;
-	} else if ( *y > TRACEMAP_SIZE - 1 ) {
-		*y = TRACEMAP_SIZE - 1;
-	}
 }

@@ -44,23 +44,14 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 **
 */
 
-#define ATM_NEW
-
 #include "cg_local.h"
 
 #define MAX_ATMOSPHERIC_HEIGHT MAX_MAP_SIZE	 // maximum world height
 #define MIN_ATMOSPHERIC_HEIGHT -MAX_MAP_SIZE // minimum world height
 
-// int getgroundtime, getskytime, rendertime, checkvisibletime, generatetime;
-// int n_getgroundtime, n_getskytime, n_rendertime, n_checkvisibletime, n_generatetime;
-
-// static qboolean CG_LoadTraceMap( void );
-
-#define MAX_ATMOSPHERIC_PARTICLES	  4000 // maximum # of particles
-#define MAX_ATMOSPHERIC_DISTANCE	  1000 // maximum distance from refdef origin that particles are visible
-#define MAX_ATMOSPHERIC_EFFECTSHADERS 6	   // maximum different effectshaders for an atmospheric effect
-#define ATMOSPHERIC_DROPDELAY		  1000
-#define ATMOSPHERIC_CUTHEIGHT		  800
+#define MAX_ATMOSPHERIC_PARTICLES	4000 // maximum # of particles
+#define MAX_ATMOSPHERIC_DISTANCE	1000 // maximum distance from refdef origin that particles are visible
+#define MAX_ATMOSPHERIC_DISTANCE_SQ ( MAX_ATMOSPHERIC_DISTANCE * MAX_ATMOSPHERIC_DISTANCE )
 
 #define ATMOSPHERIC_RAIN_SPEED	( 1.1f * DEFAULT_GRAVITY )
 #define ATMOSPHERIC_RAIN_HEIGHT 150
@@ -70,69 +61,129 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 typedef enum { ATM_NONE = 0, ATM_RAIN, ATM_SNOW } atmFXType_t;
 
-#ifndef ATM_NEW
-/*
-** Atmospheric Particles PolyPool
-*/
-static polyVert_t atmPolyPool[MAX_ATMOSPHERIC_PARTICLES * 3];
-static int		  numParticlesInFrame;
-static qhandle_t  atmPolyShader;
+typedef struct plane_s {
+	vec3_t normal;
+	float  dist;
+} plane_t;
 
-static void CG_ClearPolyPool( void ) {
-	numParticlesInFrame = 0;
-	atmPolyShader		= 0;
+static plane_t frustum[4];
+
+typedef struct cg_atmosphericParticle_s {
+	vec3_t pos, delta, deltaNormalized;
+	float  height, weight, groundHeight;
+	byte   colour[3];
+	byte   active;
+} cg_atmosphericParticle_t;
+
+typedef struct cg_atmosphericEffect_s {
+	cg_atmosphericParticle_t particles[MAX_ATMOSPHERIC_PARTICLES];
+	int						 lastRainTime, numDrops;
+	int						 gustStartTime, gustEndTime;
+	int						 baseStartTime, baseEndTime;
+	int						 gustMinTime, gustMaxTime;
+	int						 changeMinTime, changeMaxTime;
+	int						 baseMinTime, baseMaxTime;
+	float					 baseWeight, gustWeight;
+	int						 baseHeightOffset;
+	atmFXType_t				 type;
+	qhandle_t				 shader;
+	polyBuffer_t			*polyBuffer;
+	vec3_t					 baseVec, gustVec;
+
+	int dropsActive, oldDropsActive;
+} cg_atmosphericEffect_t;
+
+static cg_atmosphericEffect_t cg_atmFx;
+
+static ID_INLINE float CG_AtmDotProduct( const vec3_t a, const vec3_t b ) {
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-static void CG_RenderPolyPool( void ) {
-	if ( numParticlesInFrame ) {
-		trap_R_AddPolysToScene( atmPolyShader, 3, atmPolyPool, numParticlesInFrame );
-		CG_ClearPolyPool();
-	}
+static ID_INLINE void CG_AtmVectorMA( const vec3_t base, float scale, const vec3_t dir, vec3_t out ) {
+	out[0] = base[0] + scale * dir[0];
+	out[1] = base[1] + scale * dir[1];
+	out[2] = base[2] + scale * dir[2];
 }
-#endif // ATM_NEW
 
-static void CG_AddPolyToPool( qhandle_t shader, const polyVert_t *verts ) {
-#ifndef ATM_NEW
-	if ( atmPolyShader && atmPolyShader != shader ) {
-		CG_RenderPolyPool();
-	}
+static ID_INLINE void CG_AtmNormalizeFast( vec3_t v ) {
+	const float ilength = Q_rsqrt( CG_AtmDotProduct( v, v ) );
 
-	if ( numParticlesInFrame == MAX_ATMOSPHERIC_PARTICLES ) {
-		CG_RenderPolyPool();
-	}
+	v[0] *= ilength;
+	v[1] *= ilength;
+	v[2] *= ilength;
+}
 
-	atmPolyShader = shader;
-	memcpy( &atmPolyPool[numParticlesInFrame * 3], verts, 3 * sizeof( polyVert_t ) );
-	numParticlesInFrame++;
-#else
-	int firstIndex;
-	int firstVertex;
+static ID_INLINE qboolean CG_AtmCullPoint( const vec3_t pt ) {
 	int i;
 
-	polyBuffer_t *pPolyBuffer = CG_PB_FindFreePolyBuffer( shader, 3, 3 );
-	if ( !pPolyBuffer ) {
-		return;
+	for ( i = 0; i < 4; i++ ) {
+		const plane_t *frust = &frustum[i];
+
+		if ( ( CG_AtmDotProduct( pt, frust->normal ) - frust->dist ) < 0 ) {
+			return qtrue;
+		}
 	}
 
-	firstIndex	= pPolyBuffer->numIndicies;
-	firstVertex = pPolyBuffer->numVerts;
+	return qfalse;
+}
 
-	for ( i = 0; i < 3; i++ ) {
-		VectorCopy( verts[i].xyz, pPolyBuffer->xyz[firstVertex + i] );
+static ID_INLINE void CG_AtmStreakRight( const vec3_t forward, vec3_t right ) {
+	const float *axis1 = cg.refdef.viewaxis[1];
+	const float *axis2 = cg.refdef.viewaxis[2];
+	const float	 line0 = CG_AtmDotProduct( forward, axis1 );
+	const float	 line1 = CG_AtmDotProduct( forward, axis2 );
+	float		 len;
 
-		pPolyBuffer->st[firstVertex + i][0]	   = verts[i].st[0];
-		pPolyBuffer->st[firstVertex + i][1]	   = verts[i].st[1];
-		pPolyBuffer->color[firstVertex + i][0] = verts[i].modulate[0];
-		pPolyBuffer->color[firstVertex + i][1] = verts[i].modulate[1];
-		pPolyBuffer->color[firstVertex + i][2] = verts[i].modulate[2];
-		pPolyBuffer->color[firstVertex + i][3] = verts[i].modulate[3];
+	right[0] = axis1[0] * line1 - axis2[0] * line0;
+	right[1] = axis1[1] * line1 - axis2[1] * line0;
+	right[2] = axis1[2] * line1 - axis2[2] * line0;
 
-		pPolyBuffer->indicies[firstIndex + i] = firstVertex + i;
+	len = sqrtf( CG_AtmDotProduct( right, right ) );
+	if ( len ) {
+		const float ilength = 1.0f / len;
+
+		right[0] *= ilength;
+		right[1] *= ilength;
+		right[2] *= ilength;
+	}
+}
+
+static ID_INLINE void CG_AtmWriteVertex( polyBuffer_t *pPolyBuffer, int index, const vec3_t xyz, float s, float t,
+										 byte r, byte g, byte b, byte a ) {
+	pPolyBuffer->xyz[index][0] = xyz[0];
+	pPolyBuffer->xyz[index][1] = xyz[1];
+	pPolyBuffer->xyz[index][2] = xyz[2];
+
+	pPolyBuffer->st[index][0] = s;
+	pPolyBuffer->st[index][1] = t;
+
+	pPolyBuffer->color[index][0] = r;
+	pPolyBuffer->color[index][1] = g;
+	pPolyBuffer->color[index][2] = b;
+	pPolyBuffer->color[index][3] = a;
+}
+
+static polyBuffer_t *CG_AtmAllocTriangle( int *firstVertex ) {
+	polyBuffer_t *pPolyBuffer = cg_atmFx.polyBuffer;
+
+	if ( !pPolyBuffer || pPolyBuffer->numVerts + 3 >= MAX_PB_VERTS ||
+		 pPolyBuffer->numIndicies + 3 >= MAX_PB_INDICIES ) {
+		pPolyBuffer = CG_PB_FindFreePolyBuffer( cg_atmFx.shader, 3, 3 );
+		if ( !pPolyBuffer ) {
+			return NULL;
+		}
+		cg_atmFx.polyBuffer = pPolyBuffer;
 	}
 
+	*firstVertex = pPolyBuffer->numVerts;
+
+	pPolyBuffer->indicies[pPolyBuffer->numIndicies]		= pPolyBuffer->numVerts;
+	pPolyBuffer->indicies[pPolyBuffer->numIndicies + 1] = pPolyBuffer->numVerts + 1;
+	pPolyBuffer->indicies[pPolyBuffer->numIndicies + 2] = pPolyBuffer->numVerts + 2;
 	pPolyBuffer->numIndicies += 3;
 	pPolyBuffer->numVerts += 3;
-#endif // ATM_NEW
+
+	return pPolyBuffer;
 }
 
 /*
@@ -197,66 +248,19 @@ static qboolean CG_AtmosphericKludge( void ) {
 	return ( kludgeResult = qfalse );
 }
 
-typedef enum { ACT_NOT = 0, ACT_FALLING } active_t;
-
-typedef struct cg_atmosphericParticle_s {
-	vec3_t	   pos, delta, deltaNormalized, colour;
-	float	   height, weight;
-	active_t   active;
-	int		   nextDropTime;
-	qhandle_t *effectshader;
-} cg_atmosphericParticle_t;
-
-typedef struct cg_atmosphericEffect_s {
-	cg_atmosphericParticle_t particles[MAX_ATMOSPHERIC_PARTICLES];
-	qhandle_t				 effectshaders[MAX_ATMOSPHERIC_EFFECTSHADERS];
-	int						 lastRainTime, numDrops;
-	int						 gustStartTime, gustEndTime;
-	int						 baseStartTime, baseEndTime;
-	int						 gustMinTime, gustMaxTime;
-	int						 changeMinTime, changeMaxTime;
-	int						 baseMinTime, baseMaxTime;
-	float					 baseWeight, gustWeight;
-	int						 baseDrops, gustDrops;
-	int						 baseHeightOffset;
-	int						 numEffectShaders;
-	vec3_t					 baseVec, gustVec;
-
-	vec3_t viewDir;
-
-	qboolean ( *ParticleCheckVisible )( cg_atmosphericParticle_t *particle );
-	qboolean ( *ParticleGenerate )( cg_atmosphericParticle_t *particle, vec3_t currvec, float currweight );
-	void ( *ParticleRender )( cg_atmosphericParticle_t *particle );
-
-	int dropsActive, oldDropsActive;
-	int dropsRendered, dropsCreated, dropsSkipped;
-} cg_atmosphericEffect_t;
-
-static cg_atmosphericEffect_t cg_atmFx;
-
-static qboolean CG_SetParticleActive( cg_atmosphericParticle_t *particle, active_t active ) {
-	particle->active = active;
-	return active ? qtrue : qfalse;
-}
-
 /*
-**	Raindrop management functions
+**	Particle generation helpers
 */
 
-static qboolean CG_RainParticleGenerate( cg_atmosphericParticle_t *particle, vec3_t currvec, float currweight ) {
-	// Attempt to 'spot' a raindrop somewhere below a sky texture.
-
+static qboolean CG_AtmSpotParticle( cg_atmosphericParticle_t *particle ) {
 	float angle, distance;
 	float groundHeight, skyHeight;
-	//	int msec = trap_Milliseconds();
 
-	//	n_generatetime++;
+	angle	 = ETF_random() * 2.0f * M_PI;
+	distance = 20.0f + MAX_ATMOSPHERIC_DISTANCE * ETF_random();
 
-	angle	 = ETF_random() * 2 * M_PI;
-	distance = 20 + MAX_ATMOSPHERIC_DISTANCE * ETF_random();
-
-	particle->pos[0] = cg.refdef.vieworg[0] + sin( angle ) * distance;
-	particle->pos[1] = cg.refdef.vieworg[1] + cos( angle ) * distance;
+	particle->pos[0] = cg.refdef.vieworg[0] + sinf( angle ) * distance;
+	particle->pos[1] = cg.refdef.vieworg[1] + cosf( angle ) * distance;
 
 	// ydnar: choose a spawn point randomly between sky and ground
 	skyHeight = BG_GetSkyHeightAtPoint( particle->pos );
@@ -280,121 +284,110 @@ static qboolean CG_RainParticleGenerate( cg_atmosphericParticle_t *particle, vec
 		}
 	}
 
-	// ydnar: rain goes in bursts
-	{
-		float maxActiveDrops;
-
-		// every 10 seconds allow max raindrops
-		maxActiveDrops = 0.50 * cg_atmFx.numDrops + 0.001 * cg_atmFx.numDrops * ( 10000 - ( cg.time % 10000 ) );
-		if ( cg_atmFx.oldDropsActive > maxActiveDrops ) {
-			return qfalse;
-		}
-	}
-
-	CG_SetParticleActive( particle, ACT_FALLING );
-	particle->colour[0] = 0.6 + 0.2 * ETF_random() * 0xFF;
-	particle->colour[1] = 0.6 + 0.2 * ETF_random() * 0xFF;
-	particle->colour[2] = 0.6 + 0.2 * ETF_random() * 0xFF;
-	VectorCopy( currvec, particle->delta );
-	particle->delta[2] += ETF_crandom() * 100;
-	VectorCopy( particle->delta, particle->deltaNormalized );
-	VectorNormalizeFast( particle->deltaNormalized );
-	particle->height	   = ATMOSPHERIC_RAIN_HEIGHT + ETF_crandom() * 100;
-	particle->weight	   = currweight;
-	particle->effectshader = &cg_atmFx.effectshaders[0];
-	//	particle->effectshader = &cg_atmFx.effectshaders[ (int) (ETF_random() * ( cg_atmFx.numEffectShaders - 1 )) ];
-
-	//	generatetime += trap_Milliseconds() - msec;
-	return ( qtrue );
+	particle->groundHeight = groundHeight;
+	return qtrue;
 }
 
-static qboolean CG_RainParticleCheckVisible( cg_atmosphericParticle_t *particle ) {
-	// Check the raindrop is visible and still going, wrapping if necessary.
+/*
+**	Raindrop management functions
+*/
 
-	float  moved;
-	vec2_t distance;
-	//	int msec = trap_Milliseconds();
-
-	if ( !particle || particle->active == ACT_NOT ) {
-		//		checkvisibletime += trap_Milliseconds() - msec;
-		return ( qfalse );
+static qboolean CG_RainParticleGenerate( cg_atmosphericParticle_t *particle, const vec3_t currvec, float currweight,
+										 float maxActiveDrops ) {
+	// ydnar: rain goes in bursts
+	if ( cg_atmFx.oldDropsActive > maxActiveDrops ) {
+		return qfalse;
 	}
 
-	moved = ( cg.time - cg_atmFx.lastRainTime ) * 0.001; // Units moved since last frame
-	VectorMA( particle->pos, moved, particle->delta, particle->pos );
-	if ( particle->pos[2] + particle->height < BG_GetSkyGroundHeightAtPoint( particle->pos ) ) {
-		//		checkvisibletime += trap_Milliseconds() - msec;
-		return CG_SetParticleActive( particle, ACT_NOT );
+	if ( !CG_AtmSpotParticle( particle ) ) {
+		return qfalse;
 	}
 
-	distance[0] = particle->pos[0] - cg.refdef.vieworg[0];
-	distance[1] = particle->pos[1] - cg.refdef.vieworg[1];
-	if ( ( distance[0] * distance[0] + distance[1] * distance[1] ) > Square( MAX_ATMOSPHERIC_DISTANCE ) ) {
+	particle->active = qtrue;
+
+	particle->colour[0] = ( byte )( 0.6 + 0.2 * ETF_random() * 0xFF );
+	particle->colour[1] = ( byte )( 0.6 + 0.2 * ETF_random() * 0xFF );
+	particle->colour[2] = ( byte )( 0.6 + 0.2 * ETF_random() * 0xFF );
+
+	particle->delta[0]			 = currvec[0];
+	particle->delta[1]			 = currvec[1];
+	particle->delta[2]			 = currvec[2] + ETF_crandom() * 100.0f;
+	particle->deltaNormalized[0] = particle->delta[0];
+	particle->deltaNormalized[1] = particle->delta[1];
+	particle->deltaNormalized[2] = particle->delta[2];
+	CG_AtmNormalizeFast( particle->deltaNormalized );
+
+	particle->height = ATMOSPHERIC_RAIN_HEIGHT + ETF_crandom() * 100.0f;
+	particle->weight = currweight;
+
+	return qtrue;
+}
+
+static qboolean CG_RainParticleCheckVisible( cg_atmosphericParticle_t *particle, float moved ) {
+	// Check the raindrop is visible and still going.
+
+	float dx, dy, groundHeight;
+
+	if ( !particle->active ) {
+		return qfalse;
+	}
+
+	CG_AtmVectorMA( particle->pos, moved, particle->delta, particle->pos );
+
+	dx = particle->pos[0] - cg.refdef.vieworg[0];
+	dy = particle->pos[1] - cg.refdef.vieworg[1];
+	if ( ( dx * dx + dy * dy ) > MAX_ATMOSPHERIC_DISTANCE_SQ ) {
 		// ydnar: just nuke this particle, let it respawn
-		return CG_SetParticleActive( particle, ACT_NOT );
-
-		/*
-		// Attempt to respot the particle at our other side
-		particle->pos[0] -= 1.85f * distance[0];
-		particle->pos[1] -= 1.85f * distance[1];
-
-		// Valid spot?
-		pointHeight = BG_GetSkyHeightAtPoint( particle->pos );
-		if( pointHeight == MAX_ATMOSPHERIC_HEIGHT ) {
-//			checkvisibletime += trap_Milliseconds() - msec;
-			return CG_SetParticleActive( particle, ACT_NOT );
-		}
-
-		pointHeight = BG_GetSkyGroundHeightAtPoint( particle->pos );
-		if( pointHeight == MAX_ATMOSPHERIC_HEIGHT || pointHeight >= particle->pos[2] ) {
-//			checkvisibletime += trap_Milliseconds() - msec;
-			return CG_SetParticleActive( particle, ACT_NOT );
-		}
-		*/
+		particle->active = qfalse;
+		return qfalse;
 	}
 
-	//	checkvisibletime += trap_Milliseconds() - msec;
-	return ( qtrue );
+	groundHeight		   = BG_GetSkyGroundHeightAtPoint( particle->pos );
+	particle->groundHeight = groundHeight;
+	if ( particle->pos[2] + particle->height < groundHeight ) {
+		particle->active = qfalse;
+		return qfalse;
+	}
+
+	return qtrue;
 }
 
 static void CG_RainParticleRender( cg_atmosphericParticle_t *particle ) {
 	// Draw a raindrop
 
-	vec3_t	   forward, right;
-	polyVert_t verts[3];
-	vec2_t	   line;
-	float	   len, /*frac,*/ dist;
-	vec3_t	   start, finish;
-	float	   groundHeight;
-	//	int			msec = trap_Milliseconds();
+	vec3_t		  start, finish, forward, right;
+	vec3_t		  v1, v2;
+	int			  firstVertex;
+	float		  len, dist;
+	float		  dx, dy, dz;
+	polyBuffer_t *pPolyBuffer;
 
-	//	n_rendertime++;
-
-	if ( particle->active == ACT_NOT ) {
-		//		rendertime += trap_Milliseconds() - msec;
+	if ( !particle->active ) {
 		return;
 	}
 
-	if ( CG_CullPoint( particle->pos ) ) {
+	if ( CG_AtmCullPoint( particle->pos ) ) {
 		return;
 	}
 
-	VectorCopy( particle->pos, start );
+	start[0] = particle->pos[0];
+	start[1] = particle->pos[1];
+	start[2] = particle->pos[2];
 
-	dist = DistanceSquared( particle->pos, cg.refdef.vieworg );
+	dx	 = particle->pos[0] - cg.refdef.vieworg[0];
+	dy	 = particle->pos[1] - cg.refdef.vieworg[1];
+	dz	 = particle->pos[2] - cg.refdef.vieworg[2];
+	dist = dx * dx + dy * dy + dz * dz;
 
 	// Make sure it doesn't clip through surfaces
-	groundHeight = BG_GetSkyGroundHeightAtPoint( start );
-	len			 = particle->height;
-	if ( start[2] <= groundHeight ) {
-		// Stop snow going through surfaces.
-		len = particle->height - groundHeight + start[2];
-		// frac = start[2];
-		VectorMA( start, len - particle->height, particle->deltaNormalized, start );
+	len = particle->height;
+	if ( start[2] <= particle->groundHeight ) {
+		// Stop rain going through surfaces.
+		len = particle->height - particle->groundHeight + start[2];
+		CG_AtmVectorMA( start, len - particle->height, particle->deltaNormalized, start );
 	}
 
 	if ( len <= 0 ) {
-		//		rendertime += trap_Milliseconds() - msec;
 		return;
 	}
 
@@ -405,178 +398,108 @@ static void CG_RainParticleRender( cg_atmosphericParticle_t *particle ) {
 		dist = 1.0f;
 	}
 
-	VectorCopy( particle->deltaNormalized, forward );
-	VectorMA( start, -len, forward, finish );
+	forward[0] = particle->deltaNormalized[0];
+	forward[1] = particle->deltaNormalized[1];
+	forward[2] = particle->deltaNormalized[2];
+	CG_AtmVectorMA( start, -len, forward, finish );
 
-	line[0] = DotProduct( forward, cg.refdef.viewaxis[1] );
-	line[1] = DotProduct( forward, cg.refdef.viewaxis[2] );
+	CG_AtmStreakRight( forward, right );
 
-	VectorScale( cg.refdef.viewaxis[1], line[1], right );
-	VectorMA( right, -line[0], cg.refdef.viewaxis[2], right );
-	VectorNormalize( right );
+	CG_AtmVectorMA( start, -particle->weight, right, v1 );
+	CG_AtmVectorMA( start, particle->weight, right, v2 );
 
-	// dist = 1.0;
+	pPolyBuffer = CG_AtmAllocTriangle( &firstVertex );
+	if ( !pPolyBuffer ) {
+		return;
+	}
 
-	VectorCopy( finish, verts[0].xyz );
-	verts[0].st[0]		 = 0.5f;
-	verts[0].st[1]		 = 0;
-	verts[0].modulate[0] = particle->colour[0];
-	verts[0].modulate[1] = particle->colour[1];
-	verts[0].modulate[2] = particle->colour[2];
-	verts[0].modulate[3] = 100 * dist;
-
-	VectorMA( start, -particle->weight, right, verts[1].xyz );
-	verts[1].st[0]		 = 0;
-	verts[1].st[1]		 = 1;
-	verts[1].modulate[0] = particle->colour[0];
-	verts[1].modulate[1] = particle->colour[1];
-	verts[2].modulate[2] = particle->colour[2];
-	verts[1].modulate[3] = 200 * dist;
-
-	VectorMA( start, particle->weight, right, verts[2].xyz );
-	verts[2].st[0]		 = 1;
-	verts[2].st[1]		 = 1;
-	verts[2].modulate[0] = particle->colour[0];
-	verts[2].modulate[1] = particle->colour[1];
-	verts[2].modulate[2] = particle->colour[2];
-	verts[2].modulate[3] = 200 * dist;
-
-	CG_AddPolyToPool( *particle->effectshader, verts );
-
-	//	rendertime += trap_Milliseconds() - msec;
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex, finish, 0.5f, 0.0f, particle->colour[0], particle->colour[1],
+					   particle->colour[2], ( byte )( 100.0f * dist ) );
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex + 1, v1, 0.0f, 1.0f, particle->colour[0], particle->colour[1],
+					   particle->colour[2], ( byte )( 200.0f * dist ) );
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex + 2, v2, 1.0f, 1.0f, particle->colour[0], particle->colour[1],
+					   particle->colour[2], ( byte )( 200.0f * dist ) );
 }
 
 /*
 **	Snow management functions
 */
 
-static qboolean CG_SnowParticleGenerate( cg_atmosphericParticle_t *particle, vec3_t currvec, float currweight ) {
-	// Attempt to 'spot' a snowflake somewhere below a sky texture.
-
-	float angle, distance;
-	float groundHeight, skyHeight;
-	//	int msec = trap_Milliseconds();
-
-	//	n_generatetime++;
-
-	angle	 = ETF_random() * 2 * M_PI;
-	distance = 20 + MAX_ATMOSPHERIC_DISTANCE * ETF_random();
-
-	particle->pos[0] = cg.refdef.vieworg[0] + sin( angle ) * distance;
-	particle->pos[1] = cg.refdef.vieworg[1] + cos( angle ) * distance;
-
-	// ydnar: choose a spawn point randomly between sky and ground
-	skyHeight = BG_GetSkyHeightAtPoint( particle->pos );
-	if ( skyHeight == MAX_ATMOSPHERIC_HEIGHT ) {
+static qboolean CG_SnowParticleGenerate( cg_atmosphericParticle_t *particle, const vec3_t currvec ) {
+	if ( !CG_AtmSpotParticle( particle ) ) {
 		return qfalse;
 	}
-	groundHeight = BG_GetSkyGroundHeightAtPoint( particle->pos );
-	if ( groundHeight >= skyHeight ) {
-		return qfalse;
-	}
-	particle->pos[2] = groundHeight + ETF_random() * ( skyHeight - groundHeight );
 
-	// make sure it doesn't fall from too far cause it then will go over our heads ('lower the ceiling')
-	if ( cg_atmFx.baseHeightOffset > 0 ) {
-		if ( particle->pos[2] - cg.refdef.vieworg[2] > cg_atmFx.baseHeightOffset ) {
-			particle->pos[2] = cg.refdef.vieworg[2] + cg_atmFx.baseHeightOffset;
-			if ( particle->pos[2] < groundHeight ) {
-				return qfalse;
-			}
-		}
-	}
+	particle->active = qtrue;
 
-	CG_SetParticleActive( particle, ACT_FALLING );
-	VectorCopy( currvec, particle->delta );
-	particle->delta[2] += ETF_crandom() * 25;
-	VectorCopy( particle->delta, particle->deltaNormalized );
-	VectorNormalizeFast( particle->deltaNormalized );
-	particle->height	   = ATMOSPHERIC_SNOW_HEIGHT + ETF_random() * 2;
-	particle->weight	   = particle->height * 0.5f;
-	particle->effectshader = &cg_atmFx.effectshaders[0];
-	//	particle->effectshader = &cg_atmFx.effectshaders[ (int) (ETF_random() * ( cg_atmFx.numEffectShaders - 1 )) ];
+	particle->delta[0]			 = currvec[0];
+	particle->delta[1]			 = currvec[1];
+	particle->delta[2]			 = currvec[2] + ETF_crandom() * 25.0f;
+	particle->deltaNormalized[0] = particle->delta[0];
+	particle->deltaNormalized[1] = particle->delta[1];
+	particle->deltaNormalized[2] = particle->delta[2];
+	CG_AtmNormalizeFast( particle->deltaNormalized );
 
-	//	generatetime += trap_Milliseconds() - msec;
-	return ( qtrue );
+	particle->height = ATMOSPHERIC_SNOW_HEIGHT + ETF_random() * 2.0f;
+	particle->weight = particle->height * 0.5f;
+
+	return qtrue;
 }
 
-static qboolean CG_SnowParticleCheckVisible( cg_atmosphericParticle_t *particle ) {
-	// Check the snowflake is visible and still going, wrapping if necessary.
+static qboolean CG_SnowParticleCheckVisible( cg_atmosphericParticle_t *particle, float moved ) {
+	// Check the snowflake is visible and still going.
 
-	float  moved;
-	vec2_t distance;
-	//	int msec = trap_Milliseconds();
+	float dx, dy;
 
-	//	n_checkvisibletime++;
-
-	if ( !particle || particle->active == ACT_NOT ) {
-		//		checkvisibletime += trap_Milliseconds() - msec;
-		return ( qfalse );
+	if ( !particle->active ) {
+		return qfalse;
 	}
 
-	moved = ( cg.time - cg_atmFx.lastRainTime ) * 0.001; // Units moved since last frame
-	VectorMA( particle->pos, moved, particle->delta, particle->pos );
-	if ( particle->pos[2] < BG_GetSkyGroundHeightAtPoint( particle->pos ) ) {
-		//		checkvisibletime += trap_Milliseconds() - msec;
-		return CG_SetParticleActive( particle, ACT_NOT );
-	}
+	CG_AtmVectorMA( particle->pos, moved, particle->delta, particle->pos );
 
-	distance[0] = particle->pos[0] - cg.refdef.vieworg[0];
-	distance[1] = particle->pos[1] - cg.refdef.vieworg[1];
-	if ( ( distance[0] * distance[0] + distance[1] * distance[1] ) > Square( MAX_ATMOSPHERIC_DISTANCE ) ) {
+	dx = particle->pos[0] - cg.refdef.vieworg[0];
+	dy = particle->pos[1] - cg.refdef.vieworg[1];
+	if ( ( dx * dx + dy * dy ) > MAX_ATMOSPHERIC_DISTANCE_SQ ) {
 		// ydnar: just nuke this particle, let it respawn
-		return CG_SetParticleActive( particle, ACT_NOT );
-
-		/*
-		// Attempt to respot the particle at our other side
-		particle->pos[0] -= 1.85f * distance[0];
-		particle->pos[1] -= 1.85f * distance[1];
-
-		// ydnar: place particle in random position between ground and sky
-		groundHeight = BG_GetSkyGroundHeightAtPoint( particle->pos );
-		skyHeight = BG_GetSkyHeightAtPoint( particle->pos );
-		if( skyHeight == MAX_ATMOSPHERIC_HEIGHT )
-			return CG_SetParticleActive( particle, ACT_NOT );
-		particle->pos[ 2 ] = groundHeight + ETF_random() * (skyHeight - groundHeight);
-
-		// ydnar: valid spot?
-		if( particle->pos[ 2 ] <= groundHeight || particle->pos[ 2 ] >= skyHeight )
-			return CG_SetParticleActive( particle, ACT_NOT );
-		*/
+		particle->active = qfalse;
+		return qfalse;
 	}
 
-	//	checkvisibletime += trap_Milliseconds() - msec;
-	return ( qtrue );
+	if ( particle->pos[2] < BG_GetSkyGroundHeightAtPoint( particle->pos ) ) {
+		particle->active = qfalse;
+		return qfalse;
+	}
+
+	return qtrue;
 }
 
 static void CG_SnowParticleRender( cg_atmosphericParticle_t *particle ) {
 	// Draw a snowflake
 
-	vec3_t	   forward, right;
-	polyVert_t verts[3];
-	vec2_t	   line;
-	float	   len, /*frac,*/ sinTumbling, cosTumbling, particleWidth, dist;
-	vec3_t	   start, finish;
-	float	   groundHeight;
-	//	int			msec = trap_Milliseconds();
+	vec3_t		  start, finish, forward, right;
+	vec3_t		  v1, v2;
+	int			  firstVertex;
+	float		  len, sinTumbling, cosTumbling, particleWidth, dist;
+	float		  dx, dy, dz, groundHeight, tumbleScale;
+	polyBuffer_t *pPolyBuffer;
 
-	//	n_rendertime++;
-
-	if ( particle->active == ACT_NOT ) {
-		//		rendertime += trap_Milliseconds() - msec;
+	if ( !particle->active ) {
 		return;
 	}
 
-	if ( CG_CullPoint( particle->pos ) ) {
+	if ( CG_AtmCullPoint( particle->pos ) ) {
 		return;
 	}
 
-	VectorCopy( particle->pos, start );
+	start[0] = particle->pos[0];
+	start[1] = particle->pos[1];
+	start[2] = particle->pos[2];
 
-	sinTumbling = sin( particle->pos[2] * 0.03125f * ( 0.5f * particle->weight ) );
-	cosTumbling = cos( ( particle->pos[2] + particle->pos[1] ) * 0.03125f * ( 0.5f * particle->weight ) );
-	start[0] += 24 * ( 1 - particle->deltaNormalized[2] ) * sinTumbling;
-	start[1] += 24 * ( 1 - particle->deltaNormalized[2] ) * cosTumbling;
+	sinTumbling = sinf( particle->pos[2] * 0.03125f * ( 0.5f * particle->weight ) );
+	cosTumbling = cosf( ( particle->pos[2] + particle->pos[1] ) * 0.03125f * ( 0.5f * particle->weight ) );
+	tumbleScale = 24.0f * ( 1.0f - particle->deltaNormalized[2] );
+	start[0] += tumbleScale * sinTumbling;
+	start[1] += tumbleScale * cosTumbling;
 
 	// Make sure it doesn't clip through surfaces
 	groundHeight = BG_GetSkyGroundHeightAtPoint( start );
@@ -584,19 +507,18 @@ static void CG_SnowParticleRender( cg_atmosphericParticle_t *particle ) {
 	if ( start[2] <= groundHeight ) {
 		// Stop snow going through surfaces.
 		len = particle->height - groundHeight + start[2];
-		// frac = start[2];
-		VectorMA( start, len - particle->height, particle->deltaNormalized, start );
+		CG_AtmVectorMA( start, len - particle->height, particle->deltaNormalized, start );
 	}
 
 	if ( len <= 0 ) {
-		//		rendertime += trap_Milliseconds() - msec;
 		return;
 	}
 
-	line[0] = particle->pos[0] - cg.refdef.vieworg[0];
-	line[1] = particle->pos[1] - cg.refdef.vieworg[1];
+	dx	 = particle->pos[0] - cg.refdef.vieworg[0];
+	dy	 = particle->pos[1] - cg.refdef.vieworg[1];
+	dz	 = particle->pos[2] - cg.refdef.vieworg[2];
+	dist = dx * dx + dy * dy + dz * dz;
 
-	dist = DistanceSquared( particle->pos, cg.refdef.vieworg );
 	// dist becomes scale
 	if ( dist > Square( 500.f ) ) {
 		dist = 1.f + ( ( dist - Square( 500.f ) ) * ( 10.f / Square( 2000.f ) ) );
@@ -606,135 +528,110 @@ static void CG_SnowParticleRender( cg_atmosphericParticle_t *particle ) {
 
 	len *= dist;
 
-	VectorCopy( particle->deltaNormalized, forward );
-	VectorMA( start, -( len /** sinTumbling*/ ), forward, finish );
+	forward[0] = particle->deltaNormalized[0];
+	forward[1] = particle->deltaNormalized[1];
+	forward[2] = particle->deltaNormalized[2];
+	CG_AtmVectorMA( start, -len, forward, finish );
 
-	line[0] = DotProduct( forward, cg.refdef.viewaxis[1] );
-	line[1] = DotProduct( forward, cg.refdef.viewaxis[2] );
+	CG_AtmStreakRight( forward, right );
 
-	VectorScale( cg.refdef.viewaxis[1], line[1], right );
-	VectorMA( right, -line[0], cg.refdef.viewaxis[2], right );
-	VectorNormalize( right );
+	particleWidth = dist * particle->weight;
 
-	particleWidth = dist * ( /*cosTumbling **/ particle->weight );
+	CG_AtmVectorMA( finish, -particleWidth, right, finish );
+	CG_AtmVectorMA( start, -particleWidth, right, v1 );
+	CG_AtmVectorMA( start, particleWidth, right, v2 );
 
-	VectorMA( finish, -particleWidth, right, verts[0].xyz );
-	verts[0].st[0]		 = 0;
-	verts[0].st[1]		 = 0;
-	verts[0].modulate[0] = 255;
-	verts[0].modulate[1] = 255;
-	verts[0].modulate[2] = 255;
-	verts[0].modulate[3] = 255;
+	pPolyBuffer = CG_AtmAllocTriangle( &firstVertex );
+	if ( !pPolyBuffer ) {
+		return;
+	}
 
-	VectorMA( start, -particleWidth, right, verts[1].xyz );
-	verts[1].st[0]		 = 0;
-	verts[1].st[1]		 = 1;
-	verts[1].modulate[0] = 255;
-	verts[1].modulate[1] = 255;
-	verts[1].modulate[2] = 255;
-	verts[1].modulate[3] = 255;
-
-	VectorMA( start, particleWidth, right, verts[2].xyz );
-	verts[2].st[0]		 = 1;
-	verts[2].st[1]		 = 1;
-	verts[2].modulate[0] = 255;
-	verts[2].modulate[1] = 255;
-	verts[2].modulate[2] = 255;
-	verts[2].modulate[3] = 255;
-
-	CG_AddPolyToPool( *particle->effectshader, verts );
-
-	//	rendertime += trap_Milliseconds() - msec;
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex, finish, 0.0f, 0.0f, 255, 255, 255, 255 );
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex + 1, v1, 0.0f, 1.0f, 255, 255, 255, 255 );
+	CG_AtmWriteVertex( pPolyBuffer, firstVertex + 2, v2, 1.0f, 1.0f, 255, 255, 255, 255 );
 }
 
 /*
 **	Set up gust parameters.
 */
 
+static int CG_EffectRandOffset( int count ) {
+	int offset;
+
+	if ( count <= 0 ) {
+		return 0;
+	}
+
+	offset = ( int )( ETF_random() * count );
+	return offset < count ? offset : count - 1;
+}
+
 static void CG_EffectGust( void ) {
 	// Generate random values for the next gust
 
-	int diff;
-
 	cg_atmFx.baseEndTime =
-		cg.time + cg_atmFx.baseMinTime + ( rand() % ( cg_atmFx.baseMaxTime - cg_atmFx.baseMinTime ) );
-	diff				   = cg_atmFx.changeMaxTime - cg_atmFx.changeMinTime;
-	cg_atmFx.gustStartTime = cg_atmFx.baseEndTime + cg_atmFx.changeMinTime + ( diff ? ( rand() % diff ) : 0 );
-	diff				   = cg_atmFx.gustMaxTime - cg_atmFx.gustMinTime;
-	cg_atmFx.gustEndTime   = cg_atmFx.gustStartTime + cg_atmFx.gustMinTime + ( diff ? ( rand() % diff ) : 0 );
-	diff				   = cg_atmFx.changeMaxTime - cg_atmFx.changeMinTime;
-	cg_atmFx.baseStartTime = cg_atmFx.gustEndTime + cg_atmFx.changeMinTime + ( diff ? ( rand() % diff ) : 0 );
+		cg.time + cg_atmFx.baseMinTime + CG_EffectRandOffset( cg_atmFx.baseMaxTime - cg_atmFx.baseMinTime );
+	cg_atmFx.gustStartTime = cg_atmFx.baseEndTime + cg_atmFx.changeMinTime +
+							 CG_EffectRandOffset( cg_atmFx.changeMaxTime - cg_atmFx.changeMinTime );
+	cg_atmFx.gustEndTime   = cg_atmFx.gustStartTime + cg_atmFx.gustMinTime +
+							 CG_EffectRandOffset( cg_atmFx.gustMaxTime - cg_atmFx.gustMinTime );
+	cg_atmFx.baseStartTime = cg_atmFx.gustEndTime + cg_atmFx.changeMinTime +
+							 CG_EffectRandOffset( cg_atmFx.changeMaxTime - cg_atmFx.changeMinTime );
 }
 
-static qboolean CG_EffectGustCurrent( vec3_t curr, float *weight, int *num ) {
+static qboolean CG_EffectGustCurrent( vec3_t curr, float *weight ) {
 	// Calculate direction for new drops.
 
 	vec3_t temp;
 	float  frac;
 
 	if ( cg.time < cg_atmFx.baseEndTime ) {
-		VectorCopy( cg_atmFx.baseVec, curr );
+		curr[0] = cg_atmFx.baseVec[0];
+		curr[1] = cg_atmFx.baseVec[1];
+		curr[2] = cg_atmFx.baseVec[2];
 		*weight = cg_atmFx.baseWeight;
-		*num	= cg_atmFx.baseDrops;
 	} else {
-		VectorSubtract( cg_atmFx.gustVec, cg_atmFx.baseVec, temp );
+		temp[0] = cg_atmFx.gustVec[0] - cg_atmFx.baseVec[0];
+		temp[1] = cg_atmFx.gustVec[1] - cg_atmFx.baseVec[1];
+		temp[2] = cg_atmFx.gustVec[2] - cg_atmFx.baseVec[2];
+
 		if ( cg.time < cg_atmFx.gustStartTime ) {
-			frac = ( ( float )( cg.time - cg_atmFx.baseEndTime ) ) /
-				   ( ( float )( cg_atmFx.gustStartTime - cg_atmFx.baseEndTime ) );
-			VectorMA( cg_atmFx.baseVec, frac, temp, curr );
+			int span = cg_atmFx.gustStartTime - cg_atmFx.baseEndTime;
+
+			frac = span > 0 ? ( float )( cg.time - cg_atmFx.baseEndTime ) / ( float )span : 1.0f;
+			CG_AtmVectorMA( cg_atmFx.baseVec, frac, temp, curr );
 			*weight = cg_atmFx.baseWeight + ( cg_atmFx.gustWeight - cg_atmFx.baseWeight ) * frac;
-			*num	= cg_atmFx.baseDrops + ( ( float )( cg_atmFx.gustDrops - cg_atmFx.baseDrops ) ) * frac;
 		} else if ( cg.time < cg_atmFx.gustEndTime ) {
-			VectorCopy( cg_atmFx.gustVec, curr );
+			curr[0] = cg_atmFx.gustVec[0];
+			curr[1] = cg_atmFx.gustVec[1];
+			curr[2] = cg_atmFx.gustVec[2];
 			*weight = cg_atmFx.gustWeight;
-			*num	= cg_atmFx.gustDrops;
 		} else {
-			frac = 1.0 - ( ( float )( cg.time - cg_atmFx.gustEndTime ) ) /
-							 ( ( float )( cg_atmFx.baseStartTime - cg_atmFx.gustEndTime ) );
-			VectorMA( cg_atmFx.baseVec, frac, temp, curr );
-			*weight = cg_atmFx.baseWeight + ( cg_atmFx.gustWeight - cg_atmFx.baseWeight ) * frac;
-			*num	= cg_atmFx.baseDrops + ( ( float )( cg_atmFx.gustDrops - cg_atmFx.baseDrops ) ) * frac;
+			int span;
+
 			if ( cg.time >= cg_atmFx.baseStartTime ) {
-				return ( qtrue );
+				return qtrue;
 			}
+
+			span = cg_atmFx.baseStartTime - cg_atmFx.gustEndTime;
+			frac = span > 0 ? 1.0f - ( float )( cg.time - cg_atmFx.gustEndTime ) / ( float )span : 0.0f;
+			CG_AtmVectorMA( cg_atmFx.baseVec, frac, temp, curr );
+			*weight = cg_atmFx.baseWeight + ( cg_atmFx.gustWeight - cg_atmFx.baseWeight ) * frac;
 		}
 	}
-	return ( qfalse );
+	return qfalse;
 }
 
 static void CG_EP_ParseFloats( const char *floatstr, float *f1, float *f2 ) {
 	// Parse the float or floats
 
-	char *middleptr;
-	char  buff[64];
+	const char *middleptr = strchr( floatstr, ' ' );
 
-	Q_strncpyz( buff, floatstr, sizeof( buff ) );
-	for ( middleptr = buff; *middleptr && *middleptr != ' '; middleptr++ )
-		;
-	if ( *middleptr ) {
-		*middleptr++ = '\0';
-		*f1			 = Q_atof( floatstr );
-		*f2			 = Q_atof( middleptr );
+	if ( middleptr ) {
+		*f1 = Q_atof( floatstr );
+		*f2 = Q_atof( middleptr + 1 );
 	} else {
 		*f1 = *f2 = Q_atof( floatstr );
-	}
-}
-
-static void CG_EP_ParseInts( const char *intstr, int *i1, int *i2 ) {
-	// Parse the int or ints
-
-	char *middleptr;
-	char  buff[64];
-
-	Q_strncpyz( buff, intstr, sizeof( buff ) );
-	for ( middleptr = buff; *middleptr && *middleptr != ' '; middleptr++ )
-		;
-	if ( *middleptr ) {
-		*middleptr++ = '\0';
-		*i1			 = Q_atof( intstr );
-		*i2			 = Q_atof( middleptr );
-	} else {
-		*i1 = *i2 = Q_atof( intstr );
 	}
 }
 
@@ -791,18 +688,10 @@ void CG_EffectParse( const char *effectstr ) {
 				return;
 			}
 			if ( !Q_stricmp( eqptr, "RAIN" ) ) {
-				atmFXType					  = ATM_RAIN;
-				cg_atmFx.ParticleCheckVisible = &CG_RainParticleCheckVisible;
-				cg_atmFx.ParticleGenerate	  = &CG_RainParticleGenerate;
-				cg_atmFx.ParticleRender		  = &CG_RainParticleRender;
-
+				atmFXType			= ATM_RAIN;
 				cg_atmFx.baseVec[2] = cg_atmFx.gustVec[2] = -ATMOSPHERIC_RAIN_SPEED;
 			} else if ( !Q_stricmp( eqptr, "SNOW" ) ) {
-				atmFXType					  = ATM_SNOW;
-				cg_atmFx.ParticleCheckVisible = &CG_SnowParticleCheckVisible;
-				cg_atmFx.ParticleGenerate	  = &CG_SnowParticleGenerate;
-				cg_atmFx.ParticleRender		  = &CG_SnowParticleRender;
-
+				atmFXType			= ATM_SNOW;
 				cg_atmFx.baseVec[2] = cg_atmFx.gustVec[2] = -ATMOSPHERIC_SNOW_SPEED;
 			} else {
 				cg_atmFx.numDrops = 0;
@@ -825,7 +714,7 @@ void CG_EffectParse( const char *effectstr ) {
 			} else if ( !Q_stricmp( startptr, "D" ) ) {
 				CG_EP_ParseFloats( eqptr, &bdrop, &gdrop );
 			} else if ( !Q_stricmp( startptr, "H" ) ) {
-				CG_EP_ParseInts( eqptr, &bheight, &bheight );
+				bheight = Q_atoi( eqptr );
 			} else {
 				Com_Printf( "Unknown effect key '%s'.\n", startptr );
 			}
@@ -835,8 +724,8 @@ void CG_EffectParse( const char *effectstr ) {
 
 	if ( atmFXType == ATM_NONE || !BG_LoadTraceMap( cgs.rawmapname, cg.mapcoordsMins, cg.mapcoordsMaxs ) ) {
 		// No effects
-
 		cg_atmFx.numDrops = -1;
+		cg_atmFx.type	  = ATM_NONE;
 		return;
 	}
 
@@ -850,37 +739,37 @@ void CG_EffectParse( const char *effectstr ) {
 	cg_atmFx.changeMaxTime = 1000 * cmax;
 	cg_atmFx.gustMinTime   = 1000 * gmin;
 	cg_atmFx.gustMaxTime   = 1000 * gmax;
-	cg_atmFx.baseDrops	   = bdrop;
-	cg_atmFx.gustDrops	   = gdrop;
 
-	cg_atmFx.numDrops = ( cg_atmFx.baseDrops > cg_atmFx.gustDrops ) ? cg_atmFx.baseDrops : cg_atmFx.gustDrops;
-	if ( cg_atmFx.numDrops > MAX_ATMOSPHERIC_PARTICLES ) {
-		cg_atmFx.numDrops = MAX_ATMOSPHERIC_PARTICLES;
-	}
-	// Load graphics
+	{
+		int baseDrops = ( int )bdrop;
+		int gustDrops = ( int )gdrop;
 
-	// Rain
-	if ( atmFXType == ATM_RAIN ) {
-		cg_atmFx.numEffectShaders = 1;
-		cg_atmFx.effectshaders[0] = trap_R_RegisterShader( "gfx/misc/raindrop" );
-		if ( !( cg_atmFx.effectshaders[0] ) ) {
-			cg_atmFx.effectshaders[0] = -1;
-			cg_atmFx.numEffectShaders = 0;
+		cg_atmFx.numDrops = ( baseDrops > gustDrops ) ? baseDrops : gustDrops;
+		if ( cg_atmFx.numDrops > MAX_ATMOSPHERIC_PARTICLES ) {
+			cg_atmFx.numDrops = MAX_ATMOSPHERIC_PARTICLES;
 		}
-
-		// Snow
-	} else if ( atmFXType == ATM_SNOW ) {
-		cg_atmFx.numEffectShaders = 1;
-		cg_atmFx.effectshaders[0] = trap_R_RegisterShader( "gfx/misc/snow" );
-
-		// This really should never happen
-	} else {
-		cg_atmFx.numEffectShaders = 0;
 	}
 
-	// Initialise atmospheric effect to prevent all particles falling at the start
+	// Load graphics
+	cg_atmFx.type	= atmFXType;
+	cg_atmFx.shader = 0;
+	if ( atmFXType == ATM_RAIN ) {
+		cg_atmFx.shader = trap_R_RegisterShader( "gfx/misc/raindrop" );
+	} else if ( atmFXType == ATM_SNOW ) {
+		cg_atmFx.shader = trap_R_RegisterShader( "gfx/misc/snow" );
+	}
+
+	if ( !cg_atmFx.shader ) {
+		cg_atmFx.numDrops = 0;
+		return;
+	}
+
+	// Reset the particle pool so a new effect does not reuse stale particles
+	cg_atmFx.lastRainTime = cg.time;
+	cg_atmFx.polyBuffer	  = NULL;
+	cg_atmFx.dropsActive = cg_atmFx.oldDropsActive = 0;
 	for ( count = 0; count < cg_atmFx.numDrops; count++ ) {
-		cg_atmFx.particles[count].nextDropTime = ATMOSPHERIC_DROPDELAY + ( rand() % ATMOSPHERIC_DROPDELAY );
+		cg_atmFx.particles[count].active = qfalse;
 	}
 
 	CG_EffectGust();
@@ -893,91 +782,79 @@ void CG_EffectParse( const char *effectstr ) {
 void CG_AddAtmosphericEffects( void ) {
 	// Add atmospheric effects (e.g. rain, snow etc.) to view
 
-	int						  curr, max, currnum;
+	int						  curr, max;
 	cg_atmosphericParticle_t *particle;
 	vec3_t					  currvec;
 	float					  currweight;
+	float					  moved, maxActiveDrops;
 
-	if ( cg_atmFx.numDrops <= 0 || cg_atmFx.numEffectShaders == 0 || cg_atmosphericEffects.value <= 0 ) {
+	if ( cg_atmFx.numDrops <= 0 || !cg_atmFx.shader || cg_atmosphericEffects.value <= 0 ) {
+		cg_atmFx.lastRainTime = cg.time;
 		return;
 	}
 
-#ifndef ATM_NEW
-	CG_ClearPolyPool();
-#endif // ATM_NEW
+	max = cg_atmosphericEffects.value < 1 ? ( int )( cg_atmosphericEffects.value * cg_atmFx.numDrops )
+										  : cg_atmFx.numDrops;
+	if ( max <= 0 ) {
+		cg_atmFx.lastRainTime = cg.time;
+		return;
+	}
 
-	max = cg_atmosphericEffects.value < 1 ? cg_atmosphericEffects.value * cg_atmFx.numDrops : cg_atmFx.numDrops;
-	if ( CG_EffectGustCurrent( currvec, &currweight, &currnum ) ) {
+	if ( CG_EffectGustCurrent( currvec, &currweight ) ) {
 		CG_EffectGust(); // Recalculate gust parameters
 	}
 
 	// ydnar: allow parametric management of drop count for swelling/waning precip
 	cg_atmFx.oldDropsActive = cg_atmFx.dropsActive;
 	cg_atmFx.dropsActive	= 0;
+	cg_atmFx.polyBuffer		= NULL;
 
-	cg_atmFx.dropsRendered = cg_atmFx.dropsCreated = cg_atmFx.dropsSkipped = 0;
+	moved = ( cg.time - cg_atmFx.lastRainTime ) * 0.001f;
 
-	//	getgroundtime = getskytime = rendertime = checkvisibletime = generatetime = 0;
-	//	n_getgroundtime = n_getskytime = n_rendertime = n_checkvisibletime = n_generatetime = 0;
-
-	VectorSet( cg_atmFx.viewDir, cg.refdef.viewaxis[0][0], cg.refdef.viewaxis[0][1], 0.f );
+	if ( cg_atmFx.type == ATM_RAIN ) {
+		// every 10 seconds allow max raindrops
+		maxActiveDrops = 0.50f * cg_atmFx.numDrops + 0.001f * cg_atmFx.numDrops * ( 10000 - ( cg.time % 10000 ) );
+	} else {
+		maxActiveDrops = 0.0f;
+	}
 
 	for ( curr = 0; curr < max; curr++ ) {
 		particle = &cg_atmFx.particles[curr];
-		//%	if( !CG_SnowParticleCheckVisible( particle ) )
-		if ( !cg_atmFx.ParticleCheckVisible( particle ) ) {
-			// Effect has terminated / fallen from screen view
-			/*
-			if( !particle->nextDropTime )
-			{
-				// Stop rain being synchronized
-				particle->nextDropTime = cg.time + rand() % ATMOSPHERIC_DROPDELAY;
+
+		if ( cg_atmFx.type == ATM_RAIN ) {
+			if ( particle->active ) {
+				CG_RainParticleCheckVisible( particle, moved );
 			}
-			if( currnum < curr || particle->nextDropTime > cg.time )
-			{
-				cg_atmFx.dropsRendered++;
-				continue;
-			} */
-			//%	if( !CG_SnowParticleGenerate( particle, currvec, currweight ) )
-			if ( !cg_atmFx.ParticleGenerate( particle, currvec, currweight ) ) {
-				// Ensure it doesn't attempt to generate every frame, to prevent
-				// 'clumping' when there's only a small sky area available.
-				particle->nextDropTime = cg.time + ATMOSPHERIC_DROPDELAY;
-				continue;
-			} else {
-				cg_atmFx.dropsCreated++;
+			if ( !particle->active ) {
+				if ( !CG_RainParticleGenerate( particle, currvec, currweight, maxActiveDrops ) ) {
+					continue;
+				}
 			}
+			CG_RainParticleRender( particle );
+		} else {
+			if ( particle->active ) {
+				CG_SnowParticleCheckVisible( particle, moved );
+			}
+			if ( !particle->active ) {
+				if ( !CG_SnowParticleGenerate( particle, currvec ) ) {
+					continue;
+				}
+			}
+			CG_SnowParticleRender( particle );
 		}
 
-		//%	CG_RainParticleRender( particle );
-		cg_atmFx.ParticleRender( particle );
 		cg_atmFx.dropsActive++;
 	}
 
-	//	CG_RenderPolyPool();
-
 	cg_atmFx.lastRainTime = cg.time;
-
-	//	CG_Printf( "Active: %d Generated: %d Rendered: %d Skipped: %d\n", cg_atmFx.dropsActive, cg_atmFx.dropsCreated,
-	//cg_atmFx.dropsRendered, cg_atmFx.dropsSkipped ); 	CG_Printf( "gg: %i gs: %i rt: %i cv: %i ge: %i\n", getgroundtime,
-	//getskytime, rendertime, checkvisibletime, generatetime ); 	CG_Printf( "\\-> %i \\-> %i \\-> %i \\-> %i \\-> %i\n",
-	//n_getgroundtime, n_getskytime, n_rendertime, n_checkvisibletime, n_generatetime );
 }
 
 #ifdef API_ET
-// Keeger  copied from cg_view.c in ETMain
+// Keeger copied from cg_view.c in ETMain
 
 /*
 **  Frustum code
 */
-
-// some culling bits
-typedef struct plane_s {
-	vec3_t normal;
-	float  dist;
-} plane_t;
-
-static plane_t frustum[4];
 
 //
 //	CG_SetupFrustum
@@ -988,58 +865,41 @@ void CG_SetupFrustum( void ) {
 	float ang;
 
 	ang = cg.refdef.fov_x / 180 * M_PI * 0.5f;
-	xs	= sin( ang );
-	xc	= cos( ang );
+	xs	= sinf( ang );
+	xc	= cosf( ang );
 
-	VectorScale( cg.refdef.viewaxis[0], xs, frustum[0].normal );
-	VectorMA( frustum[0].normal, xc, cg.refdef.viewaxis[1], frustum[0].normal );
-
-	VectorScale( cg.refdef.viewaxis[0], xs, frustum[1].normal );
-	VectorMA( frustum[1].normal, -xc, cg.refdef.viewaxis[1], frustum[1].normal );
+	for ( i = 0; i < 3; i++ ) {
+		frustum[0].normal[i] = cg.refdef.viewaxis[0][i] * xs + cg.refdef.viewaxis[1][i] * xc;
+		frustum[1].normal[i] = cg.refdef.viewaxis[0][i] * xs - cg.refdef.viewaxis[1][i] * xc;
+	}
 
 	ang = cg.refdef.fov_y / 180 * M_PI * 0.5f;
-	xs	= sin( ang );
-	xc	= cos( ang );
+	xs	= sinf( ang );
+	xc	= cosf( ang );
 
-	VectorScale( cg.refdef.viewaxis[0], xs, frustum[2].normal );
-	VectorMA( frustum[2].normal, xc, cg.refdef.viewaxis[2], frustum[2].normal );
-
-	VectorScale( cg.refdef.viewaxis[0], xs, frustum[3].normal );
-	VectorMA( frustum[3].normal, -xc, cg.refdef.viewaxis[2], frustum[3].normal );
+	for ( i = 0; i < 3; i++ ) {
+		frustum[2].normal[i] = cg.refdef.viewaxis[0][i] * xs + cg.refdef.viewaxis[2][i] * xc;
+		frustum[3].normal[i] = cg.refdef.viewaxis[0][i] * xs - cg.refdef.viewaxis[2][i] * xc;
+	}
 
 	for ( i = 0; i < 4; i++ ) {
-		frustum[i].dist = DotProduct( cg.refdef.vieworg, frustum[i].normal );
+		frustum[i].dist = CG_AtmDotProduct( cg.refdef.vieworg, frustum[i].normal );
 	}
 }
 
 //
 //	CG_CullPoint - returns true if culled
 //
-qboolean CG_CullPoint( const vec3_t pt ) {
-	int		 i;
-	plane_t *frust;
-
-	// check against frustum planes
-	for ( i = 0; i < 4; i++ ) {
-		frust = &frustum[i];
-
-		if ( ( DotProduct( pt, frust->normal ) - frust->dist ) < 0 ) {
-			return ( qtrue );
-		}
-	}
-
-	return ( qfalse );
-}
+qboolean CG_CullPoint( const vec3_t pt ) { return CG_AtmCullPoint( pt ); }
 
 qboolean CG_CullPointAndRadius( const vec3_t pt, vec_t radius ) {
-	int		 i;
-	plane_t *frust;
+	int i;
 
 	// check against frustum planes
 	for ( i = 0; i < 4; i++ ) {
-		frust = &frustum[i];
+		const plane_t *frust = &frustum[i];
 
-		if ( ( DotProduct( pt, frust->normal ) - frust->dist ) < -radius ) {
+		if ( ( CG_AtmDotProduct( pt, frust->normal ) - frust->dist ) < -radius ) {
 			return ( qtrue );
 		}
 	}
