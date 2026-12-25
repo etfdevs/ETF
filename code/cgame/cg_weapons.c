@@ -1134,9 +1134,10 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	float				shaderalpha;
 	int					agentclass;
 	int					realClassNum;
-	int					gasClass	   = 0;
-	int					muzzlecontents = 0;
-	qboolean			gasEffect	   = qfalse;
+	int					gasClass		  = 0;
+	int					muzzlecontents	  = 0;
+	qboolean			gasEffect		  = qfalse;
+	qboolean			hideWeaponEffects = qfalse;
 
 	ci			 = &cgs.clientinfo[ps ? ps->clientNum : cent->currentState.clientNum];
 	realClassNum = ps ? ps->persistant[PERS_CURRCLASS] : cent->currentState.otherEntityNum2;
@@ -1151,6 +1152,10 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	if ( agentState && !gasEffect ) {
 		CG_Q3F_CalcAgentVisibility( &drawmodel, &shaderalpha, &newmodel, 1.0f / 6.0f, 5.0f / 6.0f, agentState );
 		agentclass = CG_Q3F_GetAgentClassFromModelState( agentState, newmodel );
+		// Keep the flamethrower pilot light and muzzle flash with the player's
+		// visibility during cloak and disguise morph transitions instead of
+		// leaving them fully visible while the rest of the model is hidden.
+		hideWeaponEffects = !drawmodel || shaderalpha > 0.0f;
 	} else {
 		drawmodel		 = qtrue;
 		shaderalpha		 = 0;
@@ -1448,7 +1453,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 	muzzlecontents = CG_PointContents( flash.origin, -1 );
 
 	if ( weaponNum == WP_FLAMETHROWER ) {
-		if ( !( muzzlecontents & MASK_WATER ) ) {
+		if ( !hideWeaponEffects && !( muzzlecontents & MASK_WATER ) ) {
 			VectorCopy( flash.origin, flash.oldorigin );
 			trap_R_AddRefEntityToScene( &flash, cent );
 		}
@@ -1475,7 +1480,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 				CG_FireFlameChunks( cent, flash.origin, cent->lerpAngles, qtrue );
 			}
 		} else {
-			if ( weaponNum == WP_FLAMETHROWER && !( muzzlecontents & MASK_WATER ) ) {
+			if ( weaponNum == WP_FLAMETHROWER && !hideWeaponEffects && !( muzzlecontents & MASK_WATER ) ) {
 				// vec3_t angles;
 				AxisToAngles( flash.axis, angles );
 				angles[0] = angles[0] + 180; // canabis, rotate this, model tag is wrong direction
