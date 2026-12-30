@@ -222,7 +222,7 @@ void CG_FireFlameChunks( centity_t *cent, vec3_t origin, vec3_t angles, qboolean
 	centInfo = &centFlameInfo[cent->currentState.number];
 
 	// for any other character or in 3rd person view, use entity angles for friction
-	if ( cent->currentState.number != cg.snap->ps.clientNum || cg_thirdPerson.integer ) {
+	if ( cent->currentState.number != cg.snap->ps.clientNum || cg.renderingThirdPerson /*cg_thirdPerson.integer*/ ) {
 		AngleVectors( cent->currentState.angles, parentFwd, NULL, NULL );
 	} else {
 		AngleVectors( angles, parentFwd, NULL, NULL );
@@ -254,6 +254,11 @@ void CG_FireFlameChunks( centity_t *cent, vec3_t origin, vec3_t angles, qboolean
 
 			CG_Trace( &trace, org, flameChunkMins, flameChunkMaxs, org, cent->currentState.number,
 					  MASK_SHOT | MASK_WATER ); // JPW NERVE water fixes
+			// fix for engine bug where trace sometimes starts in solid even if
+			// the entity that it starts in is nonsolid
+			if ( trace.startsolid && trace.entityNum == ENTITYNUM_NONE ) {
+				trace.startsolid = qfalse;
+			}
 			if ( trace.startsolid ) {
 				return; // don't spawn inside a wall
 			}
@@ -608,6 +613,12 @@ static void CG_MoveFlameChunk( flameChunk_t *f ) {
 		CG_Trace( &trace, sOrg, flameChunkMins, flameChunkMaxs, newOrigin, f->ownerCent,
 				  MASK_SHOT | MASK_WATER ); // JPW NERVE water fixes
 
+		// fix for engine bug where trace sometimes starts in solid even if
+		// the entity that it starts in is nonsolid
+		if ( trace.startsolid && trace.entityNum == ENTITYNUM_NONE ) {
+			trace.startsolid = qfalse;
+		}
+
 		if ( trace.startsolid ) {
 			f->velSpeed = 0;
 			f->dead		= qtrue; // JPW NERVE water fixes
@@ -902,16 +913,18 @@ static void CG_AddFlameToScene( flameChunk_t *fHead ) {
 				VectorScale( whiteColor, alpha, c );
 
 				if ( f->blueLife > lived * 3.0 ) {
+					float nozzleSize = f->size;
+
+					// if we have cg_drawGun 0, make the idle flame nozzle size 0
+					if ( f->ignitionOnly ) {
+						nozzleSize = ( cg_drawGun.integer > 0 ) ? nozzleSize * 2.0f : 0.0f;
+					}
 
 					shader = nozzleShaders[( cg.time / 50 + ( cg.time / 50 >> 1 ) ) % NUM_NOZZLE_SPRITES];
 
-					blueTrailHead = CG_AddTrailJunc(
-						blueTrailHead, NULL, shader, cg.time, STYPE_STRETCH, f->org, 1, alpha, alpha,
-						f->size *
-							( f->ignitionOnly /*&& (cg.snap->ps.clientNum != f->ownerCent || cg_thirdPerson.integer)*/
-								  ? 2.0
-								  : 1.0 ),
-						FLAME_MAX_SIZE, TJFL_NOCULL | TJFL_FIXDISTORT, c, c, 1.0, 5.0 );
+					blueTrailHead =
+						CG_AddTrailJunc( blueTrailHead, NULL, shader, cg.time, STYPE_STRETCH, f->org, 1, alpha, alpha,
+										 nozzleSize, FLAME_MAX_SIZE, TJFL_NOCULL | TJFL_FIXDISTORT, c, c, 1.0, 5.0 );
 				}
 
 				// fire stream
@@ -1028,6 +1041,14 @@ static void CG_AddFlameToScene( flameChunk_t *fHead ) {
 		alpha = 2.0;
 	}
 	VectorScale( lightOrg, 1.0 / lightFlameCount, lightOrg );
+
+	// skip adding dlights if the origin is underwater
+	// this prevents dlights from appearing when '+attack' is held underwater,
+	// as the code doesn't recognize that we are not actually firing otherwise
+	if ( CG_PointContents( lightOrg, -1 ) & MASK_WATER ) {
+		return;
+	}
+
 	// if it's only a nozzle, make it blue
 	if ( fHead->ignitionOnly ) {
 		if ( lightSize > 80 ) {
