@@ -417,7 +417,6 @@ void CG_RegisterCvars( void ) {
 	cgs.localServer = Q_atoi( var );
 
 	cgs.grenadePrimeSoundModificationCount = cg_grenadePrimeSound.modificationCount;
-	cgs.drawSkyPortalModificationCount	   = cg_drawSkyPortal.modificationCount;
 
 	// keeg set crosshair colors, taken from ET code
 	BG_setCrosshair( cg_crosshairColor.string, cg.xhairColor, cg_crosshairAlpha.value, "cg_crosshairColor" );
@@ -448,22 +447,6 @@ static qboolean CG_CheckExecKey( int key ) {
 		return CG_Q3F_CustomMenuExecKey( key );
 	}
 	return qfalse;
-}
-
-/*
-===================
-CG_Q3F_RemapSkyShader
-===================
-*/
-void CG_Q3F_RemapSkyShader( void ) {
-	if ( !cgs.skyportal.hasportal ) {
-		return;
-	}
-	if ( cg_drawSkyPortal.integer ) {
-		trap_R_RemapShader( cgs.skyportal.portalShader, cgs.skyportal.portalShader, "0" );
-	} else {
-		trap_R_RemapShader( cgs.skyportal.portalShader, cgs.skyportal.disableShader, "0" );
-	}
 }
 
 /*
@@ -530,12 +513,6 @@ void CG_UpdateCvars( void ) {
 		} else {
 			cgs.media.grenadePrimeSound = NULL_SOUND;
 		}
-	}
-
-	// if cg_drawSkyPortal changed, update skybox shader remapping
-	if ( cgs.drawSkyPortalModificationCount != cg_drawSkyPortal.modificationCount ) {
-		cgs.drawSkyPortalModificationCount = cg_drawSkyPortal.modificationCount;
-		CG_Q3F_RemapSkyShader();
 	}
 
 	// limit cvars

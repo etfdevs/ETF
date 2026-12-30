@@ -1328,11 +1328,6 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 	cgs.mapInfoLoaded = qfalse;
 	CG_Q3F_LoadingMapInfo();
 
-	// remap skyportal shaders if needed
-	if ( !cg_drawSkyPortal.integer ) {
-		CG_Q3F_RemapSkyShader();
-	}
-
 	// remove console printing to upper left (sets time to show -ve)
 	trap_Cvar_Set( "con_notifytime", "-2" );
 

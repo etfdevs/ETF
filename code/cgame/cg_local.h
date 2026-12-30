@@ -1389,7 +1389,6 @@ typedef struct {
 	int teams, classes;
 
 	int grenadePrimeSoundModificationCount;
-	int drawSkyPortalModificationCount;
 
 	// RR2DO2: flyby cam data
 	campath_t campaths[Q3F_MAX_PATHS];
@@ -1427,8 +1426,6 @@ typedef struct {
 	int			   numSunFlares;
 
 	struct {
-		char	 portalShader[MAX_QPATH];
-		char	 disableShader[MAX_QPATH];
 		qboolean hasportal;
 		vec3_t	 origin;
 	} skyportal;
@@ -1505,7 +1502,6 @@ extern displayContextDef_t *DC;
 const char				   *CG_ConfigString( int index );
 const char				   *CG_Argv( int arg );
 void						CG_Q3F_UpdateCvarLimits( void );
-void						CG_Q3F_RemapSkyShader( void );
 
 #define BOX_PRINT_MODE_CHAT		 0
 #define BOX_PRINT_MODE_TEAMCHAT	 1
@@ -1605,8 +1601,7 @@ void	   CG_AddLagometerSnapshotInfo( snapshot_t *snap );
 void	   CG_ScanForCrosshairEntity( void );
 void	   CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t headAngles );
 void	   CG_DrawActive( stereoFrame_t stereoView );
-void	   CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, vec4_t *parentflareblind, stereoFrame_t stereoView,
-								 vec3_t sky_origin );
+void	   CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, stereoFrame_t stereoView, vec3_t sky_origin );
 void	   CG_DrawTeamBackground( int x, int y, int w, int h, float alpha, int team );
 void	   CG_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, float text_x, float text_y, int ownerDraw,
 						 int ownerDrawFlags, int align, float special, float scale, vec4_t color, qhandle_t shader,

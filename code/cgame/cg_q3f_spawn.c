@@ -251,6 +251,53 @@ static void SP_Panel_Message( void ) {
 	}
 }
 
+static flare_t CG_Q3F_FlareTypeFromSpawnflags( int spawnflags ) {
+	if ( ( spawnflags & 3 ) == 3 ) {
+		return FL_LENSFLAREBLIND;
+	}
+	if ( spawnflags & 2 ) {
+		return FL_LENSBLIND;
+	}
+	if ( spawnflags & 1 ) {
+		return FL_LENSFLARE;
+	}
+	return FL_FLARE;
+}
+
+static qboolean CG_Q3F_ParseFlareEntity( cg_q3f_flare_t *flare ) {
+	char *s;
+	int	  spawnflags;
+
+	memset( flare, 0, sizeof( *flare ) );
+
+	if ( !CG_Q3F_SpawnVector( "origin", "0 0 0", flare->pos ) ) {
+		return qfalse;
+	}
+
+	CG_Q3F_SpawnFloat( "radius", "1.0", &flare->radius );
+	CG_Q3F_SpawnFloat( "light", "300", &flare->intensity );
+	CG_Q3F_SpawnInt( "rotation", "0", &flare->rotation );
+	CG_Q3F_SpawnColor( "1 1 1", flare->color );
+	s = CG_Q3F_GetEntValue( "shader" );
+	CG_Q3F_SpawnInt( "spawnflags", "0", &spawnflags );
+
+	flare->rotation %= 360;
+
+	if ( s ) {
+		if ( !Q_stricmp( s, "flareshader" ) ) {
+			flare->shader = trap_R_RegisterShader( "etf_flareshader" );
+		} else {
+			flare->shader = trap_R_RegisterShader( s );
+		}
+	} else {
+		flare->shader = trap_R_RegisterShader( "etf_flareshader" );
+	}
+
+	flare->type = CG_Q3F_FlareTypeFromSpawnflags( spawnflags );
+
+	return qtrue;
+}
+
 /*QUAKED misc_flare (1.0 0.9 0) (-4 -4 -4) (4 4 4) LENSFLARE LENSBLIND
 spawns the flare entity.
 
@@ -268,46 +315,13 @@ rotation:	initial rotation of light flare
 */
 static void SP_Misc_Flare( void ) {
 	cg_q3f_flare_t flare;
-	char		  *s;
-	int			   spawnflags;
 
 	if ( cgs.numFlares >= ( int )ARRAY_LEN( cgs.flares ) ) {
 		return;
 	}
 
-	memset( &flare, 0, sizeof( cg_q3f_flare_t ) );
-
-	if ( !CG_Q3F_SpawnVector( "origin", "0 0 0", flare.pos ) ) {
+	if ( !CG_Q3F_ParseFlareEntity( &flare ) ) {
 		return;
-	}
-
-	CG_Q3F_SpawnFloat( "radius", "1.0", &flare.radius );
-	CG_Q3F_SpawnFloat( "light", "300", &flare.intensity );
-	CG_Q3F_SpawnInt( "rotation", "0", &flare.rotation );
-	CG_Q3F_SpawnColor( "1 1 1", flare.color );
-	s = CG_Q3F_GetEntValue( "shader" );
-	CG_Q3F_SpawnInt( "spawnflags", "0", &spawnflags );
-
-	flare.rotation %= 360;
-
-	if ( s ) {
-		if ( !Q_stricmp( s, "flareshader" ) ) {
-			flare.shader = trap_R_RegisterShader( "etf_flareshader" );
-		} else {
-			flare.shader = trap_R_RegisterShader( s );
-		}
-	} else {
-		flare.shader = trap_R_RegisterShader( "etf_flareshader" );
-	}
-
-	if ( spawnflags & 3 ) {
-		flare.type = FL_LENSFLAREBLIND;
-	} else if ( spawnflags & 2 ) {
-		flare.type = FL_LENSBLIND;
-	} else if ( spawnflags & 1 ) {
-		flare.type = FL_LENSFLARE;
-	} else {
-		flare.type = FL_FLARE;
 	}
 
 	memcpy( &cgs.flares[cgs.numFlares++], &flare, sizeof( cg_q3f_flare_t ) );
@@ -330,46 +344,13 @@ rotation:	initial rotation of light flare
 */
 static void SP_Misc_SunFlare( void ) {
 	cg_q3f_flare_t flare;
-	char		  *s;
-	int			   spawnflags;
 
 	if ( cgs.numSunFlares >= ( int )ARRAY_LEN( cgs.sunFlares ) ) {
 		return;
 	}
 
-	memset( &flare, 0, sizeof( cg_q3f_flare_t ) );
-
-	if ( !CG_Q3F_SpawnVector( "origin", "0 0 0", flare.pos ) ) {
+	if ( !CG_Q3F_ParseFlareEntity( &flare ) ) {
 		return;
-	}
-
-	CG_Q3F_SpawnFloat( "radius", "1.0", &flare.radius );
-	CG_Q3F_SpawnFloat( "light", "300", &flare.intensity );
-	CG_Q3F_SpawnInt( "rotation", "0", &flare.rotation );
-	CG_Q3F_SpawnColor( "1 1 1", flare.color );
-	s = CG_Q3F_GetEntValue( "shader" );
-	CG_Q3F_SpawnInt( "spawnflags", "0", &spawnflags );
-
-	flare.rotation %= 360;
-
-	if ( s ) {
-		if ( !Q_stricmp( s, "flareshader" ) ) {
-			flare.shader = trap_R_RegisterShader( "etf_flareshader" );
-		} else {
-			flare.shader = trap_R_RegisterShader( s );
-		}
-	} else {
-		flare.shader = trap_R_RegisterShader( "etf_flareshader" );
-	}
-
-	if ( spawnflags & 3 ) {
-		flare.type = FL_LENSFLAREBLIND;
-	} else if ( spawnflags & 2 ) {
-		flare.type = FL_LENSBLIND;
-	} else if ( spawnflags & 1 ) {
-		flare.type = FL_LENSFLARE;
-	} else {
-		flare.type = FL_FLARE;
 	}
 
 	memcpy( &cgs.sunFlares[cgs.numSunFlares++], &flare, sizeof( cg_q3f_flare_t ) );
@@ -449,20 +430,9 @@ static void SP_Misc_Water( void ) {
 }
 
 static void SP_Misc_SkyPortal( void ) {
-	char *line;
 	if ( !CG_Q3F_SpawnVector( "origin", "0 0 0", cgs.skyportal.origin ) ) {
 		return;
 	}
-	line = CG_Q3F_GetEntValue( "portalshader" );
-	if ( !line ) {
-		return;
-	}
-	Q_strncpyz( cgs.skyportal.portalShader, line, sizeof( cgs.skyportal.portalShader ) );
-	line = CG_Q3F_GetEntValue( "disableshader" );
-	if ( !line ) {
-		return;
-	}
-	Q_strncpyz( cgs.skyportal.disableShader, line, sizeof( cgs.skyportal.disableShader ) );
 	cgs.skyportal.hasportal = qtrue;
 }
 
@@ -694,6 +664,22 @@ void CG_Q3F_ParseEntities( void ) {
 		if ( !Q_stricmp( cgs.rawmapname, "etf_2stoned" ) ) {
 			VectorSet( cgs.sunportal.origin, -1493, 3231, -96 );
 			cgs.sunportal.exists = qtrue;
+		}
+	}
+
+	// TODO: temporary etf_stag test overrides: reuse the hardcoded portal origin for
+	// the skyportal and force the sunflare to the lensflare-only style until map data
+	// is updated.
+	if ( !Q_stricmp( cgs.rawmapname, "etf_stag" ) ) {
+		int i;
+
+		if ( !cgs.skyportal.hasportal && cgs.sunportal.exists ) {
+			VectorCopy( cgs.sunportal.origin, cgs.skyportal.origin );
+			cgs.skyportal.hasportal = qtrue;
+		}
+
+		for ( i = 0; i < cgs.numSunFlares; i++ ) {
+			cgs.sunFlares[i].type = FL_LENSFLARE;
 		}
 	}
 

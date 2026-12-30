@@ -1247,8 +1247,6 @@ Generates and draws a game scene and status information at the given time.
 #define DEBUGTIME
 #endif
 
-extern int remapSkyPortalCount;
-
 #define CG_FPS_FRAMES 20
 void CG_Q3F_RenderCustomShaders( void );
 
@@ -1297,9 +1295,6 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// Allow for drawing unless stated otherwise
 	cg.drawFilter = qfalse;
-
-	// RR2DO2: set flare rendering to main refdef
-	CG_SetFlareRenderer( &cg.refdef, &cg.lensflare_blinded );
 
 	// update cvars
 	CG_UpdateCvars();
@@ -1416,6 +1411,9 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	inwater = CG_CalcViewValues();
 	CG_SetupFrustum();
 
+	// RR2DO2: set flare rendering to main refdef
+	CG_SetFlareRenderer( &cg.refdef, &cg.lensflare_blinded );
+
 	DEBUGTIME
 
 	/* RR2: disabled as we do a red screen wipe now
@@ -1426,7 +1424,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// RR2DO2: draw sky portal
 	if ( cg_drawSkyPortal.integer && !r_fastSky.integer && cgs.skyportal.hasportal ) {
-		CG_ETF_DrawSkyPortal( &cg.refdef, &cg.lensflare_blinded, stereoView, cgs.skyportal.origin );
+		CG_ETF_DrawSkyPortal( &cg.refdef, stereoView, cgs.skyportal.origin );
 	}
 
 	DEBUGTIME

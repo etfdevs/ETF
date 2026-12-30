@@ -45,7 +45,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define DEFAULT_FLARE_RADIUS 1.0
 #define DEFAULT_FLARE_SHADER "etf_flareshader" // default flare shader
 // #define DEFAULT_FLARE_SHADER	"blobFlare"		// default flare shader
-#define FLARE_FADE_SPEED 0.002 // amount to fade in 1 ms
+#define FLARE_FADE_SPEED 0.002f // amount to fade in 1 ms
 
 static int		*gFlareFadeTime	 = NULL; // timer and value are used for smoothly fading out an obscured flare
 static float	*gFlareFadeValue = NULL;
@@ -53,6 +53,38 @@ static refdef_t *gFlareRefDef	 = NULL;
 static float	*gFlareBlind	 = NULL;
 static qhandle_t gFlareDefaultShader;
 static float	 fovproduct; // used in culling
+static vec3_t	 gFlareFrustumNormal[4];
+static float	 gFlareFrustumDist[4];
+
+static float CG_FlareFade( qboolean obscured ) {
+	if ( !gFlareFadeTime || !gFlareFadeValue ) {
+		return obscured ? 0.0f : 1.0f;
+	}
+
+	if ( !obscured ) {
+		if ( *gFlareFadeTime <= 0 ) {
+			*gFlareFadeTime = cg.time;
+		}
+		if ( *gFlareFadeValue < 1.0f ) {
+			*gFlareFadeValue += ( float )cg.frametime * FLARE_FADE_SPEED;
+			if ( *gFlareFadeValue > 1.0f ) {
+				*gFlareFadeValue = 1.0f;
+			}
+		}
+	} else {
+		if ( *gFlareFadeTime > 0 ) {
+			*gFlareFadeTime = -cg.time;
+		}
+		if ( *gFlareFadeValue > 0.0f ) {
+			*gFlareFadeValue -= ( float )cg.frametime * FLARE_FADE_SPEED;
+			if ( *gFlareFadeValue < 0.0f ) {
+				*gFlareFadeValue = 0.0f;
+			}
+		}
+	}
+
+	return *gFlareFadeValue;
+}
 
 typedef struct lensflare_s {
 	float	   distance;
@@ -180,13 +212,14 @@ static void CG_RawFlare( const vec3_t org, float radius, float rotation, qhandle
 
 	trap_R_AddPolyToScene( shader, 4, verts );
 
-	// RR2DO2: lensflares
-	if ( isLensFlare ) {
-		vec3_t flaredelta, viewcenter;
-		float  distanceFromCenter;
-		float  scopeFade = 1.f;
+	// RR2DO2: lensflares and screen blinding
+	if ( isLensFlare || doScreenBlind ) {
+		vec3_t	 flaredelta, viewcenter;
+		float	 distanceFromCenter;
+		float	 scopeFade	   = 1.f;
+		qboolean drawLensFlare = isLensFlare;
 
-		if ( !isSunFlare ) {
+		if ( drawLensFlare && !isSunFlare ) {
 			if ( cg.scopeEnabled ) {
 				if ( cg.scopeTime > cg.time ) {
 					scopeFade = 1.f - ( ( cg.scopeTime - cg.time ) / Q3F_SCOPE_FADEINTIME );
@@ -197,93 +230,88 @@ static void CG_RawFlare( const vec3_t org, float radius, float rotation, qhandle
 				scopeFade = ( cg.scopeTime - cg.time ) / Q3F_SCOPE_FADEOUTTIME;
 			} else {
 				// RR2DO2: UGLY UGLY
-				VectorMA( gFlareRefDef->vieworg, 7, gFlareRefDef->viewaxis[0], viewcenter );
-				VectorSubtract( viewcenter, origin, flaredelta );
-
-				distanceFromCenter = VectorLength( flaredelta );
-
-				goto blindflash;
+				drawLensFlare = qfalse;
 			}
 		}
-
-		VectorCopy( gFlareRefDef->viewaxis[1], right );
-		VectorCopy( gFlareRefDef->viewaxis[2], up );
 
 		VectorMA( gFlareRefDef->vieworg, 7, gFlareRefDef->viewaxis[0], viewcenter );
 		VectorSubtract( viewcenter, origin, flaredelta );
 
 		distanceFromCenter = VectorLength( flaredelta );
 
-		if ( distanceFromCenter < ( isSunFlare ? 6.5f : 4.5f ) ) {
-			float  scaledHalfRadius, attenScale;
-			int	   nLensFlare;
-			vec3_t renderorigin;
+		if ( drawLensFlare ) {
+			VectorCopy( gFlareRefDef->viewaxis[1], right );
+			VectorCopy( gFlareRefDef->viewaxis[2], up );
 
-			attenScale = 0.35f * ( ( isSunFlare ? 6.5f : 4.5f ) - distanceFromCenter );
+			if ( distanceFromCenter < ( isSunFlare ? 6.5f : 4.5f ) ) {
+				float  scaledHalfRadius, attenScale;
+				int	   nLensFlare;
+				vec3_t renderorigin;
 
-			attenScale = ( attenScale > 1.f ? 1.f : attenScale );
+				attenScale = 0.35f * ( ( isSunFlare ? 6.5f : 4.5f ) - distanceFromCenter );
 
-			if ( isSunFlare ) {
-				for ( nLensFlare = 0; nLensFlare < NUM_SUNFLARES; nLensFlare++ ) {
-					for ( i = 0; i < 4; i++ ) {
-						float colorScale = atten * sunflares[nLensFlare].atten * attenScale;
+				attenScale = ( attenScale > 1.f ? 1.f : attenScale );
 
-						verts[i].modulate[0] = 0xff * color[0] * colorScale;
-						verts[i].modulate[1] = 0xff * color[1] * colorScale;
-						verts[i].modulate[2] = 0xff * color[2] * colorScale;
-					}
+				if ( isSunFlare ) {
+					for ( nLensFlare = 0; nLensFlare < NUM_SUNFLARES; nLensFlare++ ) {
+						for ( i = 0; i < 4; i++ ) {
+							float colorScale = atten * sunflares[nLensFlare].atten * attenScale;
 
-					scaledHalfRadius =
-						halfRadius *
-						sunflares[nLensFlare].scale /** atten*/; // uncomment atten to let the flare scale down on fade
+							verts[i].modulate[0] = 0xff * color[0] * colorScale;
+							verts[i].modulate[1] = 0xff * color[1] * colorScale;
+							verts[i].modulate[2] = 0xff * color[2] * colorScale;
+						}
+
+						scaledHalfRadius =
+							halfRadius * sunflares[nLensFlare]
+											 .scale /** atten*/; // uncomment atten to let the flare scale down on fade
 																 // out due to blocking of line of sight to flare origin
-					VectorMA( origin, sunflares[nLensFlare].distance, flaredelta, renderorigin );
-					for ( i = 0; i < 3; i++ ) {
-						verts[0].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] +
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[1].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] +
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[2].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] -
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[3].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] -
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+						VectorMA( origin, sunflares[nLensFlare].distance, flaredelta, renderorigin );
+						for ( i = 0; i < 3; i++ ) {
+							verts[0].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] +
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[1].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] +
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[2].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] -
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[3].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] -
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+						}
+						trap_R_AddPolyToScene( *sunflares[nLensFlare].shader, 4, verts );
 					}
-					trap_R_AddPolyToScene( *sunflares[nLensFlare].shader, 4, verts );
-				}
-			} else {
-				for ( nLensFlare = 0; nLensFlare < NUM_LENSFLARES; nLensFlare++ ) {
-					for ( i = 0; i < 4; i++ ) {
-						float colorScale = atten * lensflares[nLensFlare].atten * attenScale * scopeFade;
+				} else {
+					for ( nLensFlare = 0; nLensFlare < NUM_LENSFLARES; nLensFlare++ ) {
+						for ( i = 0; i < 4; i++ ) {
+							float colorScale = atten * lensflares[nLensFlare].atten * attenScale * scopeFade;
 
-						verts[i].modulate[0] = 0xff * color[0] * colorScale;
-						verts[i].modulate[1] = 0xff * color[1] * colorScale;
-						verts[i].modulate[2] = 0xff * color[2] * colorScale;
-					}
+							verts[i].modulate[0] = 0xff * color[0] * colorScale;
+							verts[i].modulate[1] = 0xff * color[1] * colorScale;
+							verts[i].modulate[2] = 0xff * color[2] * colorScale;
+						}
 
-					scaledHalfRadius =
-						halfRadius * lensflares[nLensFlare]
-										 .scale /** atten*/; // uncomment atten to let the flare scale down on fade out
-															 // due to blocking of line of sight to flare origin
-					VectorMA( origin, lensflares[nLensFlare].distance, flaredelta, renderorigin );
-					for ( i = 0; i < 3; i++ ) {
-						verts[0].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] +
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[1].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] +
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[2].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] -
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
-						verts[3].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] -
-										  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+						scaledHalfRadius =
+							halfRadius * lensflares[nLensFlare]
+											 .scale /** atten*/; // uncomment atten to let the flare scale down on fade
+																 // out due to blocking of line of sight to flare origin
+						VectorMA( origin, lensflares[nLensFlare].distance, flaredelta, renderorigin );
+						for ( i = 0; i < 3; i++ ) {
+							verts[0].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] +
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[1].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] +
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[2].xyz[i] = renderorigin[i] - scaledHalfRadius * right[i] -
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+							verts[3].xyz[i] = renderorigin[i] + scaledHalfRadius * right[i] -
+											  scaledHalfRadius * up[i] / cgs.glconfig.windowAspect;
+						}
+						trap_R_AddPolyToScene( *lensflares[nLensFlare].shader, 4, verts );
 					}
-					trap_R_AddPolyToScene( *lensflares[nLensFlare].shader, 4, verts );
 				}
 			}
 		}
 
-	blindflash:
-
 		// Lensflare blinding
-		if ( distanceFromCenter < 4.5f && doScreenBlind && gFlareBlind && distanceFromCenter < 2.f ) {
+		if ( distanceFromCenter < 2.f && doScreenBlind && gFlareBlind ) {
 			gFlareBlind[0] = ( gFlareBlind[0] + color[0] * atten ) / 2.f;
 			gFlareBlind[1] = ( gFlareBlind[1] + color[1] * atten ) / 2.f;
 			gFlareBlind[2] = ( gFlareBlind[2] + color[2] * atten ) / 2.f;
@@ -295,6 +323,64 @@ static void CG_RawFlare( const vec3_t org, float radius, float rotation, qhandle
 
 #define Q3F_FLARE_TRACE_INTERVAL 15
 
+static qboolean CG_FlareTraceObscured( const vec3_t start, const vec3_t end, qboolean isSunFlare ) {
+	trace_t trace;
+
+	CG_Trace( &trace, start, NULL, NULL, end, cg.snap->ps.clientNum, CONTENTS_SOLID | CONTENTS_BODY );
+
+	if ( trace.entityNum == ENTITYNUM_NONE ) {
+		// sunflares need a sky hit; map flares with a clear trace are visible
+		return isSunFlare;
+	}
+
+	if ( trace.fraction >= 1.0f ) {
+		return qfalse;
+	}
+
+	if ( isSunFlare ) {
+		if ( trace.surfaceFlags & SURF_SKY ) {
+			return qfalse;
+		}
+		// BirdDawg: a weapon clip is invisible, so a world clip over the sky shouldn't hide the flare.
+		// A clip surface on a brush entity can be an outer face of a visible brush though (such as
+		// the grate hatch doors on Sunburn), so it still has to obscure the flare.
+		if ( ( trace.surfaceFlags & SURF_NODRAW ) && trace.entityNum == ENTITYNUM_WORLD ) {
+			return qfalse;
+		}
+		return qtrue;
+	}
+
+	// Map flare: invisible world weapon clips shouldn't hide it, but nodraw faces on
+	// brush entities still count as solid geometry.
+	if ( ( trace.surfaceFlags & SURF_NODRAW ) && trace.entityNum == ENTITYNUM_WORLD ) {
+		return qfalse;
+	}
+
+	// Allow map flares embedded in or touching their mounting surface.
+	{
+		vec3_t delta;
+
+		VectorSubtract( end, trace.endpos, delta );
+		if ( delta[0] > -4 && delta[0] < 4 && delta[1] > -4 && delta[1] < 4 && delta[2] > -4 && delta[2] < 4 ) {
+			return qfalse;
+		}
+	}
+
+	return qtrue;
+}
+
+static qboolean CG_FlareCullPointAndRadius( const vec3_t pt, float radius ) {
+	int i;
+
+	for ( i = 0; i < 4; i++ ) {
+		if ( DotProduct( pt, gFlareFrustumNormal[i] ) - gFlareFrustumDist[i] < -radius ) {
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
 /*
 ==============
 CG_AddFullFlareToScene()
@@ -304,10 +390,9 @@ CG_AddFullFlareToScene()
 */
 void CG_AddFullFlareToScene( const vec3_t org, float radius, float rotation, qhandle_t shader, float intensity, float r,
 							 float g, float b, qboolean isLensFlare, qboolean doScreenBlind ) {
-	trace_t trace;
-	vec3_t	color, tracedelta;
-	float	dist2, atten, fadeValue;
-	int		obscured = 0;
+	vec3_t	 color, tracedelta;
+	float	 dist2, atten, fadeValue;
+	qboolean obscured = qfalse;
 
 	if ( !cg_flares.integer ) {
 		return;
@@ -318,73 +403,20 @@ void CG_AddFullFlareToScene( const vec3_t org, float radius, float rotation, qha
 		return;
 	}
 
-	// if( !CG_CullPointAndRadius( org, radius ) ) {
-	//	obscured = 1;
-	if ( CG_CullPointAndRadius( org, radius ) ) {
-		obscured = 1;
+	if ( CG_FlareCullPointAndRadius( org, radius ) ) {
+		obscured = qtrue;
 	} else {
 		// don't draw if flare is behind camera
 		VectorSubtract( gFlareRefDef->vieworg, org, tracedelta );
 		if ( DotProduct( gFlareRefDef->viewaxis[0], tracedelta ) > fovproduct ) {
-			obscured = 1;
-		} else {
-			// determine if the flare is visible
-			CG_Trace( &trace, gFlareRefDef->vieworg, NULL, NULL, org, cg.snap->ps.clientNum,
-					  CONTENTS_SOLID | CONTENTS_BODY );
-			if ( trace.entityNum != ENTITYNUM_NONE ) {
-				VectorSubtract( org, trace.endpos, trace.endpos );
-				if ( trace.endpos[0] > 4 || trace.endpos[0] < -4 || trace.endpos[1] > 4 || trace.endpos[1] < -4 ||
-					 trace.endpos[2] > 4 || trace.endpos[2] < -4 ) {
-
-					obscured = 1;
-				}
-			}
+			obscured = qtrue;
+		} else if ( CG_FlareTraceObscured( gFlareRefDef->vieworg, org, qfalse ) ) {
+			obscured = qtrue;
 		}
 	}
 
-	// fade in?
-	if ( !gFlareFadeTime && obscured ) {
-		return;
-	}
-	if ( gFlareFadeTime ) {
-		if ( !obscured ) {
-			// reset the flare timer to current time if flare was obscured last frame
-			if ( *gFlareFadeTime <= 0 ) {
-				*gFlareFadeTime = cg.time;
-			}
-
-			// fade it in a bit
-			if ( *gFlareFadeValue < 1 ) {
-				fadeValue = cg.time - *gFlareFadeTime;
-				fadeValue *= ( float )FLARE_FADE_SPEED;
-				*gFlareFadeValue += fadeValue;
-				if ( *gFlareFadeValue > 1 ) {
-					*gFlareFadeValue = 1;
-				}
-			}
-		} else {
-			// reset the flare timer to current time if flare was visible last frame
-			if ( *gFlareFadeTime > 0 ) {
-				*gFlareFadeTime = -1 * cg.time;
-			}
-
-			// fade it out a bit
-			if ( *gFlareFadeValue > 0 ) {
-				fadeValue = cg.time + *gFlareFadeTime; // add because time is negative
-				fadeValue *= ( float )FLARE_FADE_SPEED;
-				*gFlareFadeValue -= fadeValue;
-				if ( *gFlareFadeValue < 0 ) {
-					*gFlareFadeValue = 0;
-				}
-			}
-		}
-	}
-
-	// short circuit?
-	fadeValue = 1.0;
-	if ( gFlareFadeValue ) {
-		fadeValue = *gFlareFadeValue;
-	}
+	// fade in/out, or skip if fully faded out
+	fadeValue = CG_FlareFade( obscured );
 	if ( fadeValue <= 0 ) {
 		return;
 	}
@@ -431,6 +463,27 @@ void CG_AddFlareToScene( const vec3_t org, float intensity, float r, float g, fl
 	CG_AddFullFlareToScene( org, DEFAULT_FLARE_RADIUS, 0, 0, intensity, r, g, b, isLensFlare, doScreenBlind );
 }
 
+static void CG_PositionSunflaresFrom( const vec3_t origin ) {
+	int i;
+
+	// dummy check
+	if ( !gFlareRefDef ) {
+		return;
+	}
+
+	for ( i = 0; i < cgs.numSunFlares; i++ ) {
+
+		// dummy check
+		if ( cgs.sunFlares[i].intensity <= 0 ) {
+			continue;
+		}
+
+		// 'push' location towards camera to create fake origin
+		VectorSubtract( cgs.sunFlares[i].pos, origin, cgs.sunFlareTraceDelta[i] );
+		VectorNormalize( cgs.sunFlareTraceDelta[i] );
+	}
+}
+
 /*
 ==============
 CG_PositionSunflares()
@@ -439,50 +492,19 @@ CG_PositionSunflares()
 ==============
 */
 void CG_PositionSunflares( void ) {
-	int i;
-
-	// dummy check
-	if ( !gFlareRefDef ) {
-		return;
-	}
-
-	for ( i = 0; i < cgs.numSunFlares; i++ ) {
-
-		// dummy check
-		if ( cgs.sunFlares[i].intensity <= 0 ) {
-			continue;
-		}
-
-		// 'push' location towards camera to create fake origin
-		VectorSubtract( cgs.sunFlares[i].pos, gFlareRefDef->vieworg, cgs.sunFlareTraceDelta[i] );
-		VectorNormalize( cgs.sunFlareTraceDelta[i] );
+	if ( gFlareRefDef ) {
+		CG_PositionSunflaresFrom( gFlareRefDef->vieworg );
 	}
 }
 
 /* Ensiform - Sunflares from a sunportal origin*/
 void CG_PositionSunflares2( void ) {
-	int i;
-
-	// dummy check
-	if ( !gFlareRefDef ) {
-		return;
-	}
-
-	if ( !cgs.sunportal.exists ) {
-		return;
-	}
-
-	for ( i = 0; i < cgs.numSunFlares; i++ ) {
-
-		// dummy check
-		if ( cgs.sunFlares[i].intensity <= 0 ) {
-			continue;
-		}
-
-		// 'push' location towards camera to create fake origin
-		VectorSubtract( cgs.sunFlares[i].pos, cgs.sunportal.origin /*gFlareRefDef->vieworg*/,
-						cgs.sunFlareTraceDelta[i] );
-		VectorNormalize( cgs.sunFlareTraceDelta[i] );
+	if ( cgs.sunportal.exists ) {
+		CG_PositionSunflaresFrom( cgs.sunportal.origin );
+	} else if ( cgs.skyportal.hasportal ) {
+		CG_PositionSunflaresFrom( cgs.skyportal.origin );
+	} else if ( gFlareRefDef ) {
+		CG_PositionSunflaresFrom( gFlareRefDef->vieworg );
 	}
 }
 
@@ -506,10 +528,9 @@ void CG_RenderSunflares( void ) {
 	}
 
 	for ( i = 0; i < cgs.numSunFlares; i++ ) {
-		vec3_t	color, target, tracedelta;
-		trace_t trace;
-		float	atten, fadeValue;
-		int		obscured = 0;
+		vec3_t	 color, target, tracedelta;
+		float	 atten, fadeValue;
+		qboolean obscured = qfalse;
 
 		// dummy check
 		if ( cgs.sunFlares[i].intensity <= 0 ) {
@@ -523,71 +544,18 @@ void CG_RenderSunflares( void ) {
 		// don't draw if flare is behind camera
 		VectorNegate( cgs.sunFlareTraceDelta[i], tracedelta );
 		if ( DotProduct( gFlareRefDef->viewaxis[0], tracedelta ) > fovproduct ) {
-			obscured = 1;
+			obscured = qtrue;
 		} else {
 			// calculate atten for sunflare
 			VectorMA( gFlareRefDef->vieworg, 65536, cgs.sunFlareTraceDelta[i],
 					  target ); // FIXME: this isn't complete map, but should be enough
 
 			// determine if the sunflare is visible
-			CG_Trace( &trace, gFlareRefDef->vieworg, NULL, NULL, target, cg.snap->ps.clientNum,
-					  CONTENTS_SOLID | CONTENTS_BODY );
-			if ( trace.entityNum == ENTITYNUM_NONE ) {
-				// nothing was hit, so there is no sky to see the sun against
-				obscured = 1;
-			} else if ( trace.fraction < 1.0f && !( trace.surfaceFlags & SURF_SKY ) ) {
-				// BirdDawg: a weapon clip is invisible, so a world clip over the sky shouldn't hide the flare.
-				// A clip surface on a brush entity can be an outer face of a visible brush though (such as
-				// the grate hatch doors on Sunburn), so it still has to obscure the flare.
-				if ( !( trace.surfaceFlags & SURF_NODRAW ) || trace.entityNum != ENTITYNUM_WORLD ) {
-					obscured = 1;
-				}
-			}
+			obscured = CG_FlareTraceObscured( gFlareRefDef->vieworg, target, qtrue );
 		}
 
-		// fade in?
-		if ( !gFlareFadeTime && obscured ) {
-			continue;
-		}
-		if ( gFlareFadeTime ) {
-			if ( !obscured ) {
-				// reset the flare timer to current time if flare was obscured last frame
-				if ( *gFlareFadeTime <= 0 ) {
-					*gFlareFadeTime = cg.time;
-				}
-
-				// fade it in a bit
-				if ( gFlareFadeValue && *gFlareFadeValue < 1 ) {
-					fadeValue = cg.time - *gFlareFadeTime;
-					fadeValue *= ( float )FLARE_FADE_SPEED;
-					*gFlareFadeValue += fadeValue;
-					if ( *gFlareFadeValue > 1 ) {
-						*gFlareFadeValue = 1;
-					}
-				}
-			} else {
-				// reset the flare timer to current time if flare was visible last frame
-				if ( *gFlareFadeTime > 0 ) {
-					*gFlareFadeTime = -1 * cg.time;
-				}
-
-				// fade it out a bit
-				if ( gFlareFadeValue && *gFlareFadeValue > 0 ) {
-					fadeValue = cg.time + *gFlareFadeTime; // add because time is negative
-					fadeValue *= ( float )FLARE_FADE_SPEED;
-					*gFlareFadeValue -= fadeValue;
-					if ( *gFlareFadeValue < 0 ) {
-						*gFlareFadeValue = 0;
-					}
-				}
-			}
-		}
-
-		// short circuit?
-		fadeValue = 1.0;
-		if ( gFlareFadeValue ) {
-			fadeValue = *gFlareFadeValue;
-		}
+		// fade in/out, or skip if fully faded out
+		fadeValue = CG_FlareFade( obscured );
 		if ( fadeValue <= 0 ) {
 			continue;
 		}
@@ -636,14 +604,40 @@ CG_SetFlareRenderer()
 ==============
 */
 void CG_SetFlareRenderer( refdef_t *refdef, vec4_t *flareblind ) {
+	int	  i;
+	float xs, xc, ang;
+
 	gFlareRefDef = refdef;
 	gFlareBlind	 = ( float * )flareblind;
 
-	if ( gFlareRefDef ) {
-		fovproduct = sin( ( M_PI / 360 ) *
-						  ( gFlareRefDef->fov_x > gFlareRefDef->fov_y ? gFlareRefDef->fov_x : gFlareRefDef->fov_y ) );
-	} else {
+	if ( !gFlareRefDef ) {
 		fovproduct = 0.f;
+		return;
+	}
+
+	fovproduct = sin( ( M_PI / 360 ) *
+					  ( gFlareRefDef->fov_x > gFlareRefDef->fov_y ? gFlareRefDef->fov_x : gFlareRefDef->fov_y ) );
+
+	ang = gFlareRefDef->fov_x / 180 * M_PI * 0.5f;
+	xs	= sinf( ang );
+	xc	= cosf( ang );
+
+	for ( i = 0; i < 3; i++ ) {
+		gFlareFrustumNormal[0][i] = gFlareRefDef->viewaxis[0][i] * xs + gFlareRefDef->viewaxis[1][i] * xc;
+		gFlareFrustumNormal[1][i] = gFlareRefDef->viewaxis[0][i] * xs - gFlareRefDef->viewaxis[1][i] * xc;
+	}
+
+	ang = gFlareRefDef->fov_y / 180 * M_PI * 0.5f;
+	xs	= sinf( ang );
+	xc	= cosf( ang );
+
+	for ( i = 0; i < 3; i++ ) {
+		gFlareFrustumNormal[2][i] = gFlareRefDef->viewaxis[0][i] * xs + gFlareRefDef->viewaxis[2][i] * xc;
+		gFlareFrustumNormal[3][i] = gFlareRefDef->viewaxis[0][i] * xs - gFlareRefDef->viewaxis[2][i] * xc;
+	}
+
+	for ( i = 0; i < 4; i++ ) {
+		gFlareFrustumDist[i] = DotProduct( gFlareRefDef->vieworg, gFlareFrustumNormal[i] );
 	}
 }
 
@@ -712,7 +706,7 @@ static qboolean CG_FLR_ParseError( int handle, char *format, ... ) {
 	return qfalse;
 }
 
-static qboolean CG_FLR_ParseFlare( int handle ) {
+static qboolean CG_FLR_ParseFlareDef( int handle, qboolean isSunFlare ) {
 	pc_token_t	   token;
 	cg_q3f_flare_t flare;
 
@@ -731,7 +725,7 @@ static qboolean CG_FLR_ParseFlare( int handle ) {
 
 	while ( 1 ) {
 		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			break;
+			return CG_FLR_ParseError( handle, "unexpected end of file" );
 		}
 
 		if ( token.string[0] == '}' ) {
@@ -754,7 +748,7 @@ static qboolean CG_FLR_ParseFlare( int handle ) {
 			}
 		} else if ( !Q_stricmp( token.string, "radius" ) ) {
 			if ( !PC_Float_Parse( handle, &flare.radius ) ) {
-				return CG_FLR_ParseError( handle, "expected wait value" );
+				return CG_FLR_ParseError( handle, "expected radius value" );
 			} else if ( flare.radius < 0 ) {
 				return CG_FLR_ParseError( handle, "radius value %f is invalid", flare.radius );
 			}
@@ -794,100 +788,17 @@ static qboolean CG_FLR_ParseFlare( int handle ) {
 		}
 	}
 
-	if ( !CG_FLR_UpdateFlare( &flare ) ) {
-		if ( !CG_FLR_StoreFlare( &flare ) ) {
-			return CG_FLR_ParseError( handle, "Failed to store flare", token.string );
+	if ( isSunFlare ) {
+		if ( !CG_FLR_UpdateSunFlare( &flare ) ) {
+			if ( !CG_FLR_StoreSunFlare( &flare ) ) {
+				return CG_FLR_ParseError( handle, "Failed to store sunflare" );
+			}
 		}
-	}
-
-	return qtrue;
-}
-
-static qboolean CG_FLR_ParseSunFlare( int handle ) {
-	pc_token_t	   token;
-	cg_q3f_flare_t sunflare;
-
-	memset( &sunflare, 0, sizeof( sunflare ) );
-
-	sunflare.shader	   = trap_R_RegisterShader( DEFAULT_FLARE_SHADER );
-	sunflare.radius	   = 1.0f;
-	sunflare.type	   = FL_FLARE;
-	sunflare.intensity = 300;
-	sunflare.rotation  = 0;
-	VectorSet( sunflare.color, 1.f, 1.f, 1.f );
-
-	if ( !trap_PC_ReadToken( handle, &token ) || Q_stricmp( token.string, "{" ) ) {
-		return CG_FLR_ParseError( handle, "expected '{'" );
-	}
-
-	while ( 1 ) {
-		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			break;
-		}
-
-		if ( token.string[0] == '}' ) {
-			break;
-		}
-
-		if ( !Q_stricmp( token.string, "origin" ) ) {
-			if ( !PC_Vec_Parse( handle, &sunflare.pos ) ) {
-				return CG_FLR_ParseError( handle, "expected origin vector" );
+	} else {
+		if ( !CG_FLR_UpdateFlare( &flare ) ) {
+			if ( !CG_FLR_StoreFlare( &flare ) ) {
+				return CG_FLR_ParseError( handle, "Failed to store flare" );
 			}
-		} else if ( !Q_stricmp( token.string, "shader" ) ) {
-			if ( !trap_PC_ReadToken( handle, &token ) ) {
-				return CG_FLR_ParseError( handle, "expected shader string" );
-			} else {
-				if ( !Q_stricmp( token.string, "flareshader" ) ) {
-					sunflare.shader = trap_R_RegisterShader( DEFAULT_FLARE_SHADER );
-				} else {
-					sunflare.shader = trap_R_RegisterShader( token.string );
-				}
-			}
-		} else if ( !Q_stricmp( token.string, "radius" ) ) {
-			if ( !PC_Float_Parse( handle, &sunflare.radius ) ) {
-				return CG_FLR_ParseError( handle, "expected wait value" );
-			} else if ( sunflare.radius < 0 ) {
-				return CG_FLR_ParseError( handle, "radius value %f is invalid", sunflare.radius );
-			}
-		} else if ( !Q_stricmp( token.string, "light" ) ) {
-			if ( !PC_Float_Parse( handle, &sunflare.intensity ) ) {
-				return CG_FLR_ParseError( handle, "expected light intensity value" );
-			} else if ( sunflare.intensity < 0 ) {
-				return CG_FLR_ParseError( handle, "light value %f is invalid", sunflare.intensity );
-			}
-		} else if ( !Q_stricmp( token.string, "rotation" ) ) {
-			if ( !PC_Int_Parse( handle, &sunflare.rotation ) ) {
-				return CG_FLR_ParseError( handle, "expected rotation value" );
-			}
-			sunflare.rotation %= 360;
-		} else if ( !Q_stricmp( token.string, "color" ) ) {
-			if ( !PC_Vec_Parse( handle, &sunflare.color ) ) {
-				return CG_FLR_ParseError( handle, "expected color vector" );
-			}
-		} else if ( !Q_stricmp( token.string, "type" ) ) {
-			if ( !trap_PC_ReadToken( handle, &token ) ) {
-				return CG_FLR_ParseError( handle, "expected type value" );
-			} else {
-				if ( !Q_stricmp( token.string, "lensflareblind" ) ) {
-					sunflare.type = FL_LENSFLAREBLIND;
-				} else if ( !Q_stricmp( token.string, "lensblind" ) ) {
-					sunflare.type = FL_LENSBLIND;
-				} else if ( !Q_stricmp( token.string, "lensflare" ) ) {
-					sunflare.type = FL_LENSFLARE;
-				} else if ( !Q_stricmp( token.string, "flare" ) ) {
-					sunflare.type = FL_FLARE;
-				} else {
-					return CG_FLR_ParseError( handle, "unknown type value '%s'", token.string );
-				}
-			}
-		} else {
-			return CG_FLR_ParseError( handle, "unknown token '%s'", token.string );
-		}
-	}
-
-	if ( !CG_FLR_UpdateSunFlare( &sunflare ) ) {
-		if ( !CG_FLR_StoreSunFlare( &sunflare ) ) {
-			return CG_FLR_ParseError( handle, "Failed to store sunflare", token.string );
 		}
 	}
 
@@ -903,7 +814,7 @@ static qboolean CG_FLR_ParsePortal( int handle ) {
 
 	while ( 1 ) {
 		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			break;
+			return CG_FLR_ParseError( handle, "unexpected end of file" );
 		}
 
 		if ( token.string[0] == '}' ) {
@@ -920,7 +831,7 @@ static qboolean CG_FLR_ParsePortal( int handle ) {
 	}
 
 	if ( VectorCompare( cgs.sunportal.origin, vec3_origin ) ) {
-		return CG_FLR_ParseError( handle, "Missing sunportal origin", token.string );
+		return CG_FLR_ParseError( handle, "Missing sunportal origin" );
 	}
 
 	cgs.sunportal.exists = qtrue;
@@ -948,7 +859,7 @@ qboolean CG_LoadFlareScript( const char *filename ) {
 
 	while ( 1 ) {
 		if ( !trap_PC_ReadToken( handle, &token ) ) {
-			break;
+			return CG_FLR_ParseError( handle, "unexpected end of file" );
 		}
 
 		if ( token.string[0] == '}' ) {
@@ -956,11 +867,11 @@ qboolean CG_LoadFlareScript( const char *filename ) {
 		}
 
 		if ( !Q_stricmp( token.string, "flareDef" ) ) {
-			if ( !CG_FLR_ParseFlare( handle ) ) {
+			if ( !CG_FLR_ParseFlareDef( handle, qfalse ) ) {
 				return qfalse;
 			}
 		} else if ( !Q_stricmp( token.string, "sunflareDef" ) ) {
-			if ( !CG_FLR_ParseSunFlare( handle ) ) {
+			if ( !CG_FLR_ParseFlareDef( handle, qtrue ) ) {
 				return qfalse;
 			}
 		} else if ( !Q_stricmp( token.string, "portalDef" ) ) {

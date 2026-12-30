@@ -2493,8 +2493,7 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 }
 
 // RR2DO2: Sky portal
-void CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, vec4_t *parentflareblind, stereoFrame_t stereoView,
-						   vec3_t sky_origin ) {
+void CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, stereoFrame_t stereoView, vec3_t sky_origin ) {
 	refdef_t sky_refdef;
 	float	 separation;
 
@@ -2524,21 +2523,6 @@ void CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, vec4_t *parentflareblind, ste
 	if ( separation != 0 ) {
 		VectorMA( sky_refdef.vieworg, -separation, sky_refdef.viewaxis[1], sky_refdef.vieworg );
 	}
-
-	// set flare rendering to skyportal refdef
-	CG_SetFlareRenderer( &sky_refdef, NULL );
-
-	cg.rendering2ndRefDef = qtrue;
-	cg.renderingSkyPortal = qtrue;
-	// CG_AddPacketEntities();						// alter calcViewValues, so predicted player state is correct
-	// CG_AddMarks();
-	// CG_AddLocalEntities();
-	// Spirit_RunFrame( cg.time, cg.oldTime, &sky_refdef, qfalse );		// RR2DO2: Add particles*/
-	cg.rendering2ndRefDef = qfalse;
-	cg.renderingSkyPortal = qfalse;
-
-	// set flare rendering to main refdef
-	CG_SetFlareRenderer( parentrefdef, parentflareblind );
 
 	trap_R_RenderScene( &sky_refdef );
 
