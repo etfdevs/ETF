@@ -1154,6 +1154,8 @@ void CG_Q3F_Init( int serverMessageNum, int serverCommandSequence, int clientNum
 	CG_InitWorldText();
 
 	String_Init();
+	Spirit_Reset();
+	SetCurrentMemory( MEM_CGAME );
 
 	// Ensiform: Set this early.
 	cg.demoPlayback = demoPlayback;

@@ -157,6 +157,7 @@ typedef struct SpiritSystem_s {
 } SpiritSystem_t;
 
 static SpiritScript_t SpiritScripts[MAX_SCRIPT];
+static qboolean		  SpiritScriptParsing[MAX_SCRIPT];
 static SpiritSystem_t SpiritSystems[MAX_SYSTEM];
 static int			  SpiritScriptCount = 0;
 static int			  SpiritScriptDepth = 0;
@@ -229,7 +230,8 @@ static ID_INLINE float Spirit_Random( const rnd_val_t *rnd ) {
 	} else if ( rnd->range > 0 ) {
 		return rnd->base + rnd->range * ETF_random();
 	} else {
-		return ( ( int )( ( rand() & 2 ) - 1 ) ) * ( rnd->base - rnd->range * ETF_random() );
+		float sign = ( ETF_random() < 0.5f ) ? -1.0f : 1.0f;
+		return sign * ( rnd->base - rnd->range * ETF_random() );
 	}
 }
 
@@ -243,6 +245,9 @@ static ID_INLINE float Spirit_GetWave( const SpiritWave_t *wave, const float fra
 			return 0.5 + 0.5 * sin( index + fraction * wave->speed );
 		case SPIRIT_WAVE_TRIANGLE:
 			x = fmod( index + fraction * wave->speed, 2 );
+			if ( x < 0 ) {
+				x += 2;
+			}
 			return x < 1 ? x : 2 - x;
 	}
 	return 0;
@@ -270,8 +275,9 @@ void InitParticles( void ) {
 	for ( i = 0; i < MAX_GROUPS - 1; i++ ) {
 		SpiritGroups[i].next = &SpiritGroups[i + 1];
 	}
-	freegroups = SpiritGroups;
-	usedgroups = NULL;
+	freegroups	  = SpiritGroups;
+	usedgroups	  = NULL;
+	SpiritRunTime = 0;
 }
 
 static particle_t *AllocParticle( void ) {
@@ -394,7 +400,8 @@ int Particle_Count( void ) {
 }
 
 static float Spirit_GetState( particle_t *particle, vec4_t rgba ) {
-	float fraction = ( float )( cg.time - particle->starttime ) / ( particle->endtime - particle->starttime );
+	int	  duration = particle->endtime - particle->starttime;
+	float fraction = ( duration > 0 ) ? ( float )( cg.time - particle->starttime ) / duration : 1.0f;
 
 	// Calculate color effects
 	if ( particle->SpiritSystem->flags & SPIRIT_RGBRANGE ) {
@@ -494,21 +501,25 @@ static qboolean Spirit_RunParticle( particle_t *particle, float runTime ) {
 	// Calculate shader if animated
 
 	if ( particle->SpiritSystem->flags & SPIRIT_ANIMATEDSHADER ) {
-		particle->shader =
-			particle->SpiritSystem
-				->animshaders[( ( int )( ( cg.time - particle->starttime ) * particle->SpiritSystem->animframerate ) ) %
-							  particle->SpiritSystem->animnumframes];
+		int frame = ( int )( ( cg.time - particle->starttime ) * particle->SpiritSystem->animframerate );
+		frame %= particle->SpiritSystem->animnumframes;
+		if ( frame < 0 ) {
+			frame += particle->SpiritSystem->animnumframes;
+		}
+		particle->shader = particle->SpiritSystem->animshaders[frame];
 	}
 
 	return ( qtrue );
 }
 
 void Spirit_PrepareFrame( void ) {
-	float frameTimeMul = ( cg.frametime <= 0 ) ? 1.0f : ( 1.0f / cg.frametime ); // 1.0 / (cg.time - cg.oldTime);
+	int	  frameTime	   = cg.time - cg.oldTime;
+	float frameTimeMul = ( frameTime <= 0 ) ? 1.0f : ( 1.0f / frameTime );
 	int	  spiritnum;
 
 	for ( spiritnum = 0; spiritnum < SpiritSystemCount; spiritnum++ ) {
 		int				passedtime;
+		int				spawncount;
 		SpiritSystem_t *SpiritSystem = &SpiritSystems[spiritnum];
 
 		if ( !SpiritSystem->spawndelay ) {
@@ -517,8 +528,9 @@ void Spirit_PrepareFrame( void ) {
 		}
 
 		passedtime			= cg.time - SpiritSystem->spawnlast;
-		SpiritSystem->count = passedtime / SpiritSystem->spawndelay;
-		if ( !SpiritSystem->count ) {
+		spawncount			= passedtime / SpiritSystem->spawndelay;
+		SpiritSystem->count = 0;
+		if ( spawncount <= 0 ) {
 			continue;
 		}
 
@@ -526,7 +538,8 @@ void Spirit_PrepareFrame( void ) {
 		SpiritSystem->spawntime		= SpiritSystem->spawnlast + SpiritSystem->spawndelay;
 		SpiritSystem->spawnlerp		= passedtime * frameTimeMul;
 		SpiritSystem->spawnlerp_add = SpiritSystem->spawndelay * frameTimeMul;
-		SpiritSystem->spawnlast += SpiritSystem->count * SpiritSystem->spawndelay;
+		SpiritSystem->spawnlast += spawncount * SpiritSystem->spawndelay;
+		SpiritSystem->count = ( spawncount > MAX_PARTICLES ) ? MAX_PARTICLES : spawncount;
 	}
 
 	/* Spawn particles from the standalone system */
@@ -627,7 +640,7 @@ static void Spirit_DrawParticle( particle_t *particle ) {
 
 			size = particle->SpiritSystem->size;
 
-			GetPerpendicularViewVector( cg.refdef.vieworg, pos, bottom, right );
+			GetPerpendicularViewVector( SpiritRefDef->vieworg, pos, bottom, right );
 
 			VectorMA( pos, size, right, verts[0].xyz );
 			verts[0].st[0]				 = 1;
@@ -692,11 +705,18 @@ void Spirit_AddParticles( void ) {
 	particle_t **particlestorage = &usedparticles;
 
 	SpiritRefDef = cg.currentrefdef;
+	if ( !SpiritRefDef ) {
+		return;
+	}
 
 	while ( particle ) {
 		float runTime;
 		if ( particle->starttime > cg.time ) {
-			particle = particle->next;
+			if ( particle->pgroup ) {
+				particle->pgroup->count++;
+			}
+			particlestorage = &particle->next;
+			particle		= particle->next;
 			continue;
 		}
 		if ( cg.time > particle->endtime ) {
@@ -737,6 +757,7 @@ void Spirit_AddParticles( void ) {
 		}
 		pgroup->count	= 0;
 		pgroup->updated = qfalse;
+		pgroupstorage	= &pgroup->next;
 		pgroup			= pgroup->next;
 	}
 	SpiritRunTime = cg.time;
@@ -798,7 +819,7 @@ static void Spirit_RunSystem( const SpiritSystem_t *SpiritSystem, intptr_t key, 
 			float lerp = SpiritSystem->spawnlerp;
 			for ( i = 0; i < SpiritSystem->count; i++ ) {
 				vec3_t lerporigin;
-				VectorMA( origin, lerp, delta, lerporigin );
+				VectorMA( oldorigin, lerp, delta, lerporigin );
 				SpawnParticle( SpiritSystem, NULL, lerporigin, axis, time );
 				time += SpiritSystem->spawndelay;
 				lerp += SpiritSystem->spawnlerp_add;
@@ -813,6 +834,9 @@ qboolean Spirit_UpdateScript( const SpiritScript_t *SpiritScript, const vec3_t o
 	SpiritSystem_t *SpiritSystem;
 	qboolean		ret = qfalse;
 
+	if ( !SpiritScript ) {
+		return qfalse;
+	}
 	if ( SpiritRunTime >= cg.time ) {
 		return qtrue;
 	}
@@ -838,9 +862,9 @@ qboolean Spirit_UpdateScript( const SpiritScript_t *SpiritScript, const vec3_t o
 	return ret;
 }
 
-void Spirit_RunScript( const SpiritScript_t *SpiritScript, const vec3_t origin, const vec3_t oldorigin, vec3_t axis[3],
-					   intptr_t key ) {
-	if ( !SpiritScript ) {
+static void Spirit_RunScriptDepth( const SpiritScript_t *SpiritScript, const vec3_t origin, const vec3_t oldorigin,
+								   vec3_t axis[3], intptr_t key, int depth ) {
+	if ( !SpiritScript || depth >= MAX_SCRIPT ) {
 		return;
 	}
 	if ( SpiritRunTime >= cg.time ) {
@@ -854,10 +878,15 @@ void Spirit_RunScript( const SpiritScript_t *SpiritScript, const vec3_t origin, 
 		}
 	}
 	if ( SpiritScript->link ) {
-		Spirit_RunScript( SpiritScript->link, origin, oldorigin, axis, key );
+		Spirit_RunScriptDepth( SpiritScript->link, origin, oldorigin, axis, key, depth + 1 );
 	}
 
 	Spirit_RunSystem( SpiritScript->SpiritSystem, key, origin, oldorigin, axis );
+}
+
+void Spirit_RunScript( const SpiritScript_t *SpiritScript, const vec3_t origin, const vec3_t oldorigin, vec3_t axis[3],
+					   intptr_t key ) {
+	Spirit_RunScriptDepth( SpiritScript, origin, oldorigin, axis, key, 0 );
 }
 
 #if defined( __clang__ ) || defined( __GNUC__ )
@@ -870,6 +899,9 @@ void Spirit_RunModel( const SpiritScript_t *SpiritScript, const refEntity_t *re,
 	vec3_t		  origin, oldorigin;
 	matrix3_t	  axis;
 
+	if ( !SpiritScript || !re ) {
+		return;
+	}
 	if ( SpiritRunTime >= cg.time ) {
 		return;
 	}
@@ -892,13 +924,17 @@ qboolean Spirit_UpdateModel( const SpiritScript_t *SpiritScript, const refEntity
 	vec3_t		  origin;
 	matrix3_t	  axis;
 
+	if ( !SpiritScript || !re ) {
+		return qfalse;
+	}
 	if ( SpiritRunTime >= cg.time ) {
 		return qtrue;
 	}
 	trap_R_LerpTag( &lerped, re, tagname, 0 );
-	VectorMA( re->origin, lerped.origin[1], re->axis[1], origin );
+	VectorScale( re->axis[0], lerped.origin[0], origin );
 	VectorMA( origin, lerped.origin[1], re->axis[1], origin );
 	VectorMA( origin, lerped.origin[2], re->axis[2], origin );
+	VectorAdd( origin, re->origin, origin );
 	// had to cast away the const to avoid compiler problems...
 	MatrixMultiply( lerped.axis, ( ( refEntity_t * )re )->axis, axis );
 	return Spirit_UpdateScript( SpiritScript, origin, axis, key );
@@ -1056,7 +1092,7 @@ static qboolean SpiritParse_animshaders( SpiritSystem_t *SpiritSystem, int handl
 	if ( !PC_Float_Parse( handle, &SpiritSystem->animframerate ) ) {
 		return ( qfalse );
 	}
-	if ( !SpiritSystem->animnumframes ) {
+	if ( SpiritSystem->animnumframes <= 0 || SpiritSystem->animnumframes > INT_MAX / ( int )sizeof( qhandle_t ) ) {
 		return ( qfalse );
 	}
 	SpiritSystem->animshaders = UI_Alloc( sizeof( qhandle_t ) * SpiritSystem->animnumframes );
@@ -1125,6 +1161,11 @@ static qboolean SpiritParse_rgbrange( SpiritSystem_t *SpiritSystem, int handle )
 static qboolean SpiritParse_count( SpiritSystem_t *SpiritSystem, int handle ) {
 	if ( !PC_Int_Parse( handle, &SpiritSystem->count ) ) {
 		return ( qfalse );
+	}
+	if ( SpiritSystem->count < 0 ) {
+		SpiritSystem->count = 0;
+	} else if ( SpiritSystem->count > MAX_PARTICLES ) {
+		SpiritSystem->count = MAX_PARTICLES;
 	}
 	return ( qtrue );
 }
@@ -1242,7 +1283,13 @@ static qboolean SpiritParse_life( SpiritSystem_t *SpiritSystem, int handle ) {
 	if ( !PC_Float_Parse( handle, &life ) ) {
 		return ( qfalse );
 	}
-	SpiritSystem->life = life * 1000;
+	if ( !( life > 0.0f ) ) {
+		SpiritSystem->life = 0;
+	} else if ( life > ( float )( INT_MAX / 1000 ) ) {
+		SpiritSystem->life = INT_MAX;
+	} else {
+		SpiritSystem->life = life * 1000;
+	}
 	return ( qtrue );
 }
 
@@ -1312,10 +1359,18 @@ static qboolean SpiritParse_spawnrange( SpiritSystem_t *SpiritSystem, int handle
 
 static qboolean SpiritParse_spawnrate( SpiritSystem_t *SpiritSystem, int handle ) {
 	float spawnrate;
+	float delay;
 	if ( !PC_Float_Parse( handle, &spawnrate ) ) {
 		return ( qfalse );
 	}
-	SpiritSystem->spawndelay = 1000 / spawnrate;
+	if ( !( spawnrate > 0.0f ) ) {
+		return ( qfalse );
+	}
+	delay = 1000 / spawnrate;
+	if ( delay > ( float )INT_MAX ) {
+		delay = ( float )INT_MAX;
+	}
+	SpiritSystem->spawndelay = ( int )delay;
 	return ( qtrue );
 }
 
@@ -1464,17 +1519,20 @@ static void Spirit_PostParseSystem( SpiritSystem_t *SpiritSystem ) {
 	if ( SpiritSystem->flags & SPIRIT_ANIMATEDSHADER ) {
 		SpiritSystem->shader = SpiritSystem->animshaders[0];
 		SpiritSystem->animframerate =
-			SpiritSystem->animnumframes * SpiritSystem->animframerate / ( SpiritSystem->life + 1 );
+			SpiritSystem->animnumframes * SpiritSystem->animframerate / ( SpiritSystem->life + 1.0f );
 	}
 }
 
 static SpiritSystem_t *Spirit_NewSystem( int handle ) {
-	int				TempCount	 = SpiritSystemDepth + SpiritSystemCount;
-	SpiritSystem_t *SpiritSystem = &SpiritSystems[TempCount];
+	int				TempCount;
+	SpiritSystem_t *SpiritSystem;
 
-	if ( TempCount >= MAX_SYSTEM ) {
+	if ( SpiritSystemDepth + SpiritSystemCount >= MAX_SYSTEM ) {
 		return NULL;
 	}
+
+	TempCount	 = SpiritSystemDepth + SpiritSystemCount;
+	SpiritSystem = &SpiritSystems[TempCount];
 
 	SpiritSystemDepth++;
 	SetCurrentMemory( MEM_SPIRIT );
@@ -1504,6 +1562,14 @@ void Spirit_Reset( void ) {
 	SpiritSystemDepth = 0;
 	SpiritScriptCount = 0;
 	SpiritScriptDepth = 0;
+	memset( SpiritScriptParsing, 0, sizeof( SpiritScriptParsing ) );
+	memset( SpiritScripts, 0, sizeof( SpiritScripts ) );
+	memset( SpiritSystems, 0, sizeof( SpiritSystems ) );
+	memset( StandAloneScripts, 0, sizeof( StandAloneScripts ) );
+	StandAloneCount	   = 0;
+	SpiritCustomShader = 0;
+	VectorClear( SpiritCustomColor );
+	InitParticles();
 
 	Memory_Init( MEM_SPIRIT );
 }
@@ -1511,18 +1577,33 @@ void Spirit_Reset( void ) {
 static SpiritScript_t *Spirit_ParseScript( const char *filename );
 /* CaNaBiS, This could probably go horribly wrong, but might still be useful */
 void Spirit_Reload( void ) {
-	int				i, oldcount;
-	char			name[256];
-	SpiritScript_t *script;
+	int				   i, oldcount;
+	char			   names[MAX_SCRIPT][256];
+	StandAloneScript_t savedStandalone[MAX_STANDALONE];
+	int				   savedStandaloneCount = StandAloneCount;
+	SpiritScript_t	  *script;
 
 	oldcount = SpiritScriptCount;
+	if ( oldcount > MAX_SCRIPT ) {
+		oldcount = MAX_SCRIPT;
+	}
+	for ( i = 0; i < oldcount; i++ ) {
+		Q_strncpyz( names[i], SpiritScripts[i].filename, sizeof( names[i] ) );
+	}
+	if ( savedStandaloneCount ) {
+		memcpy( savedStandalone, StandAloneScripts, sizeof( StandAloneScript_t ) * savedStandaloneCount );
+	}
+
 	Spirit_Reset();
 	for ( i = 0; i < oldcount; i++ ) {
-		Q_strncpyz( name, SpiritScripts[i].filename, 256 );
-		script = Spirit_ParseScript( name );
+		script = Spirit_LoadScript( names[i] );
 		if ( script != &SpiritScripts[i] ) {
-			CG_Error( "Reloading Sprit Script  %s failed\n", name );
+			CG_Error( "Reloading Spirit Script %s failed\n", names[i] );
 		}
+	}
+	if ( savedStandaloneCount ) {
+		memcpy( StandAloneScripts, savedStandalone, sizeof( StandAloneScript_t ) * savedStandaloneCount );
+		StandAloneCount = savedStandaloneCount;
 	}
 }
 
@@ -1547,7 +1628,8 @@ static SpiritScript_t *Spirit_ParseScript( const char *filename ) {
 	SetCurrentMemory( MEM_SPIRIT );
 	memset( SpiritScript, 0, sizeof( SpiritScript_t ) );
 	/* Copy the filename into this script */
-	strncpy( SpiritScript->filename, filename, 256 );
+	Q_strncpyz( SpiritScript->filename, filename, sizeof( SpiritScript->filename ) );
+	SpiritScriptParsing[TempCount] = qtrue;
 	while ( 1 ) {
 		if ( !trap_PC_ReadToken( handle, &token ) ) {
 			break;
@@ -1557,7 +1639,8 @@ static SpiritScript_t *Spirit_ParseScript( const char *filename ) {
 				break;
 			}
 			if ( SpiritScript->link ) {
-				break;
+				Com_Printf( "Ignoring duplicate link in Spirit script '%s'\n", filename );
+				continue;
 			}
 			SpiritScript->link = Spirit_LoadScript( token.string );
 		} else if ( !Q_stricmp( token.string, "sound" ) ) {
@@ -1585,18 +1668,28 @@ static SpiritScript_t *Spirit_ParseScript( const char *filename ) {
 		}
 	}
 	trap_PC_FreeSource( handle );
+	SpiritScriptParsing[TempCount] = qfalse;
 	SpiritScriptCount++;
 	SpiritScriptDepth--;
 	return ( SpiritScript );
 }
 
 SpiritScript_t *Spirit_LoadScript( const char *filename ) {
-	int i;
+	int i, allocated;
 
+	if ( !filename || !filename[0] ) {
+		return NULL;
+	}
+
+	allocated = SpiritScriptCount + SpiritScriptDepth;
 	// See if we already parsed this file before
-	for ( i = 0; i < SpiritScriptCount; i++ ) {
+	for ( i = 0; i < allocated; i++ ) {
 		SpiritScript_t *SpiritScript = &SpiritScripts[i];
 		if ( !Q_stricmp( SpiritScript->filename, filename ) ) {
+			if ( SpiritScriptParsing[i] ) {
+				Com_Printf( "Ignoring recursive Spirit script link to '%s'\n", filename );
+				return NULL;
+			}
 			return SpiritScript;
 		}
 	}
