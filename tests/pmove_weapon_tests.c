@@ -59,6 +59,7 @@ static pmove_t		 pm;
 static playerState_t ps;
 static usercmd_t	 cmd;
 static int			 failures;
+static float		 testWaterTop = -100000.0f;
 
 #define CHECK( cond )                                                                                                  \
 	do {                                                                                                               \
@@ -95,8 +96,11 @@ static void Test_Trace( trace_t *results, const vec3_t start, const vec3_t mins,
 }
 
 static int Test_PointContents( const vec3_t point, int passEntityNum ) {
-	( void )point;
 	( void )passEntityNum;
+
+	if ( point[2] <= testWaterTop ) {
+		return CONTENTS_WATER;
+	}
 	return 0;
 }
 
@@ -112,6 +116,7 @@ static void ResetPlayer( int weapon, int playerClass ) {
 	g_test_now				 = 0;
 	g_fire_event_count		 = 0;
 	g_fire_event_count_times = 0;
+	testWaterTop			 = -100000.0f;
 
 	ps.pm_type					  = PM_NORMAL;
 	ps.clientNum				  = 0;
@@ -612,6 +617,31 @@ static void TestFireRateTauntHighFpsFixed( void ) {
 	int fires = RunFireEx( WP_NAILGUN, 2000, 1, GESTURE_TAUNT, qfalse, qtrue );
 	printf( "  taunt held, pmove_fixed 1, 1 ms commands: %d fires\n", fires );
 	CHECK( fires >= 15 && fires <= 20 );
+}
+
+static void TestFlamethrowerWaterBlocksFire( void ) {
+	int startAmmo;
+	int i;
+
+	ResetPlayer( WP_FLAMETHROWER, Q3F_CLASS_FLAMETROOPER );
+	startAmmo = ps.ammo[AMMO_CELLS];
+
+	// Water up to the chest (waterlevel 2) must still block the flamethrower:
+	// its flame projectile is immediately extinguished by water.
+	testWaterTop = 10.0f;
+	for ( i = 0; i < 10; i++ ) {
+		Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	}
+	CHECK( pm.waterlevel == 2 );
+	CHECK( g_fire_event_count == 0 );
+	CHECK( ps.ammo[AMMO_CELLS] == startAmmo );
+
+	// Leaving the water restores firing normally.
+	testWaterTop = -100000.0f;
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	Step( 8, BUTTON_ATTACK, 0, 0, 0 );
+	CHECK( g_fire_event_count == 1 );
+	CHECK( ps.ammo[AMMO_CELLS] == startAmmo - BG_Q3F_GetWeapon( WP_FLAMETHROWER )->numammo );
 }
 
 static void TestNoclipDoesNotFire( void ) {
@@ -1310,6 +1340,8 @@ int main( void ) {
 	TestFireRateTauntHighFpsFixed();
 	printf( "noclip does not fire\n" );
 	TestNoclipDoesNotFire();
+	printf( "flamethrower water blocks fire\n" );
+	TestFlamethrowerWaterBlocksFire();
 	printf( "talk suppresses partial-frame input\n" );
 	TestTalkSuppressesInputPartialFrames();
 	printf( "zero pmove_msec\n" );

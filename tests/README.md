@@ -46,6 +46,7 @@ Covered scenarios:
 - reload requests that race a weapon swap
 - clip-underflow, per-step timing, and reload-clip clamp guards for multi-ammo weapons
 - airborne sniper fire suppression
+- flamethrower water blocks and the shot/ammo check
 - holdable slot bounds
 - weapon animation lookup bounds and class variants
 - reload animation playback scale for per-shell and full-clip reloads

@@ -2183,7 +2183,7 @@ static void PM_Weapon( void ) {
 	bg_q3f_weapon_t		 *wp, *wp2;
 	vec3_t				  testvel;
 	qboolean			  inwater;
-	// vec3_t point;
+	vec3_t				  point;
 
 	// don't allow attack until all buttons are up
 	if ( pm->ps->pm_flags & PMF_RESPAWNED ) {
@@ -2339,10 +2339,9 @@ static void PM_Weapon( void ) {
 	}
 
 	// RR2DO2: Check for water
-	// VectorCopy( pm->ps->origin, point );
-	// point[2] += 3;	// lift some up due to swimming bob up/down
-	// inwater = ( pm->pointcontents( point, pm->ps->clientNum ) & MASK_WATER );
-	inwater = ( pm->waterlevel == 3 ) ? qtrue : qfalse;
+	VectorCopy( pm->ps->origin, point );
+	point[2] += 3; // lift some up due to swimming bob up/down
+	inwater = ( pm->pointcontents( point, pm->ps->clientNum ) & MASK_WATER ) ? qtrue : qfalse;
 
 	// JT: WEAPON_STARTING/STARTED support for weapons
 	if ( ( pm->cmd.buttons & BUTTON_ATTACK ) && wp->inform_on_start &&

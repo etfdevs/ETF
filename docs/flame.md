@@ -25,7 +25,10 @@ than string literals.
 
 `fire_flame()` creates one projectile per shot. For the player flamethrower,
 `bg_q3f_weapon_flamethrower.firetime` is 100 ms, so roughly ten projectiles per
-second are spawned while the trigger is held.
+second are spawned while the trigger is held. Firing is blocked in pmove while
+the player is standing or swimming in water (the original `origin + 3` water
+probe, not just full submersion), so no ammo is spent and no firing sound plays
+for a shot that the server would immediately extinguish.
 
 Relevant values (`code/game/bg_q3f_weapon.h`, `code/game/g_missile.c`):
 
