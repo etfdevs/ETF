@@ -134,6 +134,13 @@ static vec3_t flameChunkMaxs = { 0, 0, 0 };
 #define FLAME_BLUE_LENGTH	 130.0
 #define FLAME_BLUE_MAX_ALPHA 1.0
 
+// Keep the early fuel-stream ribbon at its original width/crossover, then
+// taper it toward the back of the stream. ETF's much shorter FLAME_LIFETIME
+// than base ET makes the ribbon widen quickly later on, which exposes its
+// flat strip/crossover shape through the sprites.
+#define FLAME_STREAM_WIDTH_FULL_FRAC 0.40f
+#define FLAME_STREAM_WIDTH_MIN_SCALE 0.15f
+
 #define FLAME_FUEL_LENGTH	 48.0
 #define FLAME_FUEL_MAX_ALPHA 0.35
 #define FLAME_FUEL_MIN_WIDTH 1.0
@@ -938,13 +945,27 @@ static void CG_AddFlameToScene( flameChunk_t *fHead ) {
 
 						VectorScale( whiteColor, alpha, c );
 
+						float fuelWidth = ( f->size / 2 < f->sizeMax / 4 ? f->size / 2 : f->sizeMax / 4 );
+						float widthFrac = lived / ( float )f->blueLife;
+						float widthScale;
+
+						if ( widthFrac <= FLAME_STREAM_WIDTH_FULL_FRAC ) {
+							widthScale = 1.0f;
+						} else if ( widthFrac >= 1.0f ) {
+							widthScale = FLAME_STREAM_WIDTH_MIN_SCALE;
+						} else {
+							widthScale = 1.0f - ( ( widthFrac - FLAME_STREAM_WIDTH_FULL_FRAC ) /
+												  ( 1.0f - FLAME_STREAM_WIDTH_FULL_FRAC ) ) *
+													( 1.0f - FLAME_STREAM_WIDTH_MIN_SCALE );
+						}
+						fuelWidth *= widthScale;
+
 						droppedTrail = qtrue;
 
 						fuelTrailHead = CG_AddTrailJunc(
 							fuelTrailHead, NULL, cgs.media.flamethrowerFireStream, cg.time,
-							( f->ignitionOnly ? STYPE_STRETCH : STYPE_REPEAT ), f->org, 1, alpha, alpha,
-							( f->size / 2 < f->sizeMax / 4 ? f->size / 2 : f->sizeMax / 4 ), FLAME_MAX_SIZE,
-							TJFL_NOCULL | TJFL_FIXDISTORT | TJFL_CROSSOVER, c, c, 0.5, 1.5 );
+							( f->ignitionOnly ? STYPE_STRETCH : STYPE_REPEAT ), f->org, 1, alpha, alpha, fuelWidth,
+							FLAME_MAX_SIZE, TJFL_NOCULL | TJFL_FIXDISTORT | TJFL_CROSSOVER, c, c, 0.5, 1.5 );
 					}
 				}
 			}
