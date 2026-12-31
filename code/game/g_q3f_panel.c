@@ -346,8 +346,8 @@ void G_Q3F_PanelRadarThink( gentity_t *ent ) {
 		if ( ent->pos2[1] ) {
 			// We want speed 500 to work out at 1 at max range, which means it should be 0.2 of original attn
 
-			speed = 0.0004 * sqrt( ent->client->ps.velocity[0] * ent->client->ps.velocity[0] +
-								   ent->client->ps.velocity[1] * ent->client->ps.velocity[1] );
+			speed = 0.0004 * sqrt( scan->client->ps.velocity[0] * scan->client->ps.velocity[0] +
+								   scan->client->ps.velocity[1] * scan->client->ps.velocity[1] );
 			attenuation *= 1 - ( ent->pos2[1] < 0 ? -ent->pos2[1] : ent->pos2[1] ) * ( 1 - speed );
 			walls = 0;
 			if ( ent->pos2[1] < 0 ) {

@@ -74,7 +74,13 @@ static const char panelTeamCodes[] = { COLOR_WHITE, COLOR_RED, COLOR_BLUE, COLOR
 void			  CG_Q3F_PanelCalculateTeamColour( int team, vec4_t colour ) {
 	// Multiply the specified colour with that of the specified team. Set all colour fields to 1.0 for no conversion.
 
-	const float *teamColour = panelTeamRGBs[team];
+	const float *teamColour;
+
+	if ( team < 0 || team >= ( int )ARRAY_LEN( panelTeamRGBs ) ) {
+		return;
+	}
+
+	teamColour = panelTeamRGBs[team];
 
 	colour[0] = teamColour[0] * colour[0];
 	colour[1] = teamColour[1] * colour[1];
@@ -131,14 +137,19 @@ void CG_Q3F_PanelDrawPoly( float x, float y, float w, float h, float sx, float t
 		w2 = w;
 		h2 = h;
 
+		if ( w2 <= 0 || h2 <= 0 ) {
+			return;
+		}
 		if ( x < panel.clipxmin ) {
-			sx = ( panel.clipxmin - x ) / w;
-			w -= panel.clipxmin - x;
+			float clip = panel.clipxmin - x;
+			sx += sw * ( clip / w2 );
+			w -= clip;
 			x = panel.clipxmin;
 		}
 		if ( y < panel.clipymin ) {
-			ty = ( panel.clipymin - y ) / h;
-			h -= panel.clipymin - y;
+			float clip = panel.clipymin - y;
+			ty += th * ( clip / h2 );
+			h -= clip;
 			y = panel.clipymin;
 		}
 		if ( x + w > panel.clipxmax ) {
@@ -146,6 +157,9 @@ void CG_Q3F_PanelDrawPoly( float x, float y, float w, float h, float sx, float t
 		}
 		if ( y + h > panel.clipymax ) {
 			h = panel.clipymax - y;
+		}
+		if ( w <= 0 || h <= 0 ) {
+			return;
 		}
 
 		sw = sw * w / w2;
@@ -175,10 +189,10 @@ void CG_Q3F_PanelDrawPoly( float x, float y, float w, float h, float sx, float t
 		crgba[0] = crgba[1] = crgba[2] = crgba[3] = 255;
 	}
 
-	*( ( int * )verts[0].modulate ) = *( int * )crgba;
-	*( ( int * )verts[1].modulate ) = *( int * )crgba;
-	*( ( int * )verts[2].modulate ) = *( int * )crgba;
-	*( ( int * )verts[3].modulate ) = *( int * )crgba;
+	memcpy( verts[0].modulate, crgba, sizeof( crgba ) );
+	memcpy( verts[1].modulate, crgba, sizeof( crgba ) );
+	memcpy( verts[2].modulate, crgba, sizeof( crgba ) );
+	memcpy( verts[3].modulate, crgba, sizeof( crgba ) );
 
 	verts[4] = verts[0];
 
@@ -267,7 +281,9 @@ void CG_Q3F_PanelDrawString( const char *str, float x, float y, float size, floa
 			}
 			if ( width > maxwidth ) {
 				width -= size;
-				str--;
+				if ( width > 0 ) {
+					str--;
+				}
 				broken = qtrue;
 				break;
 			}
@@ -283,7 +299,7 @@ void CG_Q3F_PanelDrawString( const char *str, float x, float y, float size, floa
 				str++;
 			}
 			width = lastspacewidth > maxwidth ? maxwidth : lastspacewidth;
-			while ( panel.buff[lastspace] == ' ' ) {
+			while ( lastspace >= 0 && panel.buff[lastspace] == ' ' ) {
 				width -= size;
 				panel.buff[lastspace--] = 0;
 			}
@@ -460,6 +476,10 @@ static void CG_Q3F_MessageString( char *srcptr, clientInfo_t *activator, clientI
 
 	for ( buffptr = buff, buffendptr = buff + buffsize - 1; *srcptr && buffptr < buffendptr; ) {
 		if ( *srcptr == '%' || *srcptr == '$' ) {
+			if ( !srcptr[1] ) {
+				*buffptr++ = *srcptr++;
+				continue;
+			}
 			curr	= *( srcptr + 1 ) | 32;
 			current = ( *( srcptr + 1 ) & 32 ) ? queryent : activator; // If it's upper or lower case
 			srcptr += 2;
@@ -495,19 +515,26 @@ static void CG_Q3F_MessageString( char *srcptr, clientInfo_t *activator, clientI
 					break;
 				case 't': // Team
 					if ( current ) {
-						Q_strncpyz( buffptr, panelTeamNames[current->team], buffendptr - buffptr );
+						int team = current->team;
+						if ( team < 0 || team >= ( int )ARRAY_LEN( panelTeamNames ) ) {
+							team = Q3F_TEAM_FREE;
+						}
+						Q_strncpyz( buffptr, panelTeamNames[team], buffendptr - buffptr );
 						buffptr = _MS_FixColour( buffptr, colour );
 					}
 					break;
 				case 'c': // Team colour
-					if ( current ) {
-						*buffptr += '^';
-						*buffptr += panelTeamCodes[current->team];
+					if ( current && current->team >= 0 && current->team < ( int )ARRAY_LEN( panelTeamCodes ) &&
+						 buffptr + 1 < buffendptr ) {
+						*buffptr++ = '^';
+						*buffptr++ = panelTeamCodes[current->team];
 					}
 					break;
 				case 's': // Current class
 					if ( current ) {
-						cls = bg_q3f_classlist[current->cls];
+						cls = ( current->cls > Q3F_CLASS_NULL && current->cls < Q3F_CLASS_MAX )
+								  ? bg_q3f_classlist[current->cls]
+								  : NULL;
 						if ( !cls || cls == bg_q3f_classlist[Q3F_CLASS_NULL] ) {
 							Q_strncpyz( buffptr, panelTeamNames[5], buffendptr - buffptr );
 						} else {
@@ -609,15 +636,17 @@ static int CG_Q3F_PanelFuncName( void ) {
 static int CG_Q3F_PanelFuncScoreSummary( void ) {
 	// Draw a score summary.
 
-	int	   index, numteams, min, max, score;
+	int	   index, numteams, min, max, score, maxteam;
 	float  axis, y, left, right, range, height, unitsize;
 	vec4_t colour;
+
+	maxteam = Q3F_TEAM_RED + ( int )ARRAY_LEN( cg.teamScores );
 
 	CG_Q3F_PanelPrepareCoords( PANEL_LAYER_MAIN );
 	CG_Q3F_PanelDrawString( "Scores", 64, 64, 64, 576, 128, PANEL_STR_CENTER, panel.transrgba );
 
 	// Calculate team numbers, and min/max values
-	for ( index = Q3F_TEAM_RED, numteams = min = max = 0; index < Q3F_TEAM_NUM_TEAMS; index++ ) {
+	for ( index = Q3F_TEAM_RED, numteams = min = max = 0; index < maxteam; index++ ) {
 		if ( !( cgs.teams & ( 1 << index ) ) ) {
 			continue;
 		}
@@ -646,7 +675,7 @@ static int CG_Q3F_PanelFuncScoreSummary( void ) {
 	height = 256.0f / ( float )numteams;
 
 	// Draw the score bars.
-	for ( index = Q3F_TEAM_RED, y = 160; index < Q3F_TEAM_NUM_TEAMS; index++ ) {
+	for ( index = Q3F_TEAM_RED, y = 160; index < maxteam; index++ ) {
 		if ( !( cgs.teams & ( 1 << index ) ) ) {
 			continue;
 		}
@@ -670,7 +699,7 @@ static int CG_Q3F_PanelFuncScoreSummary( void ) {
 
 	// Draw interesting stats. We have a minimum of 64 units in which to draw text.
 	CG_Q3F_PanelPrepareCoords( PANEL_LAYER_MAIN2 );
-	for ( index = Q3F_TEAM_RED, y = 160; index < Q3F_TEAM_NUM_TEAMS; index++ ) {
+	for ( index = Q3F_TEAM_RED, y = 160; index < maxteam; index++ ) {
 		if ( !( cgs.teams & ( 1 << index ) ) ) {
 			continue;
 		}
@@ -966,16 +995,19 @@ static int CG_Q3F_PanelFuncMessage( void ) {
 	if ( index >= cgs.numEntityData ) {
 		return ( 0 );
 	}
+	if ( cent->currentState.frame < 0 || cent->currentState.frame >= Q3F_NUM_STATES ) {
+		return ( 0 );
+	}
 	statemessages = cgs.entityData[index];
-	if ( !statemessages || !statemessages[cent->currentState.time] ) {
+	if ( !statemessages || !statemessages[cent->currentState.frame] ) {
 		return ( 0 );
 	}
 
-	CG_Q3F_MessageString( statemessages[cent->currentState.time],
-						  ( cent->currentState.otherEntityNum < MAX_CLIENTS &&
-									( cgs.clientinfo[cent->currentState.otherEntityNum].infoValid )
-								? &cgs.clientinfo[cent->currentState.otherEntityNum]
-								: NULL ),
+	CG_Q3F_MessageString( statemessages[cent->currentState.frame],
+						  ( cent->currentState.otherEntityNum >= 0 && cent->currentState.otherEntityNum < MAX_CLIENTS &&
+							cgs.clientinfo[cent->currentState.otherEntityNum].infoValid )
+							  ? &cgs.clientinfo[cent->currentState.otherEntityNum]
+							  : NULL,
 						  &cgs.clientinfo[cg.clientNum], COLOR_WHITE, buff, 2000 );
 	CG_Q3F_PanelFitString( &numLines, &size, buff, PANEL_STR_WRAP, SCREEN_WIDTH, SCREEN_HEIGHT );
 	yoff = 0.5 * ( 480 - numLines * size * panel.aspect );
@@ -1089,6 +1121,9 @@ qboolean CG_Q3F_RenderPanel( qhandle_t backshader, qhandle_t foreshader, int tra
 	VectorScale( panel.right, -1, panel.right ); // The panel's right is our left, etc.
 	panel.surfaceoffset = -1;
 	CG_Q3F_PanelPrepareCoords( PANEL_LAYER_BACK );
+	if ( transitionid < 0 || transitionid >= ( int )ARRAY_LEN( panelTransitions ) ) {
+		transitionid = Q3F_PANELTRANS_NONE;
+	}
 	panel.trans = ptrans = &panelTransitions[transitionid];
 	panel.transrgba[0] = panel.transrgba[1] = panel.transrgba[2] = panel.transrgba[3] = 1.0f;
 

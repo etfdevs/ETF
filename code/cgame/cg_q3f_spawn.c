@@ -221,7 +221,7 @@ static void SP_Target_Location( void ) {
 static void SP_Panel_Message( void ) {
 	// Store the message strings for client-side rendering.
 
-	char	*statestrings[5];
+	char	*statestrings[Q3F_NUM_STATES] = { 0 };
 	qboolean hasmessage;
 
 	hasmessage = qfalse;
