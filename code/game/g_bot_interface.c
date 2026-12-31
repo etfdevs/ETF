@@ -1759,12 +1759,14 @@ void Bot_Interface_Update() {
 
 //-----------------------------------------------------------------
 
-int Bot_Interface_ConsoleCommand() {
+int Bot_Interface_ConsoleCommand( int skiparg ) {
+	( void )skiparg;
 	if ( g_BotLoaded ) {
 		char token[MAX_TOKEN_CHARS]	 = { 0 };
 		char buffer[MAX_TOKEN_CHARS] = { 0 };
 		int	 ipos					 = 0;
 		int	 i						 = 1;
+		int	 toklen;
 
 		// TEMPORARY REMOVE THIS
 #ifdef _DEBUG
@@ -1782,14 +1784,21 @@ int Bot_Interface_ConsoleCommand() {
 		do {
 			// get the next token
 			trap_Argv( i++, token, sizeof( token ) );
+			toklen = strlen( token );
+			// leave room for the trailing space and null terminator
+			if ( ipos + toklen + 1 >= ( int )sizeof( buffer ) ) {
+				break;
+			}
 			// append it to the buffer
-			strncpy( &buffer[ipos], token, strlen( token ) );
-			ipos += strlen( token );
+			memcpy( &buffer[ipos], token, toklen );
+			ipos += toklen;
 			buffer[ipos++] = ' ';
-		} while ( token[0] );
+		} while ( toklen );
+
+		buffer[ipos] = '\0';
 
 		assert( g_BotFunctions.pfnBotConsoleCommand );
-		return g_BotFunctions.pfnBotConsoleCommand( buffer, strlen( buffer ) );
+		return g_BotFunctions.pfnBotConsoleCommand( buffer, ipos );
 	}
 	return 1;
 }

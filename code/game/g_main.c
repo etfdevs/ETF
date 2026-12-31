@@ -702,12 +702,12 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	trap_Cvar_Set( "g_antilag", va( "%i", g_gameindex.integer ) );
 
-	G_ProcessIPBans();
-
 	// set some level globals
 	memset( &level, 0, sizeof( level ) );
 	level.time		= levelTime;
 	level.startTime = levelTime;
+
+	G_ProcessIPBans();
 
 	if ( restart ) {
 		// Nuke the big buffer on restarts

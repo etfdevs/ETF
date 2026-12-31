@@ -105,7 +105,6 @@ G_CVAR( g_logSync, "g_logSync", "0", CVAR_ARCHIVE, qfalse )
 
 G_CVAR( g_password, "g_password", "", CVAR_USERINFO, qfalse )
 
-G_CVAR( g_banIPs, "g_banIPs", "", CVAR_ARCHIVE, qfalse )
 G_CVAR( g_filterBan, "g_filterBan", "1", CVAR_ARCHIVE, qfalse )
 
 G_CVAR( g_redteam, "g_etf_redteam", "^1Red^7 Team", 0, qfalse )

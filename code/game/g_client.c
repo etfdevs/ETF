@@ -1196,30 +1196,43 @@ G_StripPort
 ============
 */
 static void G_StripPort( const char *in, char *out, int destsize ) {
-	if ( !*in ) {
+	const char *start, *end;
+	size_t		len;
+
+	if ( !out || destsize <= 0 ) {
+		return;
+	}
+	if ( !in || !*in ) {
 		out[0] = '\0';
 		return;
 	}
 
-	// Only IPv4 can contain dots
-	if ( strchr( in, '.' ) != NULL ) {
-		const char *colon = strrchr( in, ':' );
-		if ( colon ) {
-			Q_strncpyz( out, in, ( destsize < colon - in + 1 ? destsize : colon - in + 1 ) );
-			return;
-		}
-	}
+	start = in;
+	end	  = in + strlen( in );
 
-	// IPv6 addresses are enclosed within [] if they have a port attached
-	if ( in[0] == '[' && in[1] != '\0' ) {
-		const char *bracket = strrchr( in, ']' );
+	if ( in[0] == '[' ) {
+		// Bracketed IPv6, with or without a trailing :port.
+		const char *bracket;
+		start	= in + 1;
+		bracket = strchr( start, ']' );
 		if ( bracket ) {
-			Q_strncpyz( out, in + 1, ( destsize < bracket - in + 1 ? destsize : bracket - in + 1 ) );
-			return;
+			end = bracket;
+		}
+	} else {
+		const char *colon = strchr( in, ':' );
+		if ( colon && !strchr( colon + 1, ':' ) ) {
+			// Exactly one colon: IPv4 (or host) address with a port.
+			// Two or more colons is an unbracketed IPv6 address; keep it whole.
+			end = colon;
 		}
 	}
 
-	Q_strncpyz( out, in, destsize );
+	len = ( size_t )( end - start );
+	if ( len > ( size_t )destsize - 1 ) {
+		len = ( size_t )destsize - 1;
+	}
+	memcpy( out, start, len );
+	out[len] = '\0';
 }
 
 /*
@@ -1243,7 +1256,7 @@ restarts.
 ============
 */
 const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
-	char	   *reason;
+	char	   *reason = NULL;
 	const char *value, *name, *ip, *guid;
 	gclient_t  *client;
 	char		userinfo[MAX_INFO_STRING];
@@ -1306,6 +1319,7 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 
 	ip = Info_ValueForKey( userinfo, "ip" );
 	G_StripPort( ip, cleanip, sizeof( cleanip ) );
+	G_Q3F_CanonicalizeIP( cleanip, cleanip, sizeof( cleanip ) );
 	name = Info_ValueForKey( userinfo, "name" );
 	guid = Info_ValueForKey( userinfo, "cl_guid" );
 
@@ -1322,10 +1336,10 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 		return "Banned: q3unban exploit attempt";
 	}
 
-	if ( isLocal && !isBot && G_FilterPacket( cleanip, &reason ) ) {
+	if ( !isLocal && !isBot && G_FilterPacket( cleanip, &reason ) ) {
 		trap_SendServerCommand( -1, va( "print \"Banned player: %s^7, tried to connect.\"", name ) );
 		G_LogPrintf( "ClientConnect: [Connection Refused: IP Banned] %i [%s] \"%s^7\"\n", clientNum, cleanip, name );
-		return va( "Banned: %s", reason );
+		return va( "Banned: %s", reason ? reason : "Banned" );
 	}
 
 #ifdef BUILD_LUA

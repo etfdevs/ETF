@@ -311,9 +311,17 @@ void Svcmd_RemoveIP_f( void ) {
 		return;
 	}
 	for ( i = -1; ( data = G_Q3F_ArrayTraverse( ipFilters, &i ) ) != NULL; ) {
+		qboolean match;
 		filter = data->d.ptrdata;
-		if ( filter->mask == f.mask && filter->compare == f.compare ) {
-			G_Q3F_RemString( &filter->reason );
+		if ( filter->isIPv6 != f.isIPv6 ) {
+			match = qfalse;
+		} else if ( filter->isIPv6 ) {
+			match = filter->bits == f.bits && !memcmp( filter->v6, f.v6, sizeof( filter->v6 ) );
+		} else {
+			match = filter->mask == f.mask && filter->compare == f.compare;
+		}
+		if ( match ) {
+			G_Q3F_FreeIPFilter( filter );
 			G_Q3F_ArrayDel( ipFilters, i );
 			if ( !ipFilters->used ) {
 				G_Q3F_ArrayDestroy( ipFilters );
@@ -349,8 +357,8 @@ static void Svcmd_ListIP_f( void ) {
 	q3f_data_t			*data;
 	intptr_t			 index;
 	int					 time;
-	const char			*ipstr, *timestr;
-	byte				 ban[4];
+	char				 ipstr[64];
+	char				 timestr[32];
 
 	if ( !ipFilters ) {
 		G_Printf( "No bans present.\n" );
@@ -358,20 +366,19 @@ static void Svcmd_ListIP_f( void ) {
 	}
 
 	for ( index = -1; ( data = G_Q3F_ArrayTraverse( ipFilters, &index ) ) != NULL; ) {
-		filter	= data->d.ptrdata;
-		timestr = "";
+		filter	   = data->d.ptrdata;
+		timestr[0] = '\0';
 		if ( filter->endtime && filter->endtime > level.time ) {
 			time = ( filter->endtime - level.time ) / 1000;
 			if ( time > 100 ) {
-				timestr = va( "%0.1f mins", ( ( float )time ) / 60 );
+				Com_sprintf( timestr, sizeof( timestr ), "%0.1f mins", ( ( float )time ) / 60 );
 			} else {
-				timestr = va( "%d secs", time );
+				Com_sprintf( timestr, sizeof( timestr ), "%d secs", time );
 			}
 		}
 
-		memcpy( ban, &filter->compare, sizeof( ban ) );
-		ipstr = va( "%d.%d.%d.%d", ban[0], ban[1], ban[2], ban[3] );
-		G_Printf( "%15s %10s %s\n", ipstr, timestr, filter->reason );
+		G_Q3F_FormatIPFilter( filter, ipstr, sizeof( ipstr ) );
+		G_Printf( "%-39s %10s %s\n", ipstr, timestr, filter->reason ? filter->reason : "" );
 	}
 	G_Printf( "--- End of list\n" );
 }

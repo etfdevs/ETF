@@ -87,9 +87,7 @@ static void G_WriteClientSessionData( const gclient_t *client ) {
 	cJSON_AddNumberToObject( root, "spectatorClient", sess->spectatorClient );
 	cJSON_AddNumberToObject( root, "sessionClass", sess->sessionClass );
 	cJSON_AddNumberToObject( root, "sessionTeam", ( int )sess->sessionTeam );
-	cJSON_AddNumberToObject( root, "adminLevel", sess->adminLevel );
 	cJSON_AddBoolToObject( root, "muted", !!sess->muted );
-	cJSON_AddBoolToObject( root, "shoutcaster", !!sess->shoutcaster );
 	array = cJSON_CreateIntArray( sess->ignoreClients, ( int )ARRAY_LEN( sess->ignoreClients ) );
 	cJSON_AddItemToObject( root, "ignoreClients", array );
 
@@ -112,6 +110,11 @@ void G_ReadClientSessionData( gclient_t *client ) {
 	char			*buffer				 = NULL;
 	fileHandle_t	 f					 = NULL_FILE;
 	int				 len				 = 0;
+
+	// Authentication is never restored from session data; admins must re-authenticate.
+	sess->adminLevel	= ADMIN_NONE;
+	sess->adminAttempts = 0;
+	sess->shoutcaster	= qfalse;
 
 	Com_sprintf( fileName, sizeof( fileName ), "session/client%02i.json", ( int )( client - level.clients ) );
 	len = trap_FS_FOpenFile( fileName, &f, FS_READ );
@@ -166,21 +169,9 @@ void G_ReadClientSessionData( gclient_t *client ) {
 	} else {
 		goto failed;
 	}
-	object = cJSON_GetObjectItem( root, "adminLevel" );
-	if ( cJSON_IsNumber( object ) ) {
-		sess->adminLevel = object->valueint;
-	} else {
-		goto failed;
-	}
 	object = cJSON_GetObjectItem( root, "muted" );
 	if ( cJSON_IsBool( object ) ) {
 		sess->muted = cJSON_IsTrue( object ) ? qtrue : qfalse;
-	} else {
-		goto failed;
-	}
-	object = cJSON_GetObjectItem( root, "shoutcaster" );
-	if ( cJSON_IsBool( object ) ) {
-		sess->shoutcaster = cJSON_IsTrue( object ) ? qtrue : qfalse;
 	} else {
 		goto failed;
 	}
@@ -263,7 +254,10 @@ void G_InitClientSessionData( gclient_t *client ) {
 	sess->spectatorClient = -1;
 
 	memset( sess->ignoreClients, 0, sizeof( sess->ignoreClients ) );
-	sess->muted = qfalse;
+	sess->muted			= qfalse;
+	sess->adminLevel	= ADMIN_NONE;
+	sess->adminAttempts = 0;
+	sess->shoutcaster	= qfalse;
 
 	G_WriteClientSessionData( client );
 }

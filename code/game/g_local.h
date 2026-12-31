@@ -342,7 +342,7 @@ typedef struct {
 	int		   player_deaths; // only deaths when you were killed by an enemy player not suicide or world kills
 } clientStats_t;
 
-#define MAX_IP_LENGTH	48
+#define MAX_IP_LENGTH	64
 #define MAX_GUID_LENGTH 33
 
 // client data that stays across multiple respawns, but is cleared

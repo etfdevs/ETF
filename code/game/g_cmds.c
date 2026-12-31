@@ -3862,6 +3862,10 @@ void ClientCommand( int clientNum ) {
 		G_Q3F_AdminPasswordCommand( ent );
 		return;
 	}
+	if ( Q_stricmp( "sclogin", cmd ) == 0 ) {
+		G_Q3F_ShoutcastLoginCommand( ent );
+		return;
+	}
 	// djbob: rcon authing for hud display
 	if ( Q_stricmp( "authrc", cmd ) == 0 ) {
 		G_Q3F_RCONPasswordCommand( ent );

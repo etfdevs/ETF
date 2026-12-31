@@ -42,6 +42,10 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 typedef struct g_q3f_extIpFilter_s {
 	unsigned int mask, compare;
 	int			 endtime;
+	qboolean	 isIPv6;
+	int			 bits;
+	byte		 v6[16];
+	char		 v6text[64];
 	char		*reason;
 } g_q3f_extIpFilter_t;
 
@@ -49,12 +53,16 @@ typedef void ( *adminCmdFunc_t )( gentity_t *admin );
 typedef struct g_q3f_adminCmd_s {
 	const char	  *cmdName;
 	adminCmdFunc_t func;
+	int			   minLevel;
 } g_q3f_adminCmd_t;
 
 extern q3f_array_t *ipFilters;
 extern int			g_q3f_banCheckTime;
 
 qboolean StringToFilter( gentity_t *admin, const char *s, g_q3f_extIpFilter_t *f );
+qboolean G_Q3F_CanonicalizeIP( const char *in, char *out, int outSize );
+void	 G_Q3F_FormatIPFilter( const g_q3f_extIpFilter_t *filter, char *out, int outSize );
+void	 G_Q3F_FreeIPFilter( g_q3f_extIpFilter_t *filter );
 void	 UpdateIPBans( void );
 qboolean G_FilterPacket( const char *from, char **reason );
 void	 AddIP( gentity_t *admin, const char *str, int time, const char *reason );
@@ -63,6 +71,7 @@ void	 G_Q3F_AdminCommand( gentity_t *admin );
 void	 G_Q3F_AdminCommand_ClientOnly( gentity_t *admin );
 void	 G_Q3F_AdminPasswordCommand( gentity_t *admin );
 void	 G_Q3F_RCONPasswordCommand( gentity_t *ent );
+void	 G_Q3F_ShoutcastLoginCommand( gentity_t *player );
 void	 G_Q3F_AdminTempBan( gentity_t *player, const char *reason, int time );
 void	 G_Q3F_AdminCheckBannedPlayers( void );
 int		 G_Q3F_AdminNextExpireBans( void );
