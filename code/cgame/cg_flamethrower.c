@@ -722,20 +722,6 @@ static void CG_AddFlameSpriteToScene( flameChunk_t *f, float lifeFrac, float alp
 		frameNum = NUM_FLAME_SPRITES - 1;
 	}
 
-	pPolyBuffer = CG_PB_FindFreePolyBuffer( cgs.media.flameShaders[frameNum], 4, 6 );
-
-	pPolyBuffer->color[pPolyBuffer->numVerts + 0][0] = alphaChar;
-	pPolyBuffer->color[pPolyBuffer->numVerts + 0][1] = alphaChar;
-	pPolyBuffer->color[pPolyBuffer->numVerts + 0][2] = alphaChar;
-	pPolyBuffer->color[pPolyBuffer->numVerts + 0][3] = alphaChar;
-
-	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 1], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
-			sizeof( pPolyBuffer->color[0] ) );
-	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 2], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
-			sizeof( pPolyBuffer->color[0] ) );
-	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 3], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
-			sizeof( pPolyBuffer->color[0] ) );
-
 	// find the projected distance from the eye to the projection of the flame origin
 	// onto the view direction vector
 	VectorMA( cg.refdef.vieworg, 1024, cg.refdef.viewaxis[0], p2 );
@@ -756,6 +742,23 @@ static void CG_AddFlameSpriteToScene( flameChunk_t *f, float lifeFrac, float alp
 		VectorCopy( vright, rright );
 		VectorCopy( vup, rup );
 	}
+
+	pPolyBuffer = CG_PB_FindFreePolyBuffer( cgs.media.flameShaders[frameNum], 4, 6 );
+	if ( !pPolyBuffer ) {
+		return;
+	}
+
+	pPolyBuffer->color[pPolyBuffer->numVerts + 0][0] = alphaChar;
+	pPolyBuffer->color[pPolyBuffer->numVerts + 0][1] = alphaChar;
+	pPolyBuffer->color[pPolyBuffer->numVerts + 0][2] = alphaChar;
+	pPolyBuffer->color[pPolyBuffer->numVerts + 0][3] = alphaChar;
+
+	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 1], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
+			sizeof( pPolyBuffer->color[0] ) );
+	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 2], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
+			sizeof( pPolyBuffer->color[0] ) );
+	memcpy( pPolyBuffer->color[pPolyBuffer->numVerts + 3], pPolyBuffer->color[pPolyBuffer->numVerts + 0],
+			sizeof( pPolyBuffer->color[0] ) );
 
 	VectorMA( f->org, -rST[1], rup, point );
 	VectorMA( point, -rST[0], rright, point );

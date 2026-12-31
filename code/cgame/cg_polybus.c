@@ -44,6 +44,10 @@ qboolean	 cg_polyBuffersInuse[MAX_PB_BUFFERS];
 polyBuffer_t *CG_PB_FindFreePolyBuffer( qhandle_t shader, int numVerts, int numIndicies ) {
 	int i;
 
+	if ( numVerts < 0 || numIndicies < 0 || numVerts >= MAX_PB_VERTS || numIndicies >= MAX_PB_INDICIES ) {
+		return NULL;
+	}
+
 	// Gordon: first find one with the same shader if possible
 	for ( i = 0; i < MAX_PB_BUFFERS; i++ ) {
 		if ( cg_polyBuffers[i].shader != shader ) {
@@ -93,7 +97,7 @@ void CG_PB_RenderPolyBuffers( void ) {
 	int i;
 
 	for ( i = 0; i < MAX_PB_BUFFERS; i++ ) {
-		if ( cg_polyBuffersInuse[i] ) {
+		if ( cg_polyBuffersInuse[i] && cg_polyBuffers[i].numVerts > 0 && cg_polyBuffers[i].numIndicies > 0 ) {
 			trap_R_AddPolyBufferToScene( &cg_polyBuffers[i] );
 		}
 	}
