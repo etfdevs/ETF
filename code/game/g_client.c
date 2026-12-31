@@ -1033,6 +1033,8 @@ qboolean ClientUserinfoChanged( int clientNum, const char *reason, qboolean dupe
 	if ( !strcmp( s, "localhost" ) ) {
 		client->pers.localClient = qtrue;
 		client->sess.adminLevel	 = ADMIN_FULL;
+		trap_SendServerCommand( ent->s.number, "hud_auth_rcon 1" );
+		trap_SendServerCommand( ent->s.number, "hud_auth_admin 1" );
 	}
 
 	// check the item prediction
