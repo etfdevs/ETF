@@ -1200,13 +1200,13 @@ void CG_Q3F_Beam( centity_t *cent ) {
 				float startS = ( length * ( i - 1 ) ) / ( float )picW;
 				float endS	 = ( length * ( i ) ) / ( float )picW;
 
-				points[0].st[0] = startS;
+				points[0].st[0] = endS;
 				points[0].st[1] = 1;
-				points[1].st[0] = endS;
+				points[1].st[0] = startS;
 				points[1].st[1] = 1;
-				points[2].st[0] = endS;
+				points[2].st[0] = startS;
 				points[2].st[1] = 0;
-				points[3].st[0] = startS;
+				points[3].st[0] = endS;
 				points[3].st[1] = 0;
 			} else {
 				points[0].st[0] = 1;
@@ -1365,10 +1365,10 @@ void CG_Q3F_Flamer( centity_t *cent ) {
 				float startS = ( length * ( i-1 ) ) / (float)picW;
 				float endS   = ( length * ( i ) )   / (float)picW;
 
-				points[0].st[0] = startS; points[0].st[1] = 1;
-				points[1].st[0] = endS;   points[1].st[1] = 1;
-				points[2].st[0] = endS;   points[2].st[1] = 0;
-				points[3].st[0] = startS; points[3].st[1] = 0;
+				points[0].st[0] = endS;   points[0].st[1] = 1;
+				points[1].st[0] = startS; points[1].st[1] = 1;
+				points[2].st[0] = startS; points[2].st[1] = 0;
+				points[3].st[0] = endS;   points[3].st[1] = 0;
 			} else {
 				points[0].st[0] = 1;   points[0].st[1] = 1;
 				points[1].st[0] = 0;   points[1].st[1] = 1;

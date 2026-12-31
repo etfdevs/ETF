@@ -52,6 +52,10 @@ void CG_BubbleTrail( vec3_t start, vec3_t end, float spacing ) {
 	int		i;
 	trace_t trace;
 
+	if ( spacing <= 0.0f ) {
+		return;
+	}
+
 	int sourceContentType = CG_PointContents( start, 0 ) & CONTENTS_WATER;
 	int destContentType	  = CG_PointContents( end, 0 ) & CONTENTS_WATER;
 
@@ -145,7 +149,8 @@ localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel, int duration, int
 	refEntity_t	  *re;
 
 	le			   = CG_AllocLocalEntity( duration );
-	le->fadeRate   = ( fadedelay < 0 ) ? 2000 : 1.0 / ( duration - fadedelay );
+	int fadeSpan   = duration - fadedelay;
+	le->fadeRate   = ( fadedelay < 0 || fadeSpan <= 0 ) ? 2000 : 1.0 / ( fadeSpan );
 	le->radius	   = startradius;
 	le->radiusrate = ( endradius - startradius ) / duration;
 
@@ -209,9 +214,11 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, int duration, float startradius,
 	le = CG_AllocLocalEntity( duration );
 	re = &le->refEntity;
 
-	le->leType	   = LE_EXPLOSION;
-	le->radius	   = startradius;
-	le->radiusrate = ( endradius - startradius ) / duration;
+	le->leType		  = LE_EXPLOSION;
+	le->radius		  = startradius;
+	le->radiusrate	  = ( endradius - startradius ) / duration;
+	le->color[3]	  = 1.0;
+	re->shaderRGBA[3] = 255;
 
 	if ( !hModel ) {
 		// randomly rotate sprite orientation
@@ -292,9 +299,10 @@ localEntity_t *CG_Q3F_MakeRing( const vec3_t origin, const vec3_t angles, int du
 	refEntity_t	  *re;
 
 	le			   = CG_AllocLocalEntity( duration );
+	int fadeSpan   = duration - fadedelay;
 	le->radius	   = startradius;
 	le->radiusrate = ( endradius - startradius ) / duration;
-	le->fadeRate   = ( fadedelay < 0 ) ? 2000 : 1.0 / ( duration - fadedelay );
+	le->fadeRate   = ( fadedelay < 0 || fadeSpan <= 0 ) ? 2000 : 1.0 / ( fadeSpan );
 
 	re			 = &le->refEntity;
 	re->rotation = ETF_random() * 360;
@@ -556,10 +564,11 @@ void CG_BigExplode( vec3_t playerOrigin ) {
 
 localEntity_t *CG_MakeLight( const vec3_t origin, int duration, int fadedelay, const vec4_t color, float startradius,
 							 float endradius ) {
-	localEntity_t *le = CG_AllocLocalEntity( duration );
+	localEntity_t *le		= CG_AllocLocalEntity( duration );
+	int			   fadeSpan = duration - fadedelay;
 	VectorCopy( origin, le->pos.trBase );
 	le->leType	 = LE_LIGHT;
-	le->fadeRate = ( fadedelay < 0 ) ? 2000 : 1.0 / ( duration - fadedelay );
+	le->fadeRate = ( fadedelay < 0 || fadeSpan <= 0 ) ? 2000 : 1.0 / ( fadeSpan );
 	le->radius	 = startradius;
 	VectorCopy4( color, le->color );
 	le->radiusrate = ( endradius - startradius ) / duration;
@@ -629,12 +638,13 @@ void CG_InitSmokeSprites( void ) {
 
 	freesmokesprites   = &SmokeSprites[0];
 	activesmokesprites = NULL;
+	smokepolys		   = 0;
 }
 
 void CG_SpawnSmokeSprite( const vec3_t origin, int life, const vec4_t color, float startradius, float endradius ) {
 
 	smokesprite_t *smokesprite = freesmokesprites;
-	if ( !smokesprite ) {
+	if ( !smokesprite || life <= 0 ) {
 		return;
 	}
 
@@ -754,13 +764,16 @@ void CG_BurnGasSprites( centity_t *cent ) {
 			continue;
 		}
 		gassprite->cent = 0; // Signal this sprite as having flames
+		if ( cent->muzzleFlashTime > 0 ) {
+			cent->muzzleFlashTime--;
+		}
 		gassprite->life = rand() % 300;
 	}
 	/* Add a light */
 	CG_MakeLight( cent->lerpOrigin, GASBURNLIFE, GASBURNLIFE / 2, GasBurnLight, 300, 200 );
 }
 
-static void RenderSmokeSprite( const vec3_t origin, const float radius, const float rotation, int rgba,
+static void RenderSmokeSprite( const vec3_t origin, const float radius, const float rotation, const byte *rgba,
 							   qhandle_t shader ) {
 	polyVert_t *verts;
 	vec3_t		top, bottom;
@@ -780,24 +793,24 @@ static void RenderSmokeSprite( const vec3_t origin, const float radius, const fl
 	VectorMA( origin, -radius, up, bottom );
 
 	VectorMA( top, radius, right, verts[0].xyz );
-	verts[0].st[0]				 = 1;
-	verts[0].st[1]				 = 0;
-	*( int * )&verts[0].modulate = rgba;
+	verts[0].st[0] = 1;
+	verts[0].st[1] = 0;
+	RGBACopy( rgba, verts[0].modulate );
 
 	VectorMA( top, -radius, right, verts[1].xyz );
-	verts[1].st[0]				 = 0;
-	verts[1].st[1]				 = 0;
-	*( int * )&verts[1].modulate = rgba;
+	verts[1].st[0] = 0;
+	verts[1].st[1] = 0;
+	RGBACopy( rgba, verts[1].modulate );
 
 	VectorMA( bottom, -radius, right, verts[2].xyz );
-	verts[2].st[0]				 = 0;
-	verts[2].st[1]				 = 1;
-	*( int * )&verts[2].modulate = rgba;
+	verts[2].st[0] = 0;
+	verts[2].st[1] = 1;
+	RGBACopy( rgba, verts[2].modulate );
 
 	VectorMA( bottom, radius, right, verts[3].xyz );
-	verts[3].st[0]				 = 1;
-	verts[3].st[1]				 = 1;
-	*( int * )&verts[3].modulate = rgba;
+	verts[3].st[0] = 1;
+	verts[3].st[1] = 1;
+	RGBACopy( rgba, verts[3].modulate );
 
 	if ( shader != cgs.media.smokePuffShader ) {
 		trap_R_AddPolyToScene( shader, 4, verts );
@@ -844,7 +857,7 @@ void CG_AddSmokeSprites( void ) {
 			} else {
 				color[3] = 0.83 * 0xff;
 			}
-			RenderSmokeSprite( gassprite->pos, gassprite->radius, 0, *( int * )&color, cgs.media.smokePuffShader );
+			RenderSmokeSprite( gassprite->pos, gassprite->radius, 0, color, cgs.media.smokePuffShader );
 		} else {
 			if ( gassprite->life < 300 ) {
 				goto skipflames;
@@ -864,7 +877,7 @@ void CG_AddSmokeSprites( void ) {
 			if ( index >= NUM_FLAME_SPRITES ) {
 				index = NUM_FLAME_SPRITES - 1;
 			}
-			RenderSmokeSprite( gassprite->pos, gassprite->radius, 0, *( int * )&color, cgs.media.flameShaders[index] );
+			RenderSmokeSprite( gassprite->pos, gassprite->radius, 0, color, cgs.media.flameShaders[index] );
 		}
 		wheregassprite = &gassprite->next;
 		gassprite	   = gassprite->next;
@@ -891,8 +904,7 @@ void CG_AddSmokeSprites( void ) {
 		color[1] = smokesprite->rgba[1];
 		color[2] = smokesprite->rgba[2];
 		color[3] = smokesprite->rgba[3] - ( smokesprite->rgba[3] * lifedone ) / smokesprite->life;
-		RenderSmokeSprite( smokesprite->origin, radius, smokesprite->rotation, *( int * )&color,
-						   cgs.media.smokePuffShader );
+		RenderSmokeSprite( smokesprite->origin, radius, smokesprite->rotation, color, cgs.media.smokePuffShader );
 
 		wheresmokesprite = &smokesprite->next;
 		smokesprite		 = smokesprite->next;

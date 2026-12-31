@@ -188,7 +188,7 @@ int CG_AddTrailJunc( int headJuncIndex, void *usedby, qhandle_t shader, int spaw
 					 vec3_t colorStart, vec3_t colorEnd, float sRatio, float animSpeed ) {
 	trailJunc_t *j, *headJunc;
 
-	if ( headJuncIndex < 0 || headJuncIndex >= MAX_TRAILJUNCS ) {
+	if ( headJuncIndex < 0 || headJuncIndex > MAX_TRAILJUNCS ) {
 		return 0;
 	}
 
@@ -246,11 +246,16 @@ int CG_AddTrailJunc( int headJuncIndex, void *usedby, qhandle_t shader, int spaw
 
 	if ( sType == STYPE_REPEAT ) {
 		if ( headJunc ) {
-			j->sTex = headJunc->sTex + ( ( Distance( headJunc->pos, pos ) / sRatio ) / j->widthEnd );
-		} else {
+			j->sTex = headJunc->sTex;
+			if ( sRatio != 0.0f && j->widthEnd != 0.0f ) {
+				j->sTex += ( ( Distance( headJunc->pos, pos ) / sRatio ) / j->widthEnd );
+			}
+		} else if ( sRatio != 0.0f ) {
 			// FIXME: need a way to specify offset timing
 			j->sTex = ( animSpeed * ( 1.0 - ( ( float )( cg.time % 1000 ) / 1000.0 ) ) ) / ( sRatio );
 			//			j->sTex = 0;
+		} else {
+			j->sTex = 0.0f;
 		}
 	}
 
@@ -268,7 +273,7 @@ int CG_AddSparkJunc( int headJuncIndex, void *usedby, qhandle_t shader, vec3_t p
 					 float alphaEnd, float startWidth, float endWidth ) {
 	trailJunc_t *j, *headJunc;
 
-	if ( headJuncIndex < 0 || headJuncIndex >= MAX_TRAILJUNCS ) {
+	if ( headJuncIndex < 0 || headJuncIndex > MAX_TRAILJUNCS ) {
 		return 0;
 	}
 
@@ -327,7 +332,7 @@ int CG_AddSmokeJunc( int headJuncIndex, void *usedby, qhandle_t shader, vec3_t p
 #define ST_RATIO 4.0 // sprite image: width / height
 	trailJunc_t *j, *headJunc;
 
-	if ( headJuncIndex < 0 || headJuncIndex >= MAX_TRAILJUNCS ) {
+	if ( headJuncIndex < 0 || headJuncIndex > MAX_TRAILJUNCS ) {
 		return 0;
 	}
 
@@ -368,7 +373,10 @@ int CG_AddSmokeJunc( int headJuncIndex, void *usedby, qhandle_t shader, vec3_t p
 	j->widthEnd	  = endWidth;
 
 	if ( headJunc ) {
-		j->sTex = headJunc->sTex + ( ( Distance( headJunc->pos, pos ) / ST_RATIO ) / j->widthEnd );
+		j->sTex = headJunc->sTex;
+		if ( j->widthEnd != 0.0f ) {
+			j->sTex += ( ( Distance( headJunc->pos, pos ) / ST_RATIO ) / j->widthEnd );
+		}
 	} else {
 		// first junction, so this will become the "tail" very soon, make it fade out
 		j->sTex		  = 0;
@@ -440,7 +448,7 @@ void CG_KillTrail( trailJunc_t *t ) {
 		return;
 	}
 	next = t->nextJunc;
-	if ( next < &trailJuncs[0] || next >= &trailJuncs[MAX_TRAILJUNCS] ) {
+	if ( next && ( next < &trailJuncs[0] || next >= &trailJuncs[MAX_TRAILJUNCS] ) ) {
 		next = NULL;
 	}
 	t->nextJunc = NULL;
@@ -478,7 +486,7 @@ void CG_AddTrailToScene( trailJunc_t *trail, int iteration, int numJuncs ) {
 	float  viewDist, fadeAlpha;
 
 	// add spark shader at head position
-	if ( trail->flags & TJFL_SPARKHEADFLARE ) {
+	if ( iteration == 0 && ( trail->flags & TJFL_SPARKHEADFLARE ) ) {
 		polyBuffer_t *pPolyBuffer = CG_PB_FindFreePolyBuffer( cgs.media.sparkFlareShader, 4, 6 );
 		if ( pPolyBuffer ) {
 			int pos = pPolyBuffer->numVerts;
@@ -559,6 +567,13 @@ void CG_AddTrailToScene( trailJunc_t *trail, int iteration, int numJuncs ) {
 				sInc += Distance( j->nextJunc->pos, j->pos );
 			}
 
+			j = j->nextJunc;
+		}
+	} else if ( trail->sType == STYPE_STRETCH ) {
+		// Crossover passes reuse the chain without recounting; recover total length for UVs.
+		j = trail;
+		while ( j && j->nextJunc ) {
+			sInc += Distance( j->nextJunc->pos, j->pos );
 			j = j->nextJunc;
 		}
 	}
@@ -666,7 +681,7 @@ void CG_AddTrailToScene( trailJunc_t *trail, int iteration, int numJuncs ) {
 
 		if ( trail->sType == STYPE_REPEAT ) {
 			s = jNext->sTex;
-		} else {
+		} else if ( sInc > 0.0f ) {
 			// s += sInc;
 			s += Distance( j->pos, jNext->pos ) / sInc;
 			if ( s > 1.0 ) {
@@ -791,7 +806,11 @@ void CG_AddTrails( void ) {
 	// update the settings for each junc
 	j = activeTrails;
 	while ( j ) {
-		lifeFrac = ( float )( cg.time - j->spawnTime ) / ( float )( j->endTime - j->spawnTime );
+		if ( j->endTime <= j->spawnTime ) {
+			lifeFrac = 1.0f;
+		} else {
+			lifeFrac = ( float )( cg.time - j->spawnTime ) / ( float )( j->endTime - j->spawnTime );
+		}
 		if ( lifeFrac >= 1.0 ) {
 			j->inuse = qfalse; // flag it as dead
 			j->width = j->widthEnd;

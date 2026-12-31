@@ -84,6 +84,7 @@ void CG_FreeLocalEntity( localEntity_t *le ) {
 	le->next->prev = le->prev;
 
 	// the free list is only singly linked
+	le->prev			 = NULL;
 	le->next			 = cg_freeLocalEntities;
 	cg_freeLocalEntities = le;
 }
@@ -134,7 +135,7 @@ localEntity_t *CG_AllocLocalEntity( int duration ) {
 	/* Fill up some commonly used variables */
 	le->startTime = cg.time;
 	le->endTime	  = cg.time + duration;
-	le->lifeRate  = 1.0f / ( duration );
+	le->lifeRate  = ( duration > 0 ) ? 1.0f / ( duration ) : 0.0f;
 	//	le->refEntity.shaderTime = 0.001 * cg.time;
 
 	return le;
@@ -635,13 +636,13 @@ static void CG_Q3F_AddBeam( localEntity_t *le ) {
 				float startS = ( length * ( i - 1 ) ) / ( float )picW;
 				float endS	 = ( length * ( i ) ) / ( float )picW;
 
-				points[0].st[0] = startS;
+				points[0].st[0] = endS;
 				points[0].st[1] = 1;
-				points[1].st[0] = endS;
+				points[1].st[0] = startS;
 				points[1].st[1] = 1;
-				points[2].st[0] = endS;
+				points[2].st[0] = startS;
 				points[2].st[1] = 0;
-				points[3].st[0] = startS;
+				points[3].st[0] = endS;
 				points[3].st[1] = 0;
 			} else {
 				points[0].st[0] = 1;
