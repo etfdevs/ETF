@@ -71,6 +71,8 @@ static int	g_LastRenderTime;
 static char InfoText[1024];
 static int	InfoColor;
 
+static void CG_SetPolyColor( polyVert_t *vert, int color ) { memcpy( vert->modulate, &color, sizeof( color ) ); }
+
 //////////////////////////////////////////////////////////////////////////
 
 void CG_DrawLine( float *start, float *end, int color ) {
@@ -86,9 +88,9 @@ void CG_DrawLine( float *start, float *end, int color ) {
 	{
 		vec3_t toline;
 		float  fRenderDistanceSq = cg_omnibot_render_distance.integer * cg_omnibot_render_distance.integer;
-		VectorSubtract( cg_entities[0].currentState.pos.trBase, start, toline );
+		VectorSubtract( cg.refdef.vieworg, start, toline );
 		if ( VectorLengthSquared( toline ) > fRenderDistanceSq ) {
-			VectorSubtract( cg_entities[0].currentState.pos.trBase, end, toline );
+			VectorSubtract( cg.refdef.vieworg, end, toline );
 			if ( VectorLengthSquared( toline ) > fRenderDistanceSq ) {
 				return;
 			}
@@ -123,8 +125,10 @@ void CG_DrawLine( float *start, float *end, int color ) {
 	verts[3].st[0] = 0;
 	verts[3].st[1] = 1;
 
-	*( int * )verts[0].modulate = *( int * )verts[1].modulate = *( int * )verts[2].modulate =
-		*( int * )verts[3].modulate							  = color;
+	CG_SetPolyColor( &verts[0], color );
+	CG_SetPolyColor( &verts[1], color );
+	CG_SetPolyColor( &verts[2], color );
+	CG_SetPolyColor( &verts[3], color );
 
 	trap_R_AddPolyToScene( cgs.media.railCoreShader, 4, verts );
 }
@@ -259,12 +263,16 @@ void CG_DrawDebugPolygon( UdpDebugPolygon_t *_polyinfo ) {
 	int		   i = 0;
 	polyVert_t verts[65];
 
+	if ( _polyinfo->numverts <= 0 ) {
+		return;
+	}
+
 	for ( ; i < _polyinfo->numverts; ++i ) {
 		VectorCopy( _polyinfo->verts[_polyinfo->numverts - i - 1], verts[i].xyz );
 
-		verts[i].st[0]				= 0;
-		verts[i].st[1]				= 0;
-		*( int * )verts[i].modulate = _polyinfo->color;
+		verts[i].st[0] = 0;
+		verts[i].st[1] = 0;
+		CG_SetPolyColor( &verts[i], _polyinfo->color );
 	}
 	VectorCopy( _polyinfo->verts[0], verts[i].xyz );
 
@@ -299,8 +307,14 @@ UdpDebugLines_t *AddToLineList( void ) {
 															 : _list->m_MaxDebugLines + OMNIBOT_LINES_INCREASE_SIZE;
 		UdpDebugLines_t *pNewBuffer = ( UdpDebugLines_t * )calloc( iNewBufferSize, sizeof( UdpDebugLines_t ) );
 
+		if ( !pNewBuffer ) {
+			return NULL;
+		}
+
 		// Copy the old buffer to the new.
-		memcpy( pNewBuffer, _list->m_pDebugLines, sizeof( UdpDebugLines_t ) * _list->m_MaxDebugLines );
+		if ( _list->m_pDebugLines && _list->m_MaxDebugLines > 0 ) {
+			memcpy( pNewBuffer, _list->m_pDebugLines, sizeof( UdpDebugLines_t ) * _list->m_MaxDebugLines );
+		}
 
 		// Free the old buffer.
 		free( _list->m_pDebugLines );
@@ -327,8 +341,14 @@ UdpDebugPolygon_t *AddToPolygonList( void ) {
 		int				   iNewBufferSize = _list->m_MaxDebugPolygons + OMNIBOT_LINES_INCREASE_SIZE;
 		UdpDebugPolygon_t *pNewBuffer = ( UdpDebugPolygon_t * )calloc( iNewBufferSize, sizeof( UdpDebugPolygon_t ) );
 
+		if ( !pNewBuffer ) {
+			return NULL;
+		}
+
 		// Copy the old buffer to the new.
-		memcpy( pNewBuffer, _list->m_pDebugPolygons, sizeof( UdpDebugPolygon_t ) * _list->m_MaxDebugPolygons );
+		if ( _list->m_pDebugPolygons && _list->m_MaxDebugPolygons > 0 ) {
+			memcpy( pNewBuffer, _list->m_pDebugPolygons, sizeof( UdpDebugPolygon_t ) * _list->m_MaxDebugPolygons );
+		}
 
 		// Free the old buffer.
 		free( _list->m_pDebugPolygons );
@@ -352,6 +372,9 @@ void DrawDebugLine( float *_start, float *_end, int _duration, int _color ) {
 	if ( cg_omnibotdrawing.integer ) {
 		int				 i;
 		UdpDebugLines_t *lne = AddToLineList();
+		if ( !lne ) {
+			return;
+		}
 
 		lne->debugtype		 = DBG_LINE;
 		lne->duration		 = _duration;
@@ -368,6 +391,9 @@ void DrawDebugRadius( float *_start, float _radius, int _duration, int _color ) 
 	if ( cg_omnibotdrawing.integer ) {
 		int				 i;
 		UdpDebugLines_t *lne = AddToLineList();
+		if ( !lne ) {
+			return;
+		}
 
 		lne->debugtype		   = DBG_RADIUS;
 		lne->duration		   = _duration;
@@ -384,6 +410,9 @@ void DrawDebugAABB( float *mins, float *_maxs, int _duration, int _color, int _s
 	if ( cg_omnibotdrawing.integer ) {
 		int				 i;
 		UdpDebugLines_t *lne = AddToLineList();
+		if ( !lne ) {
+			return;
+		}
 
 		lne->debugtype		 = DBG_AABB;
 		lne->duration		 = _duration;
@@ -398,8 +427,11 @@ void DrawDebugAABB( float *mins, float *_maxs, int _duration, int _color, int _s
 }
 
 void DrawDebugPolygon( vec3_t *verts, int _numverts, int _duration, int _color ) {
-	if ( cg_omnibotdrawing.integer && _numverts <= 64 ) {
+	if ( cg_omnibotdrawing.integer && verts && _numverts > 0 && _numverts <= 64 ) {
 		UdpDebugPolygon_t *lne = AddToPolygonList();
+		if ( !lne ) {
+			return;
+		}
 
 		lne->duration = _duration;
 		lne->color	  = _color;
@@ -411,7 +443,7 @@ void DrawDebugPolygon( vec3_t *verts, int _numverts, int _duration, int _color )
 qboolean CG_AddOnScreenText( const char *text, vec3_t origin, int _color, float duration );
 
 void DrawDebugText( float *_start, const char *_msg, int _duration, int _color ) {
-	if ( cg_omnibotdrawing.integer ) {
+	if ( cg_omnibotdrawing.integer && _msg ) {
 		if ( _start && !VectorCompare( _start, vec3_origin ) ) {
 			vec3_t v3;
 			VectorSet( v3, _start[0], _start[1], _start[2] );
@@ -481,7 +513,7 @@ void OmnibotRenderDebugLines( void ) {
 	}
 
 	// After a timeout, free the memory.
-	if ( g_LastRenderTime + 10000 < cg.time && g_DebugLines.m_pDebugLines ) {
+	if ( g_LastRenderTime + 10000 < cg.time && ( g_DebugLines.m_pDebugLines || g_DebugPolygons.m_pDebugPolygons ) ) {
 		ClearDebugDraw();
 	}
 
