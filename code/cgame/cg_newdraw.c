@@ -524,31 +524,206 @@ static qboolean CG_Q3F_GetChargeTimer( int *count, int *total ) {
 	return ( *total > 0 && *count >= 0 ) ? qtrue : qfalse;
 }
 
-void CG_DrawChargeCountdown( rectDef_t *rect, float scale, const vec4_t color, int textStyle, int textalignment,
-							 float text_x, float text_y, fontStruct_t *font ) {
-	char   num[16];
-	int	   count = 0, total = 0;
-	vec4_t clr, newclr;
+#define CHARGE_GAUGE_SEGMENTS 32
 
-	VectorCopy4( color, newclr );
+static int chargeGaugeCount = -1;
+static int chargeGaugeTotal = 0;
+static int chargeGaugeTime	= 0;
 
-	if ( CG_Q3F_GetChargeTimer( &count, &total ) ) {
-		count = count > 0 ? count : total;
-		Com_sprintf( num, 16, "%i secs...", count );
-		if ( count <= 10 ) {
-			clr[0] = 0.8 * colorRed[0];
-			clr[1] = 0.8 * colorRed[1];
-			clr[2] = 0.8 * colorRed[2];
-			clr[3] = 0.8 * colorRed[3];
-			LerpColor( colorRed, clr, newclr, 0.5 + 0.5 * sin( cgDC.realTime / PULSE_DIVISOR ) );
-		}
-		CG_Text_Paint( rect->x + rect->w / 2 + text_x, rect->y + rect->h + text_y, scale, newclr, num, 0, 0, textStyle,
-					   font, textalignment );
+static void CG_ResetChargeGauge( void ) {
+	chargeGaugeCount = -1;
+	chargeGaugeTotal = 0;
+	chargeGaugeTime	 = 0;
+}
+
+/*
+=================
+CG_DrawHudArc
+
+Draws a filled annular wedge in 640x480 HUD space using 2D screen polys.
+=================
+*/
+static void CG_DrawHudArc( float cx, float cy, float outerRadius, float innerRadius, float startAngle, float endAngle,
+						   const vec4_t color ) {
+	polyVert_t verts[4];
+	byte	   rgba[4];
+	float	   sweep, step, a0, a1, c0, s0, c1, s1;
+	int		   i, count;
+
+	sweep = endAngle - startAngle;
+	if ( sweep <= 0.0f || outerRadius <= innerRadius ) {
+		return;
+	}
+
+	rgba[0] = ( byte )( 255.0f * ( color[0] < 0.0f ? 0.0f : ( color[0] > 1.0f ? 1.0f : color[0] ) ) );
+	rgba[1] = ( byte )( 255.0f * ( color[1] < 0.0f ? 0.0f : ( color[1] > 1.0f ? 1.0f : color[1] ) ) );
+	rgba[2] = ( byte )( 255.0f * ( color[2] < 0.0f ? 0.0f : ( color[2] > 1.0f ? 1.0f : color[2] ) ) );
+	rgba[3] = ( byte )( 255.0f * ( color[3] < 0.0f ? 0.0f : ( color[3] > 1.0f ? 1.0f : color[3] ) ) );
+
+	for ( i = 0; i < 4; i++ ) {
+		verts[i].st[0]		 = 0.5f;
+		verts[i].st[1]		 = 0.5f;
+		verts[i].modulate[0] = rgba[0];
+		verts[i].modulate[1] = rgba[1];
+		verts[i].modulate[2] = rgba[2];
+		verts[i].modulate[3] = rgba[3];
+	}
+
+	step  = ( 2.0f * M_PI ) / ( float )CHARGE_GAUGE_SEGMENTS;
+	count = ( int )( sweep / step );
+	if ( sweep - count * step > 0.0001f ) {
+		count++;
+	}
+	if ( count < 1 ) {
+		count = 1;
+	} else if ( count > CHARGE_GAUGE_SEGMENTS ) {
+		count = CHARGE_GAUGE_SEGMENTS;
+	}
+
+	for ( i = 0; i < count; i++ ) {
+		a0 = startAngle + sweep * ( float )i / ( float )count;
+		a1 = startAngle + sweep * ( float )( i + 1 ) / ( float )count;
+		c0 = cos( a0 );
+		s0 = sin( a0 );
+		c1 = cos( a1 );
+		s1 = sin( a1 );
+
+		// Outer edge starts at verts[0]/verts[1]; the fan makes two triangles.
+		verts[0].xyz[0] = ( cx + c0 * outerRadius ) * cgs.screenXScale;
+		verts[0].xyz[1] = ( cy + s0 * outerRadius ) * cgs.screenYScale;
+		verts[0].xyz[2] = 0.0f;
+		verts[1].xyz[0] = ( cx + c1 * outerRadius ) * cgs.screenXScale;
+		verts[1].xyz[1] = ( cy + s1 * outerRadius ) * cgs.screenYScale;
+		verts[1].xyz[2] = 0.0f;
+		verts[2].xyz[0] = ( cx + c1 * innerRadius ) * cgs.screenXScale;
+		verts[2].xyz[1] = ( cy + s1 * innerRadius ) * cgs.screenYScale;
+		verts[2].xyz[2] = 0.0f;
+		verts[3].xyz[0] = ( cx + c0 * innerRadius ) * cgs.screenXScale;
+		verts[3].xyz[1] = ( cy + s0 * innerRadius ) * cgs.screenYScale;
+		verts[3].xyz[2] = 0.0f;
+
+		trap_R_Add2dPolys( verts, 4, cgs.media.whiteShader );
 	}
 }
 
-void CG_DrawChargeModel( rectDef_t *rect, float text_x, float text_y, const vec4_t color, int textStyle,
-						 fontStruct_t *font ) {
+static void CG_DrawHudRing( const rectDef_t *rect, float frac, const vec4_t color ) {
+	static const vec4_t ringBack = { 0.0f, 0.0f, 0.0f, 0.55f };
+	float				cx, cy, minDim, outerRadius, ringWidth, innerRadius, startAngle, endAngle;
+
+	if ( frac <= 0.0f ) {
+		return;
+	}
+	if ( frac > 1.0f ) {
+		frac = 1.0f;
+	}
+
+	cx			= rect->x + rect->w * 0.5f;
+	cy			= rect->y + rect->h * 0.5f;
+	minDim		= rect->w < rect->h ? rect->w : rect->h;
+	outerRadius = minDim * 0.5f - 0.5f;
+	ringWidth	= minDim * 0.08f;
+	if ( ringWidth < 1.0f ) {
+		ringWidth = 1.0f;
+	}
+	if ( ringWidth > outerRadius * 0.4f ) {
+		ringWidth = outerRadius * 0.4f;
+	}
+	innerRadius = outerRadius - ringWidth;
+	if ( innerRadius < 0.25f ) {
+		innerRadius = 0.25f;
+	}
+
+	CG_DrawHudArc( cx, cy, outerRadius, innerRadius, -M_PI * 0.5f, M_PI * 1.5f, ringBack );
+	startAngle = -M_PI * 0.5f + ( 1.0f - frac ) * M_PI * 2.0f;
+	endAngle   = M_PI * 1.5f;
+	CG_DrawHudArc( cx, cy, outerRadius, innerRadius, startAngle, endAngle, color );
+}
+
+static void CG_ChargeTimerColor( const vec4_t base, int count, vec4_t out ) {
+	if ( count <= 10 ) {
+		float pulse = 0.5f + 0.5f * sin( cgDC.realTime / PULSE_DIVISOR );
+
+		out[0] = colorRed[0];
+		out[1] = colorRed[1];
+		out[2] = colorRed[2];
+		out[3] = base[3] * ( 0.65f + 0.35f * pulse );
+	} else {
+		VectorCopy4( base, out );
+	}
+}
+
+static void CG_DrawChargeTimerText( const rectDef_t *rect, const char *num, const vec4_t color, int textStyle,
+									fontStruct_t *font ) {
+	float minDim, scale, maxWidth, maxHeight, x, y;
+	int	  width, height, i;
+
+	minDim = rect->w < rect->h ? rect->w : rect->h;
+	scale  = 0.28f * ( minDim / 25.0f );
+	if ( scale > 0.30f ) {
+		scale = 0.30f;
+	}
+
+	maxWidth  = rect->w * ( strchr( num, ':' ) ? 0.72f : 0.58f );
+	maxHeight = rect->h * 0.46f;
+	for ( i = 0; i < 2; i++ ) {
+		width  = CG_Text_Width( num, scale, 0, font );
+		height = CG_Text_Height( num, scale, 0, font );
+		if ( width > maxWidth && width > 0 ) {
+			scale *= maxWidth / ( float )width;
+		}
+		if ( height > maxHeight && height > 0 ) {
+			scale *= maxHeight / ( float )height;
+		}
+	}
+
+	x = rect->x + rect->w * 0.5f;
+	y = rect->y + rect->h * 0.5f + CG_Text_VerticalCenterOffset( num, scale, 0, font );
+	CG_Text_Paint( x, y, scale, color, num, 0, 0, textStyle, font, ITEM_ALIGN_CENTER );
+}
+
+static void CG_DrawChargeCountdown( const rectDef_t *rect, const vec4_t color, int textStyle, fontStruct_t *font,
+									int count, int total ) {
+	char   num[16];
+	vec4_t timerColor;
+	float  remainingMs, totalMs, frac;
+	int	   mins, secs;
+
+	if ( count <= 0 ) {
+		count = total;
+	}
+
+	if ( chargeGaugeCount < 0 || count != chargeGaugeCount || total != chargeGaugeTotal ) {
+		chargeGaugeCount = count;
+		chargeGaugeTotal = total;
+		chargeGaugeTime	 = cg.time;
+	}
+
+	totalMs = ( float )total * 1000.0f;
+	if ( totalMs <= 0.0f ) {
+		return;
+	}
+	remainingMs = ( float )count * 1000.0f - ( float )( cg.time - chargeGaugeTime );
+	if ( remainingMs < 0.0f ) {
+		remainingMs = 0.0f;
+	} else if ( remainingMs > totalMs ) {
+		remainingMs = totalMs;
+	}
+	frac = remainingMs / totalMs;
+
+	if ( count >= 60 ) {
+		mins = count / 60;
+		secs = count - mins * 60;
+		Com_sprintf( num, sizeof( num ), "%i:%i%i", mins, secs / 10, secs % 10 );
+	} else {
+		Com_sprintf( num, sizeof( num ), "%i", count );
+	}
+
+	CG_ChargeTimerColor( color, count, timerColor );
+	CG_DrawHudRing( rect, frac, timerColor );
+	CG_DrawChargeTimerText( rect, num, timerColor, textStyle, font );
+}
+
+void CG_DrawChargeModel( rectDef_t *rect, const vec4_t color, int textStyle, fontStruct_t *font ) {
 	int				 ammo = cg.snap->ps.ammo[AMMO_CHARGE];
 	qboolean		 showTimer;
 	static qhandle_t model = 0;
@@ -565,6 +740,9 @@ void CG_DrawChargeModel( rectDef_t *rect, float text_x, float text_y, const vec4
 	}
 
 	showTimer = CG_Q3F_GetChargeTimer( &count, &total );
+	if ( !showTimer ) {
+		CG_ResetChargeGauge();
+	}
 
 	if ( ( ammo || showTimer ) && cg_draw3dIcons.integer && cg_drawIcons.integer ) {
 		if ( !model ) {
@@ -622,10 +800,8 @@ void CG_DrawChargeModel( rectDef_t *rect, float text_x, float text_y, const vec4
 	}
 
 	if ( showTimer ) {
-		// Keep the legacy look by default, but let the HUD item nudge the text
-		// through textalignx/textaligny and optionally change its color/style.
 		useTextStyle = ( textStyle != ITEM_TEXTSTYLE_NORMAL ) ? textStyle : ITEM_TEXTSTYLE_SHADOWED;
-		CG_DrawChargeCountdown( rect, 0.25f, color, useTextStyle, ITEM_ALIGN_CENTER, text_x, text_y - 20.0f, font );
+		CG_DrawChargeCountdown( rect, color, useTextStyle, font, count, total );
 	}
 }
 
@@ -3842,7 +4018,7 @@ void CG_OwnerDraw( itemDef_t *item, float x, float y, float w, float h, float te
 								 text_y, parentfont );
 			break;
 		case CG_CHARGE_ICON:
-			CG_DrawChargeModel( &rect, text_x, text_y, color, textStyle, parentfont );
+			CG_DrawChargeModel( &rect, color, textStyle, parentfont );
 			break;
 
 		// case CG_CHARGE_ICON2:

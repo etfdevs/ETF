@@ -68,15 +68,15 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define ETF_BUILD_ID "n/a"
 #endif
 #ifndef ETF_STRINGIFY
-#define ETF_STRINGIFY_IMPL(x) #x
-#define ETF_STRINGIFY(x)	  ETF_STRINGIFY_IMPL(x)
+#define ETF_STRINGIFY_IMPL( x ) #x
+#define ETF_STRINGIFY( x )		ETF_STRINGIFY_IMPL( x )
 #endif
 
 // Keeg change game version and name info
 #define GAME_VERSION  "etf" // RR2DO2: LOWERCASE!!
 #define FORTS_VERSION "ETF " ETF_RELEASE_VERSION
 // Slothy: used to version-match in server browser (can't do decimals, whole numbers only)
-#define FORTS_SHORTVERSION ETF_STRINGIFY(ETF_COMPAT_VERSION)
+#define FORTS_SHORTVERSION ETF_STRINGIFY( ETF_COMPAT_VERSION )
 // Ensiform: used to version-match in server browser info for sorting
 #define FORTS_VERSIONINT ETF_COMPAT_VERSION
 #define MAPINFO_TYPE	 "etf" // keeger:  type inside mapinfo file
@@ -536,6 +536,15 @@ typedef enum {
 #define Q3F_AMMOCLIP_TEAM_PIPES	  1
 #define Q3F_AMMOCLIP_CHARGE_COUNT 2
 #define Q3F_AMMOCLIP_CHARGE_TOTAL 3
+// Server-driven channeled action progress for the crosshair action bar.
+#define Q3F_AMMOCLIP_ACTION			  4
+#define Q3F_AMMOCLIP_ACTION_REMAINING 5
+#define Q3F_AMMOCLIP_ACTION_TOTAL	  6
+
+#define Q3F_HUD_ACTION_NONE		 0
+#define Q3F_HUD_ACTION_LAYCHARGE 1
+#define Q3F_HUD_ACTION_DISARM	 2
+#define Q3F_HUD_ACTION_BUILD	 3
 
 // RR2DO2
 #define Q3F_BEAM_STRAIGHT		0x1

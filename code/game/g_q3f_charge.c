@@ -265,6 +265,7 @@ static void G_Q3F_ChargeTouch( gentity_t *ent, gentity_t *other, trace_t *tr ) {
 
 	client->chargeDisarmEnt	 = ent;
 	client->chargeDisarmTime = level.time + Q3F_CHARGE_DISARM_TIME;
+	G_Q3F_SetHudAction( client, Q3F_HUD_ACTION_DISARM, Q3F_CHARGE_DISARM_TIME );
 
 	trap_SendServerCommand( other->s.number, "print \"Disarming HE charge...\n\"" );
 }
@@ -431,6 +432,7 @@ qboolean G_Q3F_ChargeCommand( gentity_t *ent ) {
 		ent->client->chargeEntity = charge = G_Spawn();
 		ent->client->chargeTime			   = level.time + Q3F_CHARGE_LAYTIME; // Time till player release
 		ent->client->ps.stats[STAT_Q3F_FLAGS] |= 1 << FL_Q3F_LAYCHARGE;
+		G_Q3F_SetHudAction( ent->client, Q3F_HUD_ACTION_LAYCHARGE, Q3F_CHARGE_LAYTIME );
 
 		trap_SendServerCommand( ent->s.number, va( "print \"Laying charge, %d seconds...\n\"", timer ) );
 

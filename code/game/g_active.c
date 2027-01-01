@@ -536,6 +536,63 @@ qboolean ClientInactivityTimer( gentity_t *ent ) {
 	return qtrue;
 }
 
+void G_Q3F_SetHudAction( gclient_t *client, int action, int totalMs ) {
+	if ( !client ) {
+		return;
+	}
+	if ( totalMs < 0 ) {
+		totalMs = 0;
+	}
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION]		   = action;
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_REMAINING] = totalMs;
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_TOTAL]	   = totalMs;
+}
+
+void G_Q3F_ClearHudAction( gclient_t *client ) {
+	if ( !client ) {
+		return;
+	}
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION]		   = Q3F_HUD_ACTION_NONE;
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_REMAINING] = 0;
+	client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_TOTAL]	   = 0;
+}
+
+static void G_Q3F_UpdateHudTimers( gclient_t *client ) {
+	int action, total, remaining;
+
+	if ( !client ) {
+		return;
+	}
+
+	action = client->ps.ammoclip[Q3F_AMMOCLIP_ACTION];
+	total  = client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_TOTAL];
+	if ( action == Q3F_HUD_ACTION_LAYCHARGE && client->chargeTime > level.time && client->chargeEntity ) {
+		remaining = client->chargeTime - level.time;
+	} else if ( action == Q3F_HUD_ACTION_DISARM && client->chargeDisarmTime > level.time && client->chargeDisarmEnt ) {
+		remaining = client->chargeDisarmTime - level.time;
+	} else if ( action == Q3F_HUD_ACTION_BUILD && client->buildTime > level.time &&
+				( client->sentry || client->supplystation ) ) {
+		remaining = client->buildTime - level.time;
+	} else {
+		G_Q3F_ClearHudAction( client );
+		remaining = 0;
+		action	  = Q3F_HUD_ACTION_NONE;
+	}
+
+	if ( action != Q3F_HUD_ACTION_NONE ) {
+		if ( total <= 0 ) {
+			G_Q3F_ClearHudAction( client );
+		} else {
+			if ( remaining < 0 ) {
+				remaining = 0;
+			} else if ( remaining > total ) {
+				remaining = total;
+			}
+			client->ps.ammoclip[Q3F_AMMOCLIP_ACTION_REMAINING] = remaining;
+		}
+	}
+}
+
 /*
 ==================
 ClientTimerActions
@@ -729,6 +786,8 @@ void ClientTimerActions( gentity_t *ent ) {
 			}
 		}
 	}
+
+	G_Q3F_UpdateHudTimers( client );
 	if ( client->repairEnt && client->repairEnt->inuse ) {
 		if ( client->repairEnt->s.eType == ET_Q3F_SENTRY &&
 			 !G_Q3F_CheckSentryUpgradeable( ent, client->repairEnt->s.number, qtrue, qtrue ) ) {
@@ -1582,7 +1641,7 @@ void ClientEndFrame( gentity_t *ent ) {
 					 ent->client->pers.netname, ent->client->pers.etf_version, ent->client->pers.etf_compat,
 					 ent->client->pers.etf_build );
 		G_Q3F_DropClient( ent, va( "Client is not compatible with this server "
-									 "(server: %s compat %s; client: %s compat %s build %s)",
+								   "(server: %s compat %s; client: %s compat %s build %s)",
 								   FORTS_VERSION, FORTS_SHORTVERSION,
 								   ent->client->pers.etf_version[0] ? ent->client->pers.etf_version : "unknown",
 								   ent->client->pers.etf_compat[0] ? ent->client->pers.etf_compat : "unknown",

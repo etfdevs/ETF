@@ -671,6 +671,7 @@ void G_Q3F_SentryBuild( gentity_t *ent ) {
 	ent->client->sentry = sentry;
 	ent->client->ps.stats[STAT_Q3F_FLAGS] |= ( 1 << FL_Q3F_BUILDING );
 	ent->client->buildTime = level.time + Q3F_SENTRY_BUILD_TIME;
+	G_Q3F_SetHudAction( ent->client, Q3F_HUD_ACTION_BUILD, Q3F_SENTRY_BUILD_TIME );
 
 	// We set these NOW so that ID can't come up wrong when a sentry is first build
 	sentry->s.otherEntityNum  = 50; // Initial shell count
@@ -2445,6 +2446,7 @@ void G_Q3F_SupplyStationBuild( gentity_t *ent ) {
 	ent->client->supplystation = supplystation;
 	ent->client->ps.stats[STAT_Q3F_FLAGS] |= ( 1 << FL_Q3F_BUILDING );
 	ent->client->buildTime = level.time + Q3F_SUPPLYSTATION_BUILD_TIME;
+	G_Q3F_SetHudAction( ent->client, Q3F_HUD_ACTION_BUILD, Q3F_SUPPLYSTATION_BUILD_TIME );
 
 	G_AddEvent( supplystation, EV_SUPPLY_BUILD, 0 );
 

@@ -986,6 +986,8 @@ void G_RunTeleportTransition( gentity_t *ent );
 void ClientThink( int clientNum );
 void ClientEndFrame( gentity_t *ent );
 void G_RunClient( gentity_t *ent );
+void G_Q3F_SetHudAction( gclient_t *client, int action, int totalMs );
+void G_Q3F_ClearHudAction( gclient_t *client );
 
 //
 // g_team.c

@@ -1186,6 +1186,73 @@ static void CG_DrawReloadBar( void ) {
 	CG_DrawCrosshairBar( frac, canFire ? fillReady : fillWaiting, totalSteps, stepsDone );
 }
 
+/*
+==================
+CG_DrawActionBar
+
+Progress meter for timed, movement-locking actions (laying/disarming an HE
+charge, building an autosentry or supply station).
+==================
+*/
+static void CG_DrawActionBar( void ) {
+	const playerState_t *ps			= &cg.snap->ps;
+	static const vec4_t	 fillBuild	= { 0.45f, 0.85f, 1.0f, 0.9f };
+	static const vec4_t	 fillLay	= { 1.0f, 0.72f, 0.15f, 0.9f };
+	static const vec4_t	 fillDisarm = { 1.0f, 0.38f, 0.25f, 0.9f };
+	const vec4_t		*fill;
+	int					 action, remaining, total, elapsed, steps, stepsDone;
+	float				 frac;
+
+	action = ps->ammoclip[Q3F_AMMOCLIP_ACTION];
+	if ( action == Q3F_HUD_ACTION_NONE ) {
+		return;
+	}
+	total = ps->ammoclip[Q3F_AMMOCLIP_ACTION_TOTAL];
+	if ( total <= 0 ) {
+		return;
+	}
+	if ( ps->stats[STAT_HEALTH] <= 0 || ps->persistant[PERS_TEAM] == Q3F_TEAM_SPECTATOR ||
+		 ps->persistant[PERS_CURRCLASS] == Q3F_CLASS_NULL ) {
+		return;
+	}
+
+	switch ( action ) {
+		case Q3F_HUD_ACTION_LAYCHARGE:
+			fill = &fillLay;
+			break;
+		case Q3F_HUD_ACTION_DISARM:
+			fill = &fillDisarm;
+			break;
+		case Q3F_HUD_ACTION_BUILD:
+			fill = &fillBuild;
+			break;
+		default:
+			return;
+	}
+
+	remaining = ps->ammoclip[Q3F_AMMOCLIP_ACTION_REMAINING] - ( cg.time - cg.snap->serverTime );
+	if ( remaining < 0 ) {
+		remaining = 0;
+	} else if ( remaining > total ) {
+		remaining = total;
+	}
+	elapsed = total - remaining;
+	frac	= ( float )elapsed / ( float )total;
+
+	steps = total / 1000;
+	if ( steps > 1 && steps <= 8 ) {
+		stepsDone = ( int )( ( float )elapsed / ( ( float )total / ( float )steps ) );
+		if ( stepsDone > steps ) {
+			stepsDone = steps;
+		}
+	} else {
+		steps	  = 0;
+		stepsDone = 0;
+	}
+
+	CG_DrawCrosshairBar( frac, *fill, steps, stepsDone );
+}
+
 //==============================================================================
 
 /*
@@ -2317,6 +2384,7 @@ static void CG_Draw2D( void ) {
 			CG_DrawCrosshair();
 			CG_DrawSniperCharge();
 			CG_DrawReloadBar();
+			CG_DrawActionBar();
 			CG_DrawReward();
 			CG_Q3F_DrawCeaseFire();
 		}
