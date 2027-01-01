@@ -1423,7 +1423,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	}*/
 
 	// RR2DO2: draw sky portal
-	if ( cg_drawSkyPortal.integer && !r_fastSky.integer && cgs.skyportal.hasportal ) {
+	if ( cg_drawSkyPortal.integer && cgs.skyportal.hasportal ) {
 		CG_ETF_DrawSkyPortal( &cg.refdef, stereoView, cgs.skyportal.origin );
 	}
 

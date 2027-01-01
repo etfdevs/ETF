@@ -1097,9 +1097,13 @@ static void CG_DrawSentryCam( rectDef_t *rect ) {
 		scr_color[0] = 0.f;
 		scr_color[1] = 0.f;
 		scr_color[2] = 0.f;
-		scr_color[3] = .5f;
+		scr_color[3] = r_fastSky.integer ? 1.f : .5f;
 		// CG_DrawPic( x, y, w, h, cgs.media.teleportEffectShader );
 		CG_FillRect( x, y, w, h, scr_color );
+
+		if ( !r_fastSky.integer && cg_drawSkyPortal.integer && cgs.skyportal.hasportal ) {
+			CG_ETF_DrawSkyPortal( &sentrycam_refdef, STEREO_CENTER, cgs.skyportal.origin );
+		}
 
 		cg.rendering2ndRefDef = qtrue;
 

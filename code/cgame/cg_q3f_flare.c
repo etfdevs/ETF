@@ -488,7 +488,10 @@ static void CG_PositionSunflaresFrom( const vec3_t origin ) {
 ==============
 CG_PositionSunflares()
 
-  positions the sunflares
+  positions the sunflares from the view origin
+
+  Legacy non-sunportal path, retained for a future skyportal entity pass:
+  CG_AddLocalEntities only calls this while cg.renderingSkyPortal is set.
 ==============
 */
 void CG_PositionSunflares( void ) {

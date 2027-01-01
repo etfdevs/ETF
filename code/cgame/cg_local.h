@@ -590,7 +590,9 @@ typedef struct {
 
 	qboolean renderingFlyBy;	 // RR2DO2: during flyby
 	qboolean rendering2ndRefDef; // RR2DO2: 2ndary refdef (sentrycam/portalsky) rendering
-	qboolean renderingSkyPortal; // RR2DO2: during portalsky rendering
+	// Legacy Q3F guard for a skyportal entity/flare/particle pass. Currently unset:
+	// CG_ETF_DrawSkyPortal renders only world geometry into the portal scene.
+	qboolean renderingSkyPortal;
 
 	// prediction state
 	qboolean	  hyperspace; // true if prediction has hit a trigger_teleport

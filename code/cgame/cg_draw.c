@@ -2493,9 +2493,14 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 }
 
 // RR2DO2: Sky portal
+// Currently renders world geometry only into the RDF_SKYBOXPORTAL scene. To add
+// entities/flares/particles later, set rendering2ndRefDef/renderingSkyPortal,
+// populate sky_refdef (packet entities, marks, local entities, Spirit), then
+// render and restore the main refdef/flare state.
 void CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, stereoFrame_t stereoView, vec3_t sky_origin ) {
-	refdef_t sky_refdef;
-	float	 separation;
+	refdef_t *prevrefdef = cg.currentrefdef;
+	refdef_t  sky_refdef;
+	float	  separation;
 
 	memcpy( &sky_refdef, parentrefdef, sizeof( *parentrefdef ) );
 	cg.currentrefdef = &sky_refdef;
@@ -2526,7 +2531,7 @@ void CG_ETF_DrawSkyPortal( refdef_t *parentrefdef, stereoFrame_t stereoView, vec
 
 	trap_R_RenderScene( &sky_refdef );
 
-	cg.currentrefdef = &cg.refdef;
+	cg.currentrefdef = prevrefdef;
 }
 
 #define MAX_WORLDTEXT  512
