@@ -35,10 +35,9 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 */
 
 /*
-**	cg_q3f_controllable.c
+**	cg_q3f_usermenu.c
 **
-**	Client-side code for handling 'controllable' objects, such as vehicles
-**	or gun turrets.
+**	Client-side custom user menu support.
 */
 
 #include "cg_local.h"
@@ -47,30 +46,37 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 #define CUSTOM_ITEM_MAX	  32
 #define CUSTOM_STRING_MAX 2048
 
-static char Custom_StringSpace[CUSTOM_STRING_MAX];
-static int	Custom_StringUsed;
-static struct {
-	int key;
-	// char *keystring;
+typedef struct {
+	int	  key;
+	char  keyString[2];
 	char *title;
 	char *command;
-} Custom_Items[CUSTOM_ITEM_MAX];
-static int Custom_ItemsUsed;
+} customMenuItem_t;
 
-static qboolean G_FS_ReadToken( fileHandle_t handle, int *filedone, int filelen, char *buffer, int size ) {
-	char c;
-	int	 oldsize = size;
-	//	qboolean slash = qfalse;
+typedef struct {
+	char			 stringSpace[CUSTOM_STRING_MAX];
+	int				 stringUsed;
+	customMenuItem_t items[CUSTOM_ITEM_MAX];
+	int				 itemCount;
+} customMenu_t;
+
+typedef enum { CUSTOM_MENU_FIELD_KEY, CUSTOM_MENU_FIELD_TITLE, CUSTOM_MENU_FIELD_COMMAND } customMenuField_t;
+
+static customMenu_t customMenu;
+
+static qboolean CG_Q3F_ReadMenuToken( fileHandle_t handle, int *filedone, int filelen, char *buffer, int size ) {
+	char	 c		 = 0;
 	qboolean quote	 = qfalse;
 	qboolean started = qfalse;
 	if ( !size ) {
 		return qfalse;
 	}
-	while ( *filedone < filelen && size > 1 ) {
+	while ( *filedone < filelen ) {
 		( *filedone )++;
 		trap_FS_Read( &c, 1, handle );
 		switch ( c ) {
 			case 0:
+				*buffer = 0;
 				return qfalse;
 			case 10:
 			case 13:
@@ -82,37 +88,81 @@ static qboolean G_FS_ReadToken( fileHandle_t handle, int *filedone, int filelen,
 				if ( quote ) {
 					goto thatsit;
 				}
-				quote = qtrue;
+				quote	= qtrue;
+				started = qtrue;
 				break;
 			case '\t':
 			case ' ':
 				if ( quote ) {
-					*buffer++ = c;
-					size--;
+					if ( size > 1 ) {
+						*buffer++ = c;
+						size--;
+					}
 				} else if ( started ) {
 					goto thatsit;
 				}
 				break;
 			default:
-				started	  = qtrue;
-				*buffer++ = c;
-				size--;
+				started = qtrue;
+				if ( size > 1 ) {
+					*buffer++ = c;
+					size--;
+				}
 		}
 	}
 thatsit:
 	*buffer = 0;
-	return size < oldsize;
+	return started;
+}
+
+static qboolean CG_Q3F_ParseCustomMenu( fileHandle_t handle, int filelen, customMenu_t *menu ) {
+	int				  filedone = 0;
+	char			  buffer[1024];
+	customMenuItem_t  pending = { 0 };
+	customMenuField_t field	  = CUSTOM_MENU_FIELD_KEY;
+
+	while ( menu->itemCount < CUSTOM_ITEM_MAX &&
+			CG_Q3F_ReadMenuToken( handle, &filedone, filelen, buffer, sizeof( buffer ) ) ) {
+		int	  len  = ( int )strlen( buffer ) + 1;
+		char *line = &menu->stringSpace[menu->stringUsed];
+
+		if ( len > ( CUSTOM_STRING_MAX - menu->stringUsed ) ) {
+			Com_Printf( "Overflowed custom menu string space.\n" );
+			menu->itemCount = 0;
+			return qfalse;
+		}
+		menu->stringUsed += len;
+		Q_strncpyz( line, buffer, len );
+
+		switch ( field ) {
+			case CUSTOM_MENU_FIELD_KEY:
+				pending.key			 = buffer[0];
+				pending.keyString[0] = buffer[0];
+				pending.keyString[1] = 0;
+				field				 = CUSTOM_MENU_FIELD_TITLE;
+				break;
+			case CUSTOM_MENU_FIELD_TITLE:
+				pending.title = line;
+				field		  = CUSTOM_MENU_FIELD_COMMAND;
+				break;
+			case CUSTOM_MENU_FIELD_COMMAND:
+				pending.command				   = line;
+				menu->items[menu->itemCount++] = pending;
+				memset( &pending, 0, sizeof( pending ) );
+				field = CUSTOM_MENU_FIELD_KEY;
+				break;
+		}
+	}
+
+	return qtrue;
 }
 
 void CG_Q3F_CustomMenuShow( const char *filename ) {
-	int			 index, len;
-	fileHandle_t handle;
-	int			 filelen, filedone;
-	char		 buffer[1024], *line;
+	fileHandle_t handle = 0;
+	int			 filelen;
 	char		 fullname[MAX_QPATH * 2];
 
-	Custom_StringUsed = 0;
-	Custom_ItemsUsed  = 0;
+	memset( &customMenu, 0, sizeof( customMenu ) );
 
 	if ( !filename[0] ) {
 		Q_strncpyz( fullname, "/ui/usermenu/default_main.cfg", sizeof( fullname ) );
@@ -124,67 +174,46 @@ void CG_Q3F_CustomMenuShow( const char *filename ) {
 	}
 
 	filelen = trap_FS_FOpenFile( fullname, &handle, FS_READ );
-	if ( !handle || !filelen ) {
+	if ( !handle || filelen <= 0 ) {
+		if ( handle ) {
+			trap_FS_FCloseFile( handle );
+		}
 		Com_Printf( "UserMenu failed to open %s\n", fullname );
 		return;
 	}
-	index	 = 0;
-	filedone = 0;
-	while ( G_FS_ReadToken( handle, &filedone, filelen, buffer, sizeof( buffer ) ) ) {
-		len	 = ( int )strlen( buffer ) + 1;
-		line = &Custom_StringSpace[Custom_StringUsed];
-		if ( len > ( CUSTOM_STRING_MAX - Custom_StringUsed ) ) {
-			Com_Printf( "Overflowed custom menu string space.\n" );
-			Custom_ItemsUsed = 0;
-			return;
-		}
-		Custom_StringUsed += len;
-		Q_strncpyz( line, buffer, len );
-		switch ( index ) {
-			case 0:
-				Custom_Items[Custom_ItemsUsed].key = buffer[0];
-				// Custom_Items[Custom_ItemsUsed].keystring = "a";
-				index = 1;
-				break;
-			case 1:
-				Custom_Items[Custom_ItemsUsed].title = line;
-				index								 = 2;
-				break;
-			case 2:
-				Custom_Items[Custom_ItemsUsed].command = line;
-				index								   = 0;
-				//			Custom_ItemsUsed++;
-				if ( ++Custom_ItemsUsed >= CUSTOM_ITEM_MAX ) {
-					break;
-				}
-				break;
-		}
+
+	if ( !CG_Q3F_ParseCustomMenu( handle, filelen, &customMenu ) ) {
+		trap_FS_FCloseFile( handle );
+		return;
 	}
 	trap_FS_FCloseFile( handle );
-	if ( !Custom_ItemsUsed ) {
+
+	if ( !customMenu.itemCount ) {
 		Com_Printf( "UserMenu failed to read anything from %s\n", fullname );
 		return;
 	}
 	CG_EventHandling( CGAME_EVENT_CUSTOMMENU, qfalse );
 }
 
-qboolean CG_Q3F_CustomMenuExecKey( int key ) {
+static int CG_Q3F_FindCustomMenuItem( int key, int startIndex ) {
 	int i;
-	for ( i = 0; i < Custom_ItemsUsed; i++ ) {
-		if ( Custom_Items[i].key == key ) {
-			return qtrue;
+
+	for ( i = startIndex; i < customMenu.itemCount; i++ ) {
+		if ( customMenu.items[i].key == key ) {
+			return i;
 		}
 	}
-	return qfalse;
+	return -1;
 }
+
+qboolean CG_Q3F_CustomMenuExecKey( int key ) { return CG_Q3F_FindCustomMenuItem( key, 0 ) >= 0; }
 
 void CG_Q3F_CustomMenuKeyEvent( int key ) {
 	int i;
-	for ( i = 0; i < Custom_ItemsUsed; i++ ) {
-		if ( Custom_Items[i].key == key ) {
-			CG_EventHandling( CGAME_EVENT_NONE, qfalse );
-			trap_SendConsoleCommand( va( "%s\n", Custom_Items[i].command ) );
-		}
+
+	for ( i = CG_Q3F_FindCustomMenuItem( key, 0 ); i >= 0; i = CG_Q3F_FindCustomMenuItem( key, i + 1 ) ) {
+		CG_EventHandling( CGAME_EVENT_NONE, qfalse );
+		trap_SendConsoleCommand( va( "%s\n", customMenu.items[i].command ) );
 	}
 }
 
@@ -195,24 +224,19 @@ int CG_Q3F_CustomMenuItems( void ) {
 	if ( cg.scoreBoardShowing ) {
 		return 0;
 	}
-	return Custom_ItemsUsed;
+	return customMenu.itemCount;
 }
 
 const char *CG_Q3F_CustomMenuGetItem( int index, int column ) {
-	static char buf[2];
-
-	if ( index < 0 || index >= Custom_ItemsUsed ) {
+	if ( index < 0 || index >= customMenu.itemCount ) {
 		return "";
 	}
 
 	switch ( column ) {
 		case 0:
-			buf[0] = Custom_Items[index].key;
-			buf[1] = 0;
-			return buf;
-			//		return Custom_Items[index].keystring;
+			return customMenu.items[index].keyString;
 		case 1:
-			return Custom_Items[index].title;
+			return customMenu.items[index].title;
 	}
 	return "";
 }
