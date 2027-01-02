@@ -325,8 +325,27 @@ static void CG_RawFlare( const vec3_t org, float radius, float rotation, qhandle
 
 static qboolean CG_FlareTraceObscured( const vec3_t start, const vec3_t end, qboolean isSunFlare ) {
 	trace_t trace;
+	int		startContents, endContents, traceMask;
 
-	CG_Trace( &trace, start, NULL, NULL, end, cg.snap->ps.clientNum, CONTENTS_SOLID | CONTENTS_BODY );
+	startContents = CG_PointContents( start, -1 ) & MASK_WATER;
+	endContents	  = isSunFlare ? 0 : ( CG_PointContents( end, -1 ) & MASK_WATER );
+	traceMask	  = CONTENTS_SOLID | CONTENTS_BODY;
+
+	if ( startContents ) {
+		// Sunflares are always behind the liquid surface; map flares inside the
+		// same liquid volume as the camera remain visible.
+		if ( isSunFlare || !( endContents & startContents ) ) {
+			return qtrue;
+		}
+	} else {
+		traceMask |= MASK_WATER;
+	}
+
+	CG_Trace( &trace, start, NULL, NULL, end, cg.snap->ps.clientNum, traceMask );
+
+	if ( !startContents && trace.fraction < 1.0f && ( trace.contents & MASK_WATER ) ) {
+		return qtrue;
+	}
 
 	if ( trace.entityNum == ENTITYNUM_NONE ) {
 		// sunflares need a sky hit; map flares with a clear trace are visible
