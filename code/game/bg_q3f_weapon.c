@@ -321,13 +321,14 @@ BG_Q3F_GetReloadAnimScale
 
 Returns qtrue and a playback scale if anim is the reload animation for
 animWeapon.  timingWeapon supplies the reload duration; the two differ for agent
-disguises.  Full-clip animations scale to the whole reload, while short loops
-whose duration is close to one reload step scale to that step.
+disguises.  Full-clip animations scale to the whole reload.  Short per-shell
+loops fit a whole number of loops across the timing weapon's reload, keeping a
+near-natural tempo even when the disguised weapon reloads faster or slower.
 ==================
 */
 qboolean BG_Q3F_GetReloadAnimScale( const bg_q3f_weapon_t *animWeapon, const bg_q3f_weapon_t *timingWeapon,
 									const animation_t *anim, float *scale ) {
-	float natural, step, total;
+	float natural, animStep, animTotal, total, loops;
 
 	if ( !animWeapon || !timingWeapon || !anim || !scale ) {
 		return qfalse;
@@ -341,19 +342,25 @@ qboolean BG_Q3F_GetReloadAnimScale( const bg_q3f_weapon_t *animWeapon, const bg_
 		return qfalse;
 	}
 
-	natural = ( float )anim->numFrames * anim->frameLerp;
-	step	= ( float )BG_Q3F_GetReloadStepTime( timingWeapon );
-	total	= ( float )timingWeapon->reloadtime;
+	natural	  = ( float )anim->numFrames * anim->frameLerp;
+	animStep  = ( float )BG_Q3F_GetReloadStepTime( animWeapon );
+	animTotal = ( float )animWeapon->reloadtime;
+	total	  = ( float )timingWeapon->reloadtime;
 
-	if ( step <= 0.0f || total <= 0.0f ) {
+	if ( animStep <= 0.0f || animTotal <= 0.0f || total <= 0.0f ) {
 		return qfalse;
 	}
 
 	// Per-shell reload animations are short loops whose duration is close to
-	// one reload step.  One-shot and full-clip looping animations (shotgun,
-	// super shotgun, recon shotgun) are closer to the whole reload.
-	if ( anim->loopFrames == anim->numFrames && fabs( natural - step ) < fabs( natural - total ) ) {
-		*scale = natural / step;
+	// one reload step for the weapon they belong to.  One-shot and full-clip
+	// looping animations (shotgun, super shotgun, recon shotgun) are closer to
+	// that weapon's whole reload.
+	if ( anim->loopFrames == anim->numFrames && fabs( natural - animStep ) < fabs( natural - animTotal ) ) {
+		loops = floorf( total / natural + 0.5f );
+		if ( loops < 1.0f ) {
+			loops = 1.0f;
+		}
+		*scale = loops * natural / total;
 	} else {
 		*scale = natural / total;
 	}

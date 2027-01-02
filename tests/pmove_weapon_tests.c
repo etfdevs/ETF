@@ -1089,13 +1089,20 @@ static void TestReloadAnimScale( void ) {
 	CHECK( BG_Q3F_GetReloadStepTime( grenade ) == 666 );
 
 	// Grenade/pipe: 16 frames at 24 fps (41 ms) is a 656 ms per-shell loop.
+	// A 4 s reload fits six loops, preserving the authored per-shell tempo.
 	memset( &anim, 0, sizeof( anim ) );
 	anim.animNumber = grenade->animNumber[2];
 	anim.numFrames	= 16;
 	anim.loopFrames = 16;
 	anim.frameLerp	= 41;
 	CHECK( BG_Q3F_GetReloadAnimScale( grenade, grenade, &anim, &scale ) );
-	CHECK( fabs( scale - 656.0f / 666.0f ) < 0.001f );
+	CHECK( fabs( scale - ( 6.0f * 656.0f / 4000.0f ) ) < 0.001f );
+
+	// Disguised agent: the grenade launcher loop is timed by the real super
+	// shotgun's 3 s reload.  It fits five loops instead of speeding up to the
+	// super shotgun's 375 ms steps.
+	CHECK( BG_Q3F_GetReloadAnimScale( grenade, superShotgun, &anim, &scale ) );
+	CHECK( fabs( scale - ( 5.0f * 656.0f / 3000.0f ) ) < 0.001f );
 
 	// Rocket: 16 frames at 15 fps (66 ms) is a 1056 ms per-shell loop.
 	memset( &anim, 0, sizeof( anim ) );
