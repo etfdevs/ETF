@@ -22,7 +22,7 @@ Enemy Territory Fortress (ETF) is a team-based class shooter mod for Wolfenstein
 
 ## What's new
 
-See [Enemy Territory Fortress: What's New](docs/whats-new-2025-2026.md) for the full player-facing roundup of changes since the April 2025 2.0/XT baseline. Older notes from the pre-2.0 README are preserved in [Changes over ETF 1.6](docs/changes-over-1.6.md). Technical and mapping documentation lives in [`docs/`](docs/).
+See [Enemy Territory Fortress: What's New](docs/whats-new-2025-2027.md) for the full player-facing roundup of changes since the April 2025 2.0/XT baseline. Older notes from the pre-2.0 README are preserved in [Changes over ETF 1.6](docs/changes-over-1.6.md). Technical and mapping documentation lives in [`docs/`](docs/).
 
 ## Building from source
 

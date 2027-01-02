@@ -1,6 +1,6 @@
 # Changes over ETF 1.6
 
-This is the legacy change list previously kept in the root `README.md`. It is preserved for historical reference and is not actively maintained; see [What's New](whats-new-2025-2026.md) for the current player-facing roundup.
+This is the legacy change list previously kept in the root `README.md`. It is preserved for historical reference and is not actively maintained; see [What's New](whats-new-2025-2027.md) for the current player-facing roundup.
 
 * Fixed weapon description menu crash due to utf8 files used in text description files
 * Upgrade, Repair, Refill floating icons over engineer buildings
