@@ -89,7 +89,7 @@ G_CVAR( g_maxclients, "sv_maxclients", "20", CVAR_SERVERINFO | CVAR_LATCH | CVAR
 G_CVAR( g_maxGameClients, "g_maxGameClients", "0", CVAR_SERVERINFO | CVAR_LATCH | CVAR_ARCHIVE, qfalse )
 
 // change anytime vars
-G_CVAR( g_dmflags, "dmflags", "0", CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue )
+G_CVAR( g_dmflags, "dmflags", "8", CVAR_SERVERINFO | CVAR_ARCHIVE, qtrue )
 G_CVAR( g_fraglimit, "fraglimit", "0", CVAR_ARCHIVE | CVAR_NORESTART, qtrue )
 G_CVAR( g_timelimit, "timelimit", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue )
 G_CVAR( g_capturelimit, "capturelimit", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, qtrue )
