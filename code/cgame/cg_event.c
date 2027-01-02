@@ -37,6 +37,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 // cg_event.c -- handle entity events at snapshot or playerstate transitions
 
 #include "cg_local.h"
+#include "../game/bg_q3f_weapon.h"
 #include "cg_q3f_scanner.h"
 
 /*
@@ -2113,12 +2114,24 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 				int					agentclass;
 				int					weaponNum;
 
+				// Reloading while cloaked is silent; firing is the audible way
+				// to break the cloak.
+				if ( es->eFlags & EF_Q3F_INVISIBLE ) {
+					break;
+				}
+
 				agentclass = 0;
 				weaponNum  = cent->currentState.weapon;
 
 				if ( CG_Q3F_GetAgentStateForClientNum( es->number, &agentState ) && agentState.classNum ) {
 					agentclass = agentState.classNum;
 					weaponNum  = BG_Q3F_GetRemappedWeaponFromWeaponNum( Q3F_CLASS_AGENT, agentclass, weaponNum );
+				}
+
+				// If the disguised weapon has no reload animation, do not play
+				// a fake reload sound either.
+				if ( agentclass && BG_Q3F_GetWeapon( weaponNum )->clipsize <= 0 ) {
+					break;
 				}
 
 				if ( weaponNum == WP_GRENADE_LAUNCHER || weaponNum == WP_PIPELAUNCHER ||
