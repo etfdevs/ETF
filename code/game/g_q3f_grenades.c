@@ -536,6 +536,23 @@ qboolean EmpExplode( gentity_t *emp ) {
 extern void HallucinogenicExplodeThink( gentity_t *ent );
 extern void HallucinogenicBurnThink( gentity_t *gasgren );
 
+static qboolean G_Q3F_NapalmInWater( gentity_t *napalm ) {
+	return ( trap_PointContents( napalm->r.currentOrigin, ENTITYNUM_NONE ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) != 0;
+}
+
+static void G_Q3F_NapalmExtinguish( gentity_t *napalm ) {
+	gentity_t *temp = G_TempEntity( napalm->r.currentOrigin, EV_ETF_GRENADE_EXPLOSION );
+
+	temp->s.weapon = Q3F_GREN_NAPALM;
+	if ( napalm->s.powerups & ( 1 << PW_QUAD ) ) {
+		temp->s.powerups	   = 1 << PW_QUAD;
+		temp->s.otherEntityNum = napalm->activator->s.number;
+	}
+	temp->s.angles[1] = bg_q3f_grenade_napalm.damage;
+	temp->r.svFlags	  = SVF_BROADCAST; // send to everyone
+	G_FreeEntity( napalm );
+}
+
 #if 0
 void GetEntityCenter( gentity_t *ent, vec3_t _pos )
 {
@@ -571,9 +588,10 @@ void NapalmExplodeThink( gentity_t *napalm ) {
 	vec3_t	   diff, midpoint;
 	float	   fraction;
 
-	if ( ( napalm->s.time + 10000 ) < level.time ||
-		 ( trap_PointContents( napalm->r.currentOrigin, ENTITYNUM_NONE ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) ) {
+	if ( ( napalm->s.time + 10000 ) < level.time ) {
 		G_FreeEntity( napalm );
+	} else if ( G_Q3F_NapalmInWater( napalm ) ) {
+		G_Q3F_NapalmExtinguish( napalm );
 	} else {
 		for ( ent = g_entities; ent < &g_entities[level.num_entities]; ent++ ) {
 			vec3_t	 dir;
@@ -612,6 +630,11 @@ void NapalmExplodeThink( gentity_t *napalm ) {
 
 qboolean NapalmExplode( gentity_t *napalm ) {
 	gentity_t *temp;
+
+	if ( G_Q3F_NapalmInWater( napalm ) ) {
+		G_Q3F_NapalmExtinguish( napalm );
+		return ( qtrue );
+	}
 
 	napalm->s.pos.trTime	 = level.time;
 	napalm->s.pos.trDelta[0] = ETF_crandom() * 10;

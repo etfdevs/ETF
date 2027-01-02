@@ -38,6 +38,7 @@ LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 #include "cg_local.h"
 #include "../game/bg_q3f_weapon.h"
+#include "../game/bg_q3f_grenades.h"
 #include "cg_q3f_scanner.h"
 
 /*
@@ -2610,6 +2611,12 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 		case EV_ETF_GRENADE_EXPLOSION:
 			DEBUGNAME( "EV_ETF_GRENADE_EXPLOSION" );
+			if ( es->weapon == Q3F_GREN_NAPALM &&
+				 ( CG_PointContents( es->pos.trBase, -1 ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) ) {
+				CG_NapalmWaterExtinguish( es->pos.trBase );
+				CG_Q3F_AddAlertIcon( cent->lerpOrigin, Q3F_ALERT_WAVES );
+				break;
+			}
 			switch ( es->eventParm ) {
 				case ETF_GRENDADE_EXPLOSION_CONCUSSION:
 					Spirit_RunScript( cgs.spirit.explosion_concussion, es->pos.trBase, es->pos.trBase, axisDefault, 0 );

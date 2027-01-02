@@ -2171,6 +2171,9 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, im
 			radius = 50;
 			if ( weapon > 15 ) {
 				CG_QuadExplosion( origin, cgs.clientinfo[clientNum].team );
+			} else if ( CG_PointContents( origin, -1 ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) {
+				// Water puts the napalm out, so use the plain rocket explosion.
+				CG_NormalExplosion( origin );
 			} else {
 				Spirit_RunScript( cgs.spirit.explosion_napalm, origin, origin, axisDefault, 0 );
 			}

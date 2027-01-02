@@ -180,6 +180,66 @@ localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel, int duration, int
 	return le;
 }
 
+/*
+=====================
+CG_NapalmWaterExtinguish
+
+A napalm grenade put out by water gives off a billowing cloud of steam
+with bubbles rising through it instead of a fireball.
+=====================
+*/
+void CG_NapalmWaterExtinguish( const vec3_t origin ) {
+	vec4_t color;
+	vec3_t pos, vel;
+	int	   count, i, duration;
+
+	if ( cgs.media.sfx_napalmWater ) {
+		trap_S_StartSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.sfx_napalmWater );
+	}
+
+	// Billowing steam cloud
+	count = cg_lowEffects.integer ? 5 : 14;
+	for ( i = 0; i < count; i++ ) {
+		duration = 900 + ( rand() & 511 );
+		color[0] = 0.82f + ETF_random() * 0.08f;
+		color[1] = 0.87f + ETF_random() * 0.08f;
+		color[2] = 0.92f + ETF_random() * 0.08f;
+		color[3] = 0.35f + ETF_random() * 0.25f;
+
+		pos[0] = origin[0] + ETF_crandom() * 16;
+		pos[1] = origin[1] + ETF_crandom() * 16;
+		pos[2] = origin[2] + ETF_crandom() * 8 + 4;
+
+		vel[0] = ETF_crandom() * 28;
+		vel[1] = ETF_crandom() * 28;
+		vel[2] = 20 + ETF_random() * 40;
+
+		CG_SmokePuff( pos, vel, duration, duration / 3, 8 + ETF_random() * 6, 36 + ETF_random() * 22, color,
+					  cgs.media.smokePuffShader );
+	}
+
+	// Bubbles rising through the steam
+	count = cg_lowEffects.integer ? 6 : 22;
+	for ( i = 0; i < count; i++ ) {
+		duration = 400 + ( rand() & 511 );
+		color[0] = 0.85f;
+		color[1] = 0.93f;
+		color[2] = 1.0f;
+		color[3] = 0.75f;
+
+		pos[0] = origin[0] + ETF_crandom() * 22;
+		pos[1] = origin[1] + ETF_crandom() * 22;
+		pos[2] = origin[2] + ETF_crandom() * 10;
+
+		vel[0] = ETF_crandom() * 18;
+		vel[1] = ETF_crandom() * 18;
+		vel[2] = 80 + ETF_random() * 130;
+
+		CG_SmokePuff( pos, vel, duration, duration / 2, 3 + ETF_random() * 1.5f, 4.5f + ETF_random() * 1.5f, color,
+					  cgs.media.waterBubbleShader );
+	}
+}
+
 void CG_NormalExplosion( const vec3_t origin ) {
 	if ( cg_no3DExplosions.value ) {
 		Spirit_RunScript( cgs.spirit.explosion_simple, origin, origin, axisDefault, 0 );

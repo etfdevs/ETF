@@ -1821,6 +1821,7 @@ localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel, int duration, int
 void CG_NormalExplosion( const vec3_t origin );
 void CG_QuadExplosion( const vec3_t origin, int team );
 void CG_BulletExplosion( const vec3_t origin, const vec3_t dir );
+void CG_NapalmWaterExtinguish( const vec3_t origin );
 // localEntity_t *CG_OldNapalmFlame( const vec3_t p, const vec3_t vel,
 //				   float radius, float alpha, int duration, qhandle_t hShader );
 

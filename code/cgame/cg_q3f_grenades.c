@@ -126,6 +126,11 @@ static qboolean NapalmRender( centity_t *cent, refEntity_t *ent ) {
 	localEntity_t *le;
 	refEntity_t	  *re;
 
+	if ( CG_PointContents( cent->lerpOrigin, -1 ) & ( CONTENTS_WATER | CONTENTS_SLIME ) ) {
+		// Water puts the fire out; the explosion event draws the steam cloud.
+		return ( qtrue );
+	}
+
 	count = cg.time - cent->currentState.time;
 
 	colour[0] = ( ( float )( count % 255 ) ) / 255;
@@ -173,12 +178,7 @@ static qboolean NapalmRender( centity_t *cent, refEntity_t *ent ) {
 
 	if ( !cent->muzzleFlashTime ) {
 		cent->muzzleFlashTime = cg.time;
-
-		if ( CG_PointContents( cent->lerpOrigin, -1 ) & CONTENTS_WATER ) {
-			trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_AUTO, cgs.media.sfx_napalmWater );
-		} else {
-			trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_AUTO, cgs.media.sfx_napalmExplode );
-		}
+		trap_S_StartSound( cent->lerpOrigin, cent->currentState.number, CHAN_AUTO, cgs.media.sfx_napalmExplode );
 	} else if ( cent->muzzleFlashTime + 1720 < cg.time ) { // Let the first sound play out first
 		trap_S_AddLoopingSound( cent->currentState.number, cent->lerpOrigin, vec3_origin, cgs.media.sfx_napalmBurn, 255,
 								0 );
